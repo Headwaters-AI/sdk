@@ -1,7 +1,7 @@
 """Types.
 
 Where the API's schema types a body, the type here is the generated model
-(``headwaters_ai._generated.models``, from https://api.faces.sh/openapi.json).
+(``headwaters_ai._generated.models``, from https://api.headwaters.ai/openapi.json).
 Where the schema leaves a body open (states, choices, chat, and the fields of
 decisions it leaves out, faces-backend-shared#2101), the type is written by
 hand from what the route takes, as the TypeScript SDK does. Every model keeps

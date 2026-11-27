@@ -1,4 +1,4 @@
-"""Generated from https://api.faces.sh/openapi.json by datamodel-code-generator (python scripts/gen.py).
+"""Generated from https://api.headwaters.ai/openapi.json by datamodel-code-generator (python scripts/gen.py).
 Do not edit by hand: CI fails when this file and the schema disagree."""
 
 from __future__ import annotations

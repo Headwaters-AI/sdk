@@ -31,7 +31,7 @@ def answer(request):
 hw = Headwaters(api_key="hw_pack_test", http_client=httpx.Client(transport=httpx.MockTransport(answer)))
 s = hw.states.create()
 assert s.id == "fs_1", s
-assert sent[-1] == ("POST", "https://api.faces.sh/v1/states", {}), sent
+assert sent[-1] == ("POST", "https://api.headwaters.ai/v1/states", {}), sent
 assert "hw_pack_test" not in repr(hw) + repr(hw.core) + repr(vars(hw.core))
 assert issubclass(HeadwatersError, Exception)
 
@@ -39,7 +39,7 @@ async def go():
     async with AsyncHeadwaters(api_key="hw_pack_test", http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer))) as ahw:
         return await ahw.states.get("fs_1")
 assert asyncio.run(go()).id == "fs_1"
-assert sent[-1][:2] == ("GET", "https://api.faces.sh/v1/states/fs_1"), sent
+assert sent[-1][:2] == ("GET", "https://api.headwaters.ai/v1/states/fs_1"), sent
 print("ok", headwaters_ai.__version__, sys.version.split()[0])
 '''
 

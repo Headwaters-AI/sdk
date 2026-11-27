@@ -16,7 +16,7 @@ The import name is `headwaters_ai`.
 ```python
 from headwaters_ai import Headwaters
 
-hw = Headwaters()  # the key from HEADWATERS_API_KEY; base_url defaults to https://api.faces.sh/v1
+hw = Headwaters()  # the key from HEADWATERS_API_KEY; base_url defaults to https://api.headwaters.ai/v1
 
 s = hw.states.create(goal="Find why churn jumped in October")
 hw.states.premises.add(s.id, [
@@ -200,7 +200,7 @@ An answer that does not match the published schema is still returned, unchecked,
 ```python
 Headwaters(
     api_key=...,              # default: HEADWATERS_API_KEY
-    base_url=...,             # default: HEADWATERS_BASE_URL, or https://api.faces.sh/v1
+    base_url=...,             # default: HEADWATERS_BASE_URL, or https://api.headwaters.ai/v1
     timeout=600.0,            # seconds; a held model call can take up to five minutes
     max_retries=2,            # network errors and 5xx
     default_headers={},       # sent with every request

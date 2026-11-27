@@ -1,4 +1,4 @@
-"""Models from the live schema: https://api.faces.sh/openapi.json (or OPENAPI_URL).
+"""Models from the live schema: https://api.headwaters.ai/openapi.json (or OPENAPI_URL).
 
     python scripts/gen.py          writes src/headwaters_ai/_generated/models.py
     python scripts/gen.py --check  fails when that file and the schema disagree
@@ -22,7 +22,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-SCHEMA_URL = os.environ.get("OPENAPI_URL") or "https://api.faces.sh/openapi.json"
+SCHEMA_URL = os.environ.get("OPENAPI_URL") or "https://api.headwaters.ai/openapi.json"
 OUT = Path(__file__).resolve().parent.parent / "src" / "headwaters_ai" / "_generated" / "models.py"
 
 HEADER = f'''"""Generated from {SCHEMA_URL} by datamodel-code-generator (python scripts/gen.py).
@@ -47,7 +47,9 @@ ARGS = [
 
 
 def fetch() -> dict:
-    with urllib.request.urlopen(SCHEMA_URL, timeout=60) as r:  # noqa: S310 (a fixed https URL)
+    # Named, because the API's edge refuses urllib's default User-Agent with a 403.
+    req = urllib.request.Request(SCHEMA_URL, headers={"User-Agent": "headwaters-ai-sdk-gen"})
+    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (a fixed https URL)
         if r.status != 200:
             raise SystemExit(f"{SCHEMA_URL} answered {r.status}")
         return json.load(r)

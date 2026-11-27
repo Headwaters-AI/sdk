@@ -153,7 +153,7 @@ def refusal_hint(status: int, code: Optional[str], message: str) -> Optional[str
     if status == 429 and re.search(r"rate limit", message, re.I):
         return (
             "Wait that long before asking again: a request sent sooner is refused too. "
-            "Limits per plan: https://api.faces.sh/v1/rates"
+            "Limits per plan: https://api.headwaters.ai/v1/rates"
         )
     if status == 402 and re.search(r"card", message, re.I):
         return "Add a card in the dashboard, or with: hwai account:card-add"

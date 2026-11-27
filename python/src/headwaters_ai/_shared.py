@@ -20,7 +20,7 @@ from ._errors import HeadwatersError, error_from_body, held_error, stream_error_
 
 logger = logging.getLogger("headwaters_ai")
 
-DEFAULT_BASE_URL = "https://api.faces.sh/v1"
+DEFAULT_BASE_URL = "https://api.headwaters.ai/v1"
 #: Ten minutes, in seconds: a model call that runs long is held open by the server for up to five.
 DEFAULT_TIMEOUT = 600.0
 DEFAULT_MAX_RETRIES = 2

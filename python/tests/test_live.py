@@ -1,4 +1,4 @@
-"""The live smoke test, against https://api.faces.sh (or HEADWATERS_BASE_URL). Runs only
+"""The live smoke test, against https://api.headwaters.ai (or HEADWATERS_BASE_URL). Runs only
 with HEADWATERS_API_KEY set and HEADWATERS_LIVE=1. It makes one state and deletes it,
 reads faces, models and one compile status, and makes three small billed calls
 (choices, a decision and one streamed chat). It creates, compiles, publishes and

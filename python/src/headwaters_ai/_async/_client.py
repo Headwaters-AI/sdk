@@ -17,7 +17,7 @@ class AsyncHeadwaters:
     """The Headwaters API.
 
     ``api_key`` defaults to the HEADWATERS_API_KEY environment variable. ``base_url``
-    defaults to the HEADWATERS_BASE_URL environment variable, or https://api.faces.sh/v1
+    defaults to the HEADWATERS_BASE_URL environment variable, or https://api.headwaters.ai/v1
     (with or without the trailing /v1).
     ``timeout`` is in seconds (default 600: a held model call can take up to
     five minutes). ``max_retries`` (default 2) covers network errors and 5xx.

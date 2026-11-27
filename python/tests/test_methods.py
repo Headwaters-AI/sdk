@@ -145,7 +145,7 @@ def test_what_each_method_sends(api: Api, case: Case) -> None:
     assert len(api.sent) == 1
     s = api.sent[0]
     assert s.method == case.method
-    assert f"{s.url.scheme}://{s.url.host}" == "https://api.faces.sh"
+    assert f"{s.url.scheme}://{s.url.host}" == "https://api.headwaters.ai"
     assert s.path == case.path
     if case.query is not None:
         assert s.query == case.query
@@ -232,11 +232,11 @@ def test_a_path_segment_is_encoded_and_a_dot_segment_refused(api: Api) -> None:
     assert len(api.sent) == 1
 
 
-@pytest.mark.parametrize("base_url", ["https://api.faces.sh/v1", "https://api.faces.sh", "https://api.faces.sh/v1/"])
+@pytest.mark.parametrize("base_url", ["https://api.headwaters.ai/v1", "https://api.headwaters.ai", "https://api.headwaters.ai/v1/"])
 def test_base_url_with_or_without_v1_reaches_the_same_routes(api: Api, base_url: str) -> None:
     hw = api.client([json_reply({"success": True})], base_url=base_url)
     run(hw.account.me())
-    assert str(api.last.url) == "https://api.faces.sh/auth/me"
+    assert str(api.last.url) == "https://api.headwaters.ai/auth/me"
 
 
 def test_base_url_is_read_from_the_environment(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:

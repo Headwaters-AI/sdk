@@ -60,7 +60,7 @@ jobs:
       - run: python -m pip install -e '.[dev]'
       - run: python scripts/pack_test.py python3.9 python3.14
 
-  # python/src/headwaters_ai/_generated/models.py must match https://api.faces.sh/openapi.json.
+  # python/src/headwaters_ai/_generated/models.py must match https://api.headwaters.ai/openapi.json.
   schema:
     runs-on: ubuntu-latest
     steps:
