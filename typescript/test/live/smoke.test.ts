@@ -1,5 +1,5 @@
 /**
- * The live smoke test, against https://api.faces.sh (or HEADWATERS_BASE_URL). Runs only
+ * The live smoke test, against https://api.headwaters.ai (or HEADWATERS_BASE_URL). Runs only
  * with HEADWATERS_API_KEY set and HEADWATERS_LIVE=1. It makes one state and deletes it, reads
  * faces and models, and makes three small billed calls (choices, a decision and
  * one streamed chat). It creates, compiles, publishes and shares no face.
@@ -59,7 +59,7 @@ const recording = async (input: string, init: RequestInit = {}): Promise<Respons
 }
 const pending: Array<Promise<void>> = []
 
-describe.skipIf(!LIVE)('live: api.faces.sh', () => {
+describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
   const hw = new Headwaters({
     apiKey: process.env.HEADWATERS_API_KEY,
     baseURL: process.env.HEADWATERS_BASE_URL,

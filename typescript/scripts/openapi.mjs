@@ -1,4 +1,4 @@
-// Types from the live schema: https://api.faces.sh/openapi.json (or OPENAPI_URL).
+// Types from the live schema: https://api.headwaters.ai/openapi.json (or OPENAPI_URL).
 //
 // One fix is made before generating: the schema gives PUT and POST on
 // /v1/faces/{face_id}/avatar/upload the same operationId, which generates two
@@ -7,7 +7,7 @@
 // this once the schema is fixed.
 import openapiTS, {astToString} from 'openapi-typescript'
 
-export const SCHEMA_URL = process.env.OPENAPI_URL || 'https://api.faces.sh/openapi.json'
+export const SCHEMA_URL = process.env.OPENAPI_URL || 'https://api.headwaters.ai/openapi.json'
 
 export async function generate() {
   const resp = await fetch(SCHEMA_URL)

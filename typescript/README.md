@@ -15,7 +15,7 @@ npm install @headwaters-ai/sdk
 ```ts
 import {Headwaters} from '@headwaters-ai/sdk'
 
-const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.faces.sh/v1
+const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.headwaters.ai/v1
 
 const s = await hw.states.create({goal: 'Find why churn jumped in October'})
 await hw.states.premises.add(s.id, [
@@ -175,7 +175,7 @@ A long model call is held open by the server, which answers 200 at once and writ
 ```ts
 new Headwaters({
   apiKey,                 // default: HEADWATERS_API_KEY
-  baseURL,                // default: HEADWATERS_BASE_URL, or https://api.faces.sh/v1
+  baseURL,                // default: HEADWATERS_BASE_URL, or https://api.headwaters.ai/v1
   timeout: 600_000,       // ms; a held model call can take up to five minutes
   maxRetries: 2,          // network errors and 5xx
   fetch,                  // your own fetch

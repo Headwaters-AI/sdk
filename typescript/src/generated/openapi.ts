@@ -1,5 +1,5 @@
 /**
- * Generated from https://api.faces.sh/openapi.json by openapi-typescript (npm run gen).
+ * Generated from https://api.headwaters.ai/openapi.json by openapi-typescript (npm run gen).
  * Do not edit by hand: CI fails when this file and the schema disagree.
  */
 
