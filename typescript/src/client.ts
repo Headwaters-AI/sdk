@@ -10,7 +10,7 @@ import {States} from './resources/states.js'
  * The Headwaters API.
  *
  * ```ts
- * const hw = new Headwaters({apiKey: process.env.HW_API_KEY})
+ * const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY})
  * const s = await hw.states.create({goal: "Find why churn jumped in October"})
  * ```
  */

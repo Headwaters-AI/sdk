@@ -15,7 +15,7 @@ npm install @headwaters-ai/sdk
 ```ts
 import {Headwaters} from '@headwaters-ai/sdk'
 
-const hw = new Headwaters({apiKey: process.env.HW_API_KEY}) // baseURL defaults to https://api.faces.sh/v1
+const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.faces.sh/v1
 
 const s = await hw.states.create({goal: 'Find why churn jumped in October'})
 await hw.states.premises.add(s.id, [
@@ -31,7 +31,7 @@ console.log(pick.answers)
 await hw.states.delete(s.id)
 ```
 
-`apiKey` defaults to the `HW_API_KEY` environment variable where there is one.
+`apiKey` defaults to the `HEADWATERS_API_KEY` environment variable, and `baseURL` to `HEADWATERS_BASE_URL`, where they are set.
 
 ## States
 
@@ -174,8 +174,8 @@ A long model call is held open by the server, which answers 200 at once and writ
 
 ```ts
 new Headwaters({
-  apiKey,                 // default: HW_API_KEY
-  baseURL,                // default: https://api.faces.sh/v1
+  apiKey,                 // default: HEADWATERS_API_KEY
+  baseURL,                // default: HEADWATERS_BASE_URL, or https://api.faces.sh/v1
   timeout: 600_000,       // ms; a held model call can take up to five minutes
   maxRetries: 2,          // network errors and 5xx
   fetch,                  // your own fetch
@@ -209,7 +209,7 @@ npm run check        # tsc --strict, unit tests, build
 npm run test:pack    # npm pack, then import from scratch ESM and CommonJS projects
 npm run gen          # regenerate the types from the live schema
 npm run gen:check    # fail if they differ
-HW_API_KEY=... HW_LIVE=1 npm run test:live   # the live smoke test; saves each exchange under typescript/out/live/
+HEADWATERS_API_KEY=... HEADWATERS_LIVE=1 npm run test:live   # the live smoke test; saves each exchange under typescript/out/live/
 ```
 
 Releases come from `publish.yml`, run by a GitHub release; nobody publishes by hand.

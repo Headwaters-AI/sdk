@@ -308,18 +308,35 @@ describe('the key is never shown', () => {
   })
 
   it('a missing key is refused at construction, naming the env var, not a value', () => {
-    const env = process.env.HW_API_KEY
-    delete process.env.HW_API_KEY
+    const env = process.env.HEADWATERS_API_KEY
+    delete process.env.HEADWATERS_API_KEY
     try {
-      expect(() => new Headwaters({fetch: async () => json({})})).toThrow(/HW_API_KEY/)
+      expect(() => new Headwaters({fetch: async () => json({})})).toThrow(/HEADWATERS_API_KEY/)
     } finally {
-      if (env !== undefined) process.env.HW_API_KEY = env
+      if (env !== undefined) process.env.HEADWATERS_API_KEY = env
     }
   })
 
-  it('the key is read from HW_API_KEY when not passed', async () => {
-    const env = process.env.HW_API_KEY
-    process.env.HW_API_KEY = 'hw_from_env'
+  it('the base URL is read from HEADWATERS_BASE_URL when not passed', async () => {
+    const env = process.env.HEADWATERS_BASE_URL
+    process.env.HEADWATERS_BASE_URL = 'https://staging.example.test/v1'
+    try {
+      let url = ''
+      const hw = new Headwaters({apiKey: KEY, fetch: async (u) => {
+        url = u
+        return json({})
+      }})
+      await hw.models.list()
+      expect(url).toBe('https://staging.example.test/v1/models')
+    } finally {
+      if (env === undefined) delete process.env.HEADWATERS_BASE_URL
+      else process.env.HEADWATERS_BASE_URL = env
+    }
+  })
+
+  it('the key is read from HEADWATERS_API_KEY when not passed', async () => {
+    const env = process.env.HEADWATERS_API_KEY
+    process.env.HEADWATERS_API_KEY = 'hw_from_env'
     try {
       let auth = ''
       const hw = new Headwaters({fetch: async (_u, init) => {
@@ -329,8 +346,8 @@ describe('the key is never shown', () => {
       await hw.models.list()
       expect(auth).toBe('Bearer hw_from_env')
     } finally {
-      if (env === undefined) delete process.env.HW_API_KEY
-      else process.env.HW_API_KEY = env
+      if (env === undefined) delete process.env.HEADWATERS_API_KEY
+      else process.env.HEADWATERS_API_KEY = env
     }
   })
 })

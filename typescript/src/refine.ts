@@ -1,5 +1,5 @@
 /**
- * Lifted from the hw CLI's refine loop (state:refine, state:choices and state:decide), with
+ * Lifted from the CLI's (hwai) refine loop (state:refine, state:choices and state:decide), with
  * its texts and order unchanged. A fixed loop of billed calls to
  * /v1/choices and /v1/decisions, writing into the state through its CRUD routes. /v1/states
  * itself calls no model.

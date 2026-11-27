@@ -1,7 +1,7 @@
 /**
  * Errors, and how a refusal from the Headwaters API becomes one.
  *
- * Lifted from the hw CLI's client, where each case below was met in the wild:
+ * Lifted from the CLI's (hwai) client, where each case below was met in the wild:
  * the error shapes, the refusals that arrive under a 200, the stream errors and
  * the guidance attached to refusals that hinge on the account.
  */
@@ -93,17 +93,17 @@ export class CompileStopped extends Error {
  */
 export function refusalHint(status: number, code: string | undefined, message: string): string | undefined {
   if (status === 429 && /allowance/i.test(message)) {
-    return 'To continue on credits until it resets, turn on api_fallback in your account preferences (hw account:preferences api_fallback true).'
+    return 'To continue on credits until it resets, turn on api_fallback in your account preferences (hwai account:preferences api_fallback true).'
   }
   if (status === 429 && /rate limit/i.test(message)) {
     return 'Wait that long before asking again: a request sent sooner is refused too. Limits per plan: https://api.faces.sh/v1/rates'
   }
-  if (status === 402 && /card/i.test(message)) return 'Add a card in the dashboard, or with: hw account:card-add'
+  if (status === 402 && /card/i.test(message)) return 'Add a card in the dashboard, or with: hwai account:card-add'
   if (status === 401) return 'Check the API key: it may be revoked, expired or mistyped.'
   if (status === 402 && code === 'insufficient_credit_for_rush') {
     return 'Add credit, or call make again without rush to start at the scheduled time.'
   }
-  if (status === 402) return 'Add credit in the dashboard, or with: hw account:topup --amount <usd>'
+  if (status === 402) return 'Add credit in the dashboard, or with: hwai account:topup --amount <usd>'
   if (status === 422 && code === 'oauth_only_unavailable') {
     return 'Your connected subscription cannot serve this request. Leave out oauth_only to run it on credits instead.'
   }

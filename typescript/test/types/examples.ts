@@ -3,7 +3,7 @@ import {Headwaters, HwAPIError} from '../../src/index.js'
 import type {ChatCompletion, ChatCompletionChunk, Face, StateReply, Stream} from '../../src/index.js'
 
 async function example(): Promise<void> {
-  const hw = new Headwaters({apiKey: process.env.HW_API_KEY}) // baseURL defaults to https://api.faces.sh/v1
+  const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.faces.sh/v1
 
   const s = await hw.states.create({goal: 'Find why churn jumped in October'})
   await hw.states.premises.add(s.id, [{key: 'processor move broke renewals', or: 'goal'}])

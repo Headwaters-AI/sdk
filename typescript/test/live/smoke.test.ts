@@ -1,6 +1,6 @@
 /**
- * The live smoke test, against https://api.faces.sh (or HW_BASE_URL). Runs only
- * with HW_API_KEY set and HW_LIVE=1. It makes one state and deletes it, reads
+ * The live smoke test, against https://api.faces.sh (or HEADWATERS_BASE_URL). Runs only
+ * with HEADWATERS_API_KEY set and HEADWATERS_LIVE=1. It makes one state and deletes it, reads
  * faces and models, and makes three small billed calls (choices, a decision and
  * one streamed chat). It creates, compiles, publishes and shares no face.
  *
@@ -13,11 +13,11 @@ import {afterAll, describe, expect, it, vi} from 'vitest'
 import {Headwaters, HwAPIError} from '../../src/index.js'
 
 vi.setConfig({testTimeout: 300_000, hookTimeout: 60_000})
-const LIVE = process.env.HW_LIVE === '1' && !!process.env.HW_API_KEY
+const LIVE = process.env.HEADWATERS_LIVE === '1' && !!process.env.HEADWATERS_API_KEY
 const OUT = new URL('../../out/live', import.meta.url).pathname
-const FACE_A = process.env.HW_LIVE_FACE_A ?? '@head~growth-winters-f2'
-const FACE_B = process.env.HW_LIVE_FACE_B ?? '@head~skeptical-engineer'
-const CHAT_MODEL = process.env.HW_LIVE_CHAT_MODEL ?? '@head~home-cook:maestro-1/gpt-4o-mini'
+const FACE_A = process.env.HEADWATERS_LIVE_FACE_A ?? '@head~growth-winters-f2'
+const FACE_B = process.env.HEADWATERS_LIVE_FACE_B ?? '@head~skeptical-engineer'
+const CHAT_MODEL = process.env.HEADWATERS_LIVE_CHAT_MODEL ?? '@head~home-cook:maestro-1/gpt-4o-mini'
 
 let n = 0
 const saved: string[] = []
@@ -61,8 +61,8 @@ const pending: Array<Promise<void>> = []
 
 describe.skipIf(!LIVE)('live: api.faces.sh', () => {
   const hw = new Headwaters({
-    apiKey: process.env.HW_API_KEY,
-    baseURL: process.env.HW_BASE_URL,
+    apiKey: process.env.HEADWATERS_API_KEY,
+    baseURL: process.env.HEADWATERS_BASE_URL,
     fetch: recording,
     session: `sdk-smoke-${Date.now()}`,
   })

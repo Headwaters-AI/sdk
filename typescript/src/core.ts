@@ -22,9 +22,12 @@ export const DEFAULT_MAX_RETRIES = 2
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
 export interface ClientOptions {
-  /** Your API key. Default: the HW_API_KEY environment variable, where there is one. */
+  /** Your API key. Default: the HEADWATERS_API_KEY environment variable, where there is one. */
   apiKey?: string
-  /** Default https://api.faces.sh/v1. A base URL with or without the trailing /v1 is taken. */
+  /**
+   * Default: the HEADWATERS_BASE_URL environment variable, or https://api.faces.sh/v1.
+   * A base URL with or without the trailing /v1 is taken.
+   */
   baseURL?: string
   /** Milliseconds before a request is given up on. Default 600000 (ten minutes). */
   timeout?: number
@@ -77,10 +80,10 @@ export function seg(value: string): string {
   return encodeURIComponent(value)
 }
 
-function readEnvKey(): string | undefined {
+function readEnv(name: 'HEADWATERS_API_KEY' | 'HEADWATERS_BASE_URL'): string | undefined {
   const env = (globalThis as {process?: {env?: Record<string, string | undefined>}}).process?.env
-  const k = env?.HW_API_KEY?.trim()
-  return k || undefined
+  const v = env?.[name]?.trim()
+  return v || undefined
 }
 
 const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
@@ -114,12 +117,12 @@ export class Core {
   onWait?: (seconds: number, why: 'rate_limit' | 'warm_up' | 'retry') => void
 
   constructor(opts: ClientOptions = {}) {
-    const key = opts.apiKey?.trim() || readEnvKey()
+    const key = opts.apiKey?.trim() || readEnv('HEADWATERS_API_KEY')
     if (!key) {
-      throw new HwAPIError(0, 'No API key: pass apiKey, or set the HW_API_KEY environment variable.')
+      throw new HwAPIError(0, 'No API key: pass apiKey, or set the HEADWATERS_API_KEY environment variable.')
     }
     this.#apiKey = key
-    this.baseURL = (opts.baseURL ?? DEFAULT_BASE_URL).replace(/\/+$/, '')
+    this.baseURL = (opts.baseURL ?? readEnv('HEADWATERS_BASE_URL') ?? DEFAULT_BASE_URL).replace(/\/+$/, '')
     this.#root = this.baseURL.replace(/\/v1$/, '')
     this.timeout = opts.timeout ?? DEFAULT_TIMEOUT_MS
     this.maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES

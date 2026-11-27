@@ -53,7 +53,7 @@ export class Premises {
   constructor(private readonly core: Core) {}
 
   /**
-   * Add a premise, or several in order (one request each, as `hw state:add --jsonl`
+   * Add a premise, or several in order (one request each, as `hwai state:add --jsonl`
    * sends them). Refused with a 409 when the key exists. Free.
    */
   add(stateId: string, premise: PremiseInput, options?: RequestOptions): Promise<StateReply>
@@ -178,7 +178,7 @@ export class States {
   }
 
   /**
-   * Refine a premise with a face, as `hw state:refine` does: a decision judges
+   * Refine a premise with a face, as `hwai state:refine` does: a decision judges
    * what it needs (AND conditions, OR meanings, one test, or the human), and the
    * loop writes one tier of children (`recursive` goes on down). Billed per call;
    * a refusal part way leaves what was written in the state, and is thrown.
@@ -200,7 +200,7 @@ export class States {
 
   /**
    * A face proposes candidates for an OR premise, written under it, as
-   * `hw state:choices` does. With `rank`, a decision then weighs them. Billed per call.
+   * `hwai state:choices` does. With `rank`, a decision then weighs them. Billed per call.
    */
   async choices(
     stateId: string,
@@ -235,7 +235,7 @@ export class States {
 
   /**
    * Rank an OR premise's candidates: a decision writes each one's p, which says
-   * which to try first, as `hw state:decide` does. It never prunes. Billed.
+   * which to try first, as `hwai state:decide` does. It never prunes. Billed.
    */
   async rank(stateId: string, key: string, opts: {face: string; as?: string}): Promise<RefineResult> {
     const L = new Loop(this.core, stateId, asFace(opts.face), opts.as)
