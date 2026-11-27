@@ -1,4 +1,4 @@
-name: Test
+name: Test TypeScript
 
 on:
   pull_request:
@@ -10,6 +10,11 @@ on:
 
 permissions:
   contents: read
+
+# The TypeScript SDK lives in typescript/.
+defaults:
+  run:
+    working-directory: typescript
 
 jobs:
   test:
@@ -41,7 +46,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node scripts/pack-test.mjs
 
-  # src/generated/openapi.ts must match https://api.faces.sh/openapi.json.
+  # typescript/src/generated/openapi.ts must match https://api.faces.sh/openapi.json.
   schema:
     runs-on: ubuntu-latest
     steps:

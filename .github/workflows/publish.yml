@@ -53,7 +53,9 @@ jobs:
           registry-url: https://registry.npmjs.org
       # The version comes from the release tag, so a release needs no change to package.json.
       # --ignore-scripts: npm version would otherwise run any (pre|post)version script.
+      # The TypeScript SDK lives in typescript/, so the npm steps run there.
       - name: Set the version from the release tag
+        working-directory: typescript
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -62,7 +64,11 @@ jobs:
       # Trusted publishing needs npm 11.5.1 or later.
       - run: npm install -g npm@11.21.1
       - run: npm ci
+        working-directory: typescript
       - run: npm run check
+        working-directory: typescript
       - run: npm run test:pack
+        working-directory: typescript
       # Trusted publishing: npm accepts this workflow, in the npm environment, and no token.
       - run: npm publish --provenance --access public
+        working-directory: typescript

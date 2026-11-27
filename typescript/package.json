@@ -5,10 +5,11 @@
   "type": "module",
   "author": "Headwaters Lab Inc.",
   "license": "MIT",
-  "homepage": "https://github.com/Headwaters-AI/sdk",
+  "homepage": "https://github.com/Headwaters-AI/sdk/tree/main/typescript",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Headwaters-AI/sdk.git"
+    "url": "git+https://github.com/Headwaters-AI/sdk.git",
+    "directory": "typescript"
   },
   "bugs": {
     "url": "https://github.com/Headwaters-AI/sdk/issues"
