@@ -1,10 +1,11 @@
-name: Publish
+name: Publish TypeScript
 
 # Publishes @headwaters-ai/sdk to npm with provenance, as the CLI's publish.yml does. Waits
 # for the npm package and its trusted publisher for this workflow. Runs only when a release
-# is published, from a `v*` tag (the npm environment allows nothing else), and only for a
-# commit on main that the release gate passed. The version is the tag's, so releasing
-# v1.2.3 publishes 1.2.3 whatever package.json says.
+# is published from a `ts-vX.Y.Z` tag (the npm environment must allow `ts-v*` tags, and
+# nothing else), and only for a commit on main that the release gate passed. The version is
+# the tag's, so releasing ts-v1.2.3 publishes 1.2.3 whatever package.json says. Python
+# releases (`py-v*`) are publish-python.yml's.
 on:
   release:
     types: [published]
@@ -16,6 +17,7 @@ permissions:
 
 jobs:
   publish:
+    if: startsWith(github.event.release.tag_name, 'ts-v')
     runs-on: ubuntu-latest
     environment: npm
     steps:
@@ -59,8 +61,8 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag '$TAG' is not vX.Y.Z"; exit 1; }
-          npm version "${TAG#v}" --no-git-tag-version --allow-same-version --ignore-scripts
+          [[ "$TAG" =~ ^ts-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag '$TAG' is not ts-vX.Y.Z"; exit 1; }
+          npm version "${TAG#ts-v}" --no-git-tag-version --allow-same-version --ignore-scripts
       # Trusted publishing needs npm 11.5.1 or later.
       - run: npm install -g npm@11.21.1
       - run: npm ci

@@ -212,7 +212,7 @@ npm run gen:check    # fail if they differ
 HEADWATERS_API_KEY=... HEADWATERS_LIVE=1 npm run test:live   # the live smoke test; saves each exchange under typescript/out/live/
 ```
 
-Releases come from `publish.yml`, run by a GitHub release; nobody publishes by hand.
+Releases come from `publish.yml`, run by a GitHub release tagged `ts-vX.Y.Z`; nobody publishes by hand.
 
 ## Licence
 

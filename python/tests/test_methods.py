@@ -1,0 +1,272 @@
+"""Each method's request: its method, path, query and body. What is SENT is the
+contract here, and the reply is only what lets the method finish. Every case runs
+on the sync client and on the async one."""
+
+from __future__ import annotations
+
+from typing import Any, Callable, Optional
+
+import pytest
+
+from headwaters_ai import Headwaters
+from headwaters_ai.types import ChoiceOption, FaceCreateParams
+
+from .conftest import KEY, Api, collect, json_reply, run
+
+REPLY = {"object": "state.reply", "text": "ok", "result": "ok"}
+S = "fs_abc"
+NO_BODY = object()
+
+
+class Case:
+    def __init__(
+        self,
+        name: str,
+        call: Callable[[Any], Any],
+        method: str,
+        path: str,
+        query: Optional[dict[str, Any]] = None,
+        body: Any = NO_BODY,
+        reply: Any = None,
+        no_body: bool = False,
+    ) -> None:
+        self.name, self.call, self.method, self.path = name, call, method, path
+        self.query, self.body, self.reply, self.no_body = query, body, reply, no_body
+
+
+CASES = [
+    # ---- states
+    Case("states.create", lambda hw: hw.states.create(), "POST", "/v1/states", body={}, reply={"id": S}),
+    Case("states.create with model", lambda hw: hw.states.create(model="@alice", causes_visible=False), "POST", "/v1/states", body={"model": "@alice", "causes_visible": False}, reply={"id": S}),
+    Case("states.get", lambda hw: hw.states.get(S), "GET", f"/v1/states/{S}", reply={"id": S}),
+    Case("states.delete", lambda hw: hw.states.delete(S), "DELETE", f"/v1/states/{S}", no_body=True),
+    Case("states.proof", lambda hw: hw.states.proof(S), "GET", f"/v1/states/{S}/proof", query={}),
+    Case("states.proof json", lambda hw: hw.states.proof(S, format="json", all=True, query="renewals"), "GET", f"/v1/states/{S}/proof", query={"format": "json", "all": "true", "query": "renewals"}),
+    Case("states.synopsis", lambda hw: hw.states.synopsis(S, since="itm_1"), "GET", f"/v1/states/{S}/synopsis", query={"since": "itm_1"}),
+    Case("states.items", lambda hw: hw.states.items(S).page(), "GET", f"/v1/states/{S}/items", query={"order": "asc", "limit": "100"}, reply={"data": [], "has_more": False}),
+    Case("states.import_", lambda hw: hw.states.import_(S, premises={"budget": 120}), "POST", f"/v1/states/{S}/items", body={"premises": {"budget": 120}}),
+    Case("states.compact", lambda hw: hw.states.compact(S, model="@alice"), "POST", f"/v1/states/{S}/compact", body={"model": "@alice"}),
+    Case("states.note", lambda hw: hw.states.note(S, key="goal", text="check the processor"), "POST", f"/v1/states/{S}/note", body={"key": "goal", "text": "check the processor"}, reply=REPLY),
+    Case("states.claim", lambda hw: hw.states.claim(S, key="goal", agent="ada", ttl_seconds=60), "POST", f"/v1/states/{S}/claim", body={"key": "goal", "agent": "ada", "ttl_seconds": 60}, reply=REPLY),
+    Case("states.release", lambda hw: hw.states.release(S, key="goal"), "POST", f"/v1/states/{S}/release", body={"key": "goal"}, reply=REPLY),
+    Case("states.release_session", lambda hw: hw.states.release_session(S, "sess-1"), "POST", f"/v1/states/{S}/release-session", body={"session": "sess-1"}, reply=REPLY),
+    Case("premises.add", lambda hw: hw.states.premises.add(S, {"key": "renewals broke", "value": "after the move", "or": "goal", "on": None}), "POST", f"/v1/states/{S}/premises", body={"key": "renewals broke", "value": "after the move", "or": "goal"}, reply=REPLY),
+    Case("premises.edit", lambda hw: hw.states.premises.edit(S, {"key": "goal", "status": "verified", "evidence": "logs"}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "status": "verified", "evidence": "logs"}, reply=REPLY),
+    Case("premises.delete", lambda hw: hw.states.premises.delete(S, "old key", as_="ada"), "DELETE", f"/v1/states/{S}/premises", query={"key": "old key", "as": "ada"}, no_body=True, reply=REPLY),
+    Case("premises.get", lambda hw: hw.states.premises.get(S, "goal", depth=2, up=True), "GET", f"/v1/states/{S}/premise", query={"key": "goal", "depth": "2", "up": "true"}),
+    # ---- maestro
+    Case("maestro.choices in a state", lambda hw: hw.maestro.choices(face="@head~growth", state_id=S, question="What to check first?"), "POST", "/v1/choices", body={"model": "@head~growth:maestro-1", "state_id": S, "instructions": "What to check first?"}),
+    Case("maestro.choices stateless", lambda hw: hw.maestro.choices(face="alice", state="A dinner for six", max_choices=3, fast=True), "POST", "/v1/choices", body={"model": "@alice:maestro-1-fast/choices", "state": "A dinner for six", "max_choices": 3}),
+    Case("maestro.choices full model", lambda hw: hw.maestro.choices(face="@alice:maestro-1/choices", state="x"), "POST", "/v1/choices", body={"model": "@alice:maestro-1/choices", "state": "x"}),
+    Case(
+        "maestro.decide with options",
+        lambda hw: hw.maestro.decide(face="@head~skeptic", state_id=S, options=[{"name": "logs", "description": "read the logs"}, ChoiceOption(name="ask", description="ask support")]),
+        "POST",
+        "/v1/decisions",
+        body={
+            "model": "@head~skeptic:maestro-1/jev-latest",
+            "conversation": S,
+            "questions": [{"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
+        },
+        reply={"model": "m", "answers": [], "usage": {}},
+    ),
+    Case(
+        "maestro.decide stateless",
+        lambda hw: hw.maestro.decide(face="@alice", decoder="clef", input="A grant due in an hour", questions=[{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}]),
+        "POST",
+        "/v1/decisions",
+        body={"model": "@alice:maestro-1/clef", "input": "A grant due in an hour", "questions": [{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}]},
+    ),
+    Case("maestro.decide weigh", lambda hw: hw.maestro.decide(face="@alice", state_id=S, weigh={"premise": "menu"}), "POST", "/v1/decisions", body={"model": "@alice:maestro-1/jev-latest", "conversation": S, "weigh": {"kind": "or", "premise": "menu"}}),
+    # ---- chat
+    Case(
+        "chat.completions.create passes Headwaters-only fields",
+        lambda hw: hw.chat.completions.create(model="@head~cook:maestro-1/chat", messages=[{"role": "user", "content": "hi"}], profile_placement="suffix"),
+        "POST",
+        "/v1/chat/completions",
+        body={"model": "@head~cook:maestro-1/chat", "messages": [{"role": "user", "content": "hi"}], "profile_placement": "suffix"},
+        reply={"id": "c", "object": "chat.completion", "model": "m", "choices": []},
+    ),
+    Case("responses.create", lambda hw: hw.responses.create(model="@a:maestro-1/m", input="hi"), "POST", "/v1/responses", body={"model": "@a:maestro-1/m", "input": "hi"}, reply={"object": "response", "output": []}),
+    Case("messages.create", lambda hw: hw.messages.create(model="@a:maestro-1/m", max_tokens=10, messages=[{"role": "user", "content": "hi"}]), "POST", "/v1/messages", body={"model": "@a:maestro-1/m", "max_tokens": 10, "messages": [{"role": "user", "content": "hi"}]}, reply={"type": "message", "content": []}),
+    # ---- faces
+    Case("faces.list", lambda hw: hw.faces.list(for_="pricing a SaaS plan", include=["tags", "stats"], limit=5).page(), "GET", "/v1/faces", query={"for": "pricing a SaaS plan", "include": ["tags", "stats"], "limit": "5"}, reply={"data": []}),
+    Case("faces.get", lambda hw: hw.faces.get("home-cook", owner="head"), "GET", "/v1/faces/home-cook", query={"owner": "head"}),
+    Case("faces.create", lambda hw: hw.faces.create({"name": "Ada", "alias": "ada"}), "POST", "/v1/faces", body={"name": "Ada", "alias": "ada"}),
+    Case("faces.create with the model", lambda hw: hw.faces.create(FaceCreateParams(name="Ada", alias="ada")), "POST", "/v1/faces", body={"name": "Ada", "alias": "ada"}),
+    Case("faces.edit", lambda hw: hw.faces.edit("ada", {"description": "x"}), "PATCH", "/v1/faces/ada", body={"description": "x"}),
+    Case("faces.delete", lambda hw: hw.faces.delete("ada"), "DELETE", "/v1/faces/ada", no_body=True),
+    Case("faces.share", lambda hw: hw.faces.share("ada", ["bob"]), "PATCH", "/v1/faces/ada/share", body={"shared_with": ["bob"]}),
+    Case("faces.publish", lambda hw: hw.faces.publish("ada", False), "PATCH", "/v1/faces/ada/publish", body={"published": False}),
+    Case("faces.lock", lambda hw: hw.faces.lock("ada"), "PATCH", "/v1/faces/ada/lock", body={"read_only": True}),
+    Case("faces.neighbors", lambda hw: hw.faces.neighbors("ada", k=3, scope="published"), "GET", "/v1/faces/ada/neighbors", query={"k": "3", "scope": "published"}),
+    Case("faces.stats", lambda hw: hw.faces.stats(), "GET", "/v1/faces/stats"),
+    Case("faces.diff", lambda hw: hw.faces.diff(["ada", "bob"]), "GET", "/v1/faces/diff", query={"faces": "ada,bob"}),
+    Case("faces.import_", lambda hw: hw.faces.import_("ada", {"url": "https://example.com/a", "type": "document"}), "POST", "/v1/faces/ada/import", body={"url": "https://example.com/a", "type": "document"}),
+    # ---- compile
+    Case("documents.create", lambda hw: hw.compile.documents.create({"alias": "ada", "content": "text", "label": "one"}), "POST", "/v1/compile/documents", body={"alias": "ada", "content": "text", "label": "one"}),
+    Case("documents.list", lambda hw: hw.compile.documents.list(alias="ada"), "GET", "/v1/compile/documents", query={"alias": "ada"}, reply=[]),
+    Case("documents.get", lambda hw: hw.compile.documents.get("doc_1"), "GET", "/v1/compile/documents/doc_1", query={}),
+    Case("documents.status", lambda hw: hw.compile.documents.status("doc_1"), "GET", "/v1/compile/documents/doc_1", query={"status_only": "true"}),
+    Case("documents.statuses", lambda hw: hw.compile.documents.statuses(alias="ada"), "GET", "/v1/compile/documents/status", query={"alias": "ada"}, reply=[]),
+    Case("documents.edit", lambda hw: hw.compile.documents.edit("doc_1", {"label": "two"}), "PATCH", "/v1/compile/documents/doc_1", body={"label": "two"}),
+    Case("documents.delete", lambda hw: hw.compile.documents.delete("doc_1"), "DELETE", "/v1/compile/documents/doc_1", no_body=True),
+    Case("documents.make", lambda hw: hw.compile.documents.make("doc_1"), "POST", "/v1/compile/documents/doc_1/make", body={}),
+    Case("documents.make rush", lambda hw: hw.compile.documents.make("doc_1", rush=True), "POST", "/v1/compile/documents/doc_1/make", body={"rush": True}),
+    Case("documents.pause", lambda hw: hw.compile.documents.pause("doc_1"), "POST", "/v1/compile/documents/doc_1/pause", no_body=True),
+    Case("documents.reset", lambda hw: hw.compile.documents.reset("doc_1"), "POST", "/v1/compile/documents/doc_1/reset", no_body=True),
+    Case("threads.create", lambda hw: hw.compile.threads.create({"alias": "ada", "label": "interview"}), "POST", "/v1/compile/threads", body={"alias": "ada", "label": "interview"}),
+    Case("threads.list", lambda hw: hw.compile.threads.list(alias="ada", include_uploads=True), "GET", "/v1/compile/threads", query={"alias": "ada", "include_uploads": "true"}, reply=[]),
+    Case("threads.status", lambda hw: hw.compile.threads.status("th_1"), "GET", "/v1/compile/threads/th_1", query={"status_only": "true"}),
+    Case("threads.message", lambda hw: hw.compile.threads.message("th_1", "hello"), "POST", "/v1/compile/threads/th_1/messages", body={"message": "hello"}),
+    Case("threads.set_messages", lambda hw: hw.compile.threads.set_messages("th_1", [{"role": "user", "content": "hi"}]), "PATCH", "/v1/compile/threads/th_1/messages", body={"messages": [{"role": "user", "content": "hi"}]}),
+    Case("threads.make", lambda hw: hw.compile.threads.make("th_1", rush=False), "POST", "/v1/compile/threads/th_1/make", body={"rush": False}),
+    Case("threads.pause", lambda hw: hw.compile.threads.pause("th_1"), "POST", "/v1/compile/threads/th_1/pause", no_body=True),
+    Case("threads.reset", lambda hw: hw.compile.threads.reset("th_1"), "POST", "/v1/compile/threads/th_1/reset", no_body=True),
+    Case("threads.edit", lambda hw: hw.compile.threads.edit("th_1", {"label": "x"}), "PATCH", "/v1/compile/threads/th_1", body={"label": "x"}),
+    Case("threads.delete", lambda hw: hw.compile.threads.delete("th_1"), "DELETE", "/v1/compile/threads/th_1", no_body=True),
+    # ---- models, account, keys
+    Case("models.list", lambda hw: hw.models.list(kind="decision"), "GET", "/v1/models", query={"kind": "decision"}, reply={"data": []}),
+    Case("account.me", lambda hw: hw.account.me(), "GET", "/auth/me", reply={"success": True}),
+    Case("account.state", lambda hw: hw.account.state(), "GET", "/v1/account/state"),
+    Case("account.balance", lambda hw: hw.account.balance(), "GET", "/v1/billing/balance"),
+    Case("account.usage", lambda hw: hw.account.usage(group_by="date", from_date="2026-11-01"), "GET", "/v1/billing/usage", query={"group_by": "date", "from_date": "2026-11-01"}),
+    Case("keys.list", lambda hw: hw.keys.list(), "GET", "/v1/auth/api-keys", reply=[]),
+    Case("keys.create", lambda hw: hw.keys.create({"name": "ci", "budget_usd": 5}), "POST", "/v1/auth/api-keys", body={"name": "ci", "budget_usd": 5}),
+    Case("keys.edit", lambda hw: hw.keys.edit("key_1", {"name": "ci2"}), "PATCH", "/v1/auth/api-keys/key_1", body={"name": "ci2"}),
+    Case("keys.revoke", lambda hw: hw.keys.revoke("key_1"), "DELETE", "/v1/auth/api-keys/key_1", no_body=True),
+]
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
+def test_what_each_method_sends(api: Api, case: Case) -> None:
+    hw = api.client([json_reply(case.reply if case.reply is not None else {})])
+    run(case.call(hw))
+    assert len(api.sent) == 1
+    s = api.sent[0]
+    assert s.method == case.method
+    assert f"{s.url.scheme}://{s.url.host}" == "https://api.faces.sh"
+    assert s.path == case.path
+    if case.query is not None:
+        assert s.query == case.query
+    if case.no_body:
+        assert s.raw == b""
+        assert "content-type" not in s.headers
+    if case.body is not NO_BODY:
+        assert s.body == case.body
+        assert s.headers["content-type"] == "application/json"
+    assert s.headers["authorization"] == f"Bearer {KEY}"
+
+
+def test_create_with_a_goal_adds_the_goal_premise(api: Api) -> None:
+    hw = api.client([json_reply({"id": S, "object": "state"}), json_reply(REPLY)])
+    s = run(hw.states.create(goal="Find why churn jumped in October"))
+    assert s.id == S
+    assert s.goal is not None and s.goal.text == "ok"
+    assert [f"{x.method} {x.path}" for x in api.sent] == ["POST /v1/states", f"POST /v1/states/{S}/premises"]
+    assert api.sent[0].body == {}
+    assert api.sent[1].body == {"key": "goal", "value": "Find why churn jumped in October", "role": "goal"}
+
+
+def test_premises_add_with_a_list_sends_one_request_each_in_order(api: Api) -> None:
+    hw = api.client([json_reply(REPLY)])
+    out = run(hw.states.premises.add(S, [{"key": "a", "or": "goal"}, {"key": "b", "and": "goal"}]))
+    assert len(out) == 2
+    assert [x.body for x in api.sent] == [{"key": "a", "or": "goal"}, {"key": "b", "and": "goal"}]
+
+
+def test_items_page_with_after_until_has_more_is_false(api: Api) -> None:
+    hw = api.client(
+        [
+            json_reply({"data": [{"id": "i1"}, {"id": "i2"}], "has_more": True, "last_id": "i2"}),
+            json_reply({"data": [{"id": "i3"}], "has_more": False, "last_id": "i3"}),
+        ]
+    )
+    assert [i.id for i in collect(hw.states.items(S))] == ["i1", "i2", "i3"]
+    assert api.sent[1].query == {"order": "asc", "limit": "100", "after": "i2"}
+
+
+def test_faces_list_pages_and_stops_on_a_repeated_cursor(api: Api) -> None:
+    hw = api.client(
+        [
+            json_reply({"data": [{"alias": "a"}], "has_more": True, "next_cursor": "c1"}),
+            json_reply({"data": [{"alias": "b"}], "has_more": True, "next_cursor": "c2"}),
+            json_reply({"data": [{"alias": "c"}], "has_more": True, "next_cursor": "c2"}),
+        ]
+    )
+    faces = run(hw.faces.list(limit=1).all())
+    assert [getattr(f, "alias", None) for f in faces] == ["a", "b", "c"]
+    assert [s.query.get("cursor") for s in api.sent] == [None, "c1", "c2"]
+
+
+def test_async_pager_is_awaitable_for_its_first_page(api: Api) -> None:
+    if api.kind != "async":
+        pytest.skip("awaiting is the async pager's")
+    hw = api.client([json_reply({"data": [{"alias": "a"}], "has_more": False})])
+
+    async def go() -> Any:
+        return await hw.faces.list()
+
+    page = run(go())
+    assert len(page.data) == 1
+
+
+def test_upload_sends_multipart_form_data_with_the_file(api: Api) -> None:
+    hw = api.client([json_reply({"id": "d", "type": "document"})])
+    run(hw.faces.upload("ada", b"hello", filename="a.txt", type="document"))
+    s = api.last
+    assert s.method == "POST"
+    assert s.path == "/v1/faces/ada/upload"
+    assert s.query == {"type": "document"}
+    assert s.headers["content-type"].startswith("multipart/form-data; boundary=")
+    assert b'name="file"; filename="a.txt"' in s.raw
+    assert b"hello" in s.raw
+
+
+def test_a_path_segment_is_encoded_and_a_dot_segment_refused(api: Api) -> None:
+    hw = api.client([json_reply({})])
+    run(hw.faces.get("a b/c"))
+    assert api.sent[0].url.raw_path == b"/v1/faces/a%20b%2Fc"
+    with pytest.raises(ValueError, match="not an id"):
+        run(hw.faces.get(".."))
+    assert len(api.sent) == 1
+
+
+@pytest.mark.parametrize("base_url", ["https://api.faces.sh/v1", "https://api.faces.sh", "https://api.faces.sh/v1/"])
+def test_base_url_with_or_without_v1_reaches_the_same_routes(api: Api, base_url: str) -> None:
+    hw = api.client([json_reply({"success": True})], base_url=base_url)
+    run(hw.account.me())
+    assert str(api.last.url) == "https://api.faces.sh/auth/me"
+
+
+def test_base_url_is_read_from_the_environment(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HEADWATERS_BASE_URL", "https://staging.example.test/v1")
+    hw = api.client([json_reply({"data": []})])
+    run(hw.models.list())
+    assert str(api.last.url) == "https://staging.example.test/v1/models"
+
+
+def test_the_session_goes_on_state_requests_only(api: Api) -> None:
+    hw = api.client([json_reply(REPLY)], session="sess-9")
+    run(hw.states.premises.add(S, {"key": "a"}))
+    run(hw.models.list())
+    assert api.sent[0].headers["x-faces-session"] == "sess-9"
+    assert "x-faces-session" not in api.sent[1].headers
+
+
+def test_default_headers_go_on_every_request_and_cannot_replace_the_key(api: Api) -> None:
+    hw = api.client([json_reply({"data": []})], default_headers={"X-Trace": "t1", "authorization": "Bearer other"})
+    run(hw.models.list(options={"headers": {"Authorization": "Bearer other2", "X-Extra": "e"}}))
+    assert api.last.headers["x-trace"] == "t1"
+    assert api.last.headers["x-extra"] == "e"
+    assert api.last.headers.get_list("authorization") == [f"Bearer {KEY}"]
+
+
+def test_model_strings() -> None:
+    hw = Headwaters(api_key=KEY)
+    assert hw.maestro.model("home-cook", owner="head", decoder="chat") == "@head~home-cook:maestro-1/chat"
+    assert hw.maestro.model("@alice", maestro="maestro-1-fast") == "@alice:maestro-1-fast"
+    assert hw.maestro.composite(["@a", "b"]) == "(@a | @b)"
+    assert hw.maestro.composite(["@a", "@b"], "&") == "(@a & @b)"
+    with pytest.raises(ValueError):
+        hw.maestro.composite(["@a"])

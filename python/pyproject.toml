@@ -1,0 +1,69 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "headwaters-ai"
+dynamic = ["version"]
+description = "The Headwaters Python SDK: states, Maestro, chat, faces, compiling, models, account reads and API keys"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Headwaters Lab Inc.", email = "source@headwaters.ai" }]
+requires-python = ">=3.9"
+dependencies = [
+  "httpx>=0.27,<1",
+  "pydantic>=2.7,<3",
+  "typing-extensions>=4.12",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/Headwaters-AI/sdk/tree/main/python"
+Repository = "https://github.com/Headwaters-AI/sdk"
+Issues = "https://github.com/Headwaters-AI/sdk/issues"
+
+[project.optional-dependencies]
+# What the unit tests need, on every Python the package supports.
+test = [
+  "pytest>=8.3",
+  "respx==0.23.1",
+]
+# Pinned, so the generated models, the type check and the build come out the same everywhere.
+dev = [
+  "headwaters-ai[test]",
+  "datamodel-code-generator==0.103.0",
+  "mypy==2.4.1",
+  "build==1.6.1",
+]
+
+[tool.hatch.version]
+path = "src/headwaters_ai/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/headwaters_ai"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/headwaters_ai", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+# the oldest mypy checks for; the 3.9 wheel install is tested separately
+python_version = "3.10"
+files = ["src/headwaters_ai", "tests/types_examples.py"]
+plugins = ["pydantic.mypy"]
