@@ -250,8 +250,8 @@ def test_the_session_goes_on_state_requests_only(api: Api) -> None:
     hw = api.client([json_reply(REPLY)], session="sess-9")
     run(hw.states.premises.add(S, {"key": "a"}))
     run(hw.models.list())
-    assert api.sent[0].headers["x-faces-session"] == "sess-9"
-    assert "x-faces-session" not in api.sent[1].headers
+    assert api.sent[0].headers["x-headwaters-session"] == "sess-9"
+    assert "x-headwaters-session" not in api.sent[1].headers
 
 
 def test_default_headers_go_on_every_request_and_cannot_replace_the_key(api: Api) -> None:

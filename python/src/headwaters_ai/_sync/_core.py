@@ -94,7 +94,7 @@ class Core:
         if req.body is not UNSET and req.files is None:
             h["Content-Type"] = "application/json"
         if self.session and req.path.startswith("/v1/states"):
-            h["X-Faces-Session"] = self.session
+            h["X-Headwaters-Session"] = self.session
         return h
 
     def _wait(self, seconds: float, why: str) -> None:
@@ -209,7 +209,7 @@ class Core:
             ) from None
         finally:
             resp.close()
-        return read_answer(text, resp.headers.get("x-faces-held"), req.check_held, req.where)
+        return read_answer(text, resp.headers.get("x-headwaters-held"), req.check_held, req.where)
 
     def stream(self, req: Req, parse: Callable[[Any], T]) -> Stream[T]:
         """A request whose answer is server-sent events."""

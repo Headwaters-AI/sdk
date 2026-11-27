@@ -22,7 +22,7 @@ class AsyncHeadwaters:
     ``timeout`` is in seconds (default 600: a held model call can take up to
     five minutes). ``max_retries`` (default 2) covers network errors and 5xx.
     ``session`` is the writer's session for state writes, sent as
-    ``X-Faces-Session``. ``http_client`` is your own httpx client.
+    ``X-Headwaters-Session``. ``http_client`` is your own httpx client.
 
     Use it in a ``with`` block, or call ``close()``, to close its connections.
     """

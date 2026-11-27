@@ -106,7 +106,7 @@ def test_a_network_failure_on_a_get_is_retried(api: Api) -> None:
 
 def test_a_held_chat_whose_body_is_the_refusal_is_raised_with_its_real_status(api: Api) -> None:
     held = {"detail": "the face did not finish", "error": {"message": "timed out", "type": "timeout", "code": "504", "status": 504}}
-    hw = api.client([json_reply(held, headers={"x-faces-held": "1"})])
+    hw = api.client([json_reply(held, headers={"x-headwaters-held": "1"})])
     e = refusal(lambda: hw.chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}]))
     assert (e.status, e.message, e.code) == (504, "the face did not finish", "timeout")
 

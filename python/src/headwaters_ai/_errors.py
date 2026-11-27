@@ -393,7 +393,7 @@ def held_error(data: Any) -> Optional[HeadwatersError]:
     """The refusal inside a held response, or None when the body is an answer.
 
     A model call that runs past about 40 seconds is held open: the server sends
-    200 at once with ``X-Faces-Held: 1``, keeps the connection alive with spaces,
+    200 at once with ``X-Headwaters-Held: 1``, keeps the connection alive with spaces,
     and writes the JSON when it is done. A refusal after that point arrives as
     the body, with the real status in ``error.status``. A body that is an answer
     in any format is never read as one.
