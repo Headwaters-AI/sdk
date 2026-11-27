@@ -120,11 +120,11 @@ await hw.faces.import('ada', {url: 'https://example.com/essay'})
 await hw.faces.lock('ada')
 
 const doc = await hw.compile.documents.create({alias: 'ada', label: 'essay', content: text})
-await hw.compile.documents.make(doc.id)                // {rush: true} starts it now, at the rush rate
-await hw.compile.documents.waitUntilDone(doc.id, {onProgress: (p) => console.log(p.status, p.progress)})
-await hw.compile.documents.status(doc.id)
-await hw.compile.documents.pause(doc.id)
-await hw.compile.documents.reset(doc.id)
+await hw.compile.documents.make(doc.document_id)                // {rush: true} starts it now, at the rush rate
+await hw.compile.documents.waitUntilDone(doc.document_id, {onProgress: (p) => console.log(p.status, p.progress)})
+await hw.compile.documents.status(doc.document_id)
+await hw.compile.documents.pause(doc.document_id)
+await hw.compile.documents.reset(doc.document_id)
 // hw.compile.threads has the same methods, plus message() and setMessages()
 ```
 
