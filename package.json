@@ -1,0 +1,61 @@
+{
+  "name": "@headwaters-ai/sdk",
+  "version": "0.1.0",
+  "description": "The Headwaters TypeScript SDK: states, Maestro, faces, compiling, models, account reads and API keys",
+  "type": "module",
+  "author": "Headwaters Lab Inc.",
+  "license": "MIT",
+  "homepage": "https://github.com/Headwaters-AI/sdk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Headwaters-AI/sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Headwaters-AI/sdk/issues"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "/dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/version.mjs && rm -rf dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/cjs-package.mjs",
+    "gen": "node scripts/gen.mjs",
+    "gen:check": "node scripts/gen-check.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/types/tsconfig.json --noEmit",
+    "test": "vitest run test/unit",
+    "test:live": "vitest run test/live",
+    "test:pack": "node scripts/pack-test.mjs",
+    "check": "npm run typecheck && npm test && npm run build",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9",
+    "vitest": "^5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
