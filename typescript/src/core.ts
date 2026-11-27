@@ -14,7 +14,7 @@ import {
 } from './errors.js'
 import {VERSION} from './version.js'
 
-export const DEFAULT_BASE_URL = 'https://api.faces.sh/v1'
+export const DEFAULT_BASE_URL = 'https://api.headwaters.ai/v1'
 /** Ten minutes: a model call that runs long is held open by the server for up to five. */
 export const DEFAULT_TIMEOUT_MS = 600_000
 export const DEFAULT_MAX_RETRIES = 2
@@ -25,7 +25,7 @@ export interface ClientOptions {
   /** Your API key. Default: the HEADWATERS_API_KEY environment variable, where there is one. */
   apiKey?: string
   /**
-   * Default: the HEADWATERS_BASE_URL environment variable, or https://api.faces.sh/v1.
+   * Default: the HEADWATERS_BASE_URL environment variable, or https://api.headwaters.ai/v1.
    * A base URL with or without the trailing /v1 is taken.
    */
   baseURL?: string

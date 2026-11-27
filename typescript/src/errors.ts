@@ -96,7 +96,7 @@ export function refusalHint(status: number, code: string | undefined, message: s
     return 'To continue on credits until it resets, turn on api_fallback in your account preferences (hwai account:preferences api_fallback true).'
   }
   if (status === 429 && /rate limit/i.test(message)) {
-    return 'Wait that long before asking again: a request sent sooner is refused too. Limits per plan: https://api.faces.sh/v1/rates'
+    return 'Wait that long before asking again: a request sent sooner is refused too. Limits per plan: https://api.headwaters.ai/v1/rates'
   }
   if (status === 402 && /card/i.test(message)) return 'Add a card in the dashboard, or with: hwai account:card-add'
   if (status === 401) return 'Check the API key: it may be revoked, expired or mistyped.'

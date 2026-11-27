@@ -28,7 +28,7 @@ const mockCall = `
     return new Response(JSON.stringify({id: 'fs_1'}), {headers: {'content-type': 'application/json'}})
   }})
   const s = await hw.states.create()
-  if (s.id !== 'fs_1' || sent.url !== 'https://api.faces.sh/v1/states' || sent.method !== 'POST') throw new Error('wrong request: ' + JSON.stringify(sent))
+  if (s.id !== 'fs_1' || sent.url !== 'https://api.headwaters.ai/v1/states' || sent.method !== 'POST') throw new Error('wrong request: ' + JSON.stringify(sent))
   if (!(new HwAPIError(400, 'x') instanceof Error)) throw new Error('HwAPIError is not an Error')
   if (JSON.stringify(hw).includes('hw_pack_test')) throw new Error('the key is in JSON')
 `

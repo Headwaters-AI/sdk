@@ -46,7 +46,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node scripts/pack-test.mjs
 
-  # typescript/src/generated/openapi.ts must match https://api.faces.sh/openapi.json.
+  # typescript/src/generated/openapi.ts must match https://api.headwaters.ai/openapi.json.
   schema:
     runs-on: ubuntu-latest
     steps:

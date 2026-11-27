@@ -134,7 +134,7 @@ describe('what each method sends', () => {
       expect(sent).toHaveLength(1)
       const s = sent[0]
       expect(s.method).toBe(c.method)
-      expect(s.url.origin).toBe('https://api.faces.sh')
+      expect(s.url.origin).toBe('https://api.headwaters.ai')
       expect(s.path).toBe(c.path)
       if (c.query) expect(s.query).toEqual(c.query)
       if ('body' in c) expect(s.body).toEqual(c.body)
@@ -207,10 +207,10 @@ describe('requests that take more than one call', () => {
   })
 
   it('baseURL with or without /v1 reaches the same routes', async () => {
-    for (const baseURL of ['https://api.faces.sh/v1', 'https://api.faces.sh', 'https://api.faces.sh/v1/']) {
+    for (const baseURL of ['https://api.headwaters.ai/v1', 'https://api.headwaters.ai', 'https://api.headwaters.ai/v1/']) {
       const {hw, last} = mock([json({})], {baseURL})
       await hw.account.me()
-      expect(last().url.toString()).toBe('https://api.faces.sh/auth/me')
+      expect(last().url.toString()).toBe('https://api.headwaters.ai/auth/me')
     }
   })
 

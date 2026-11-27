@@ -1,6 +1,6 @@
 /**
  * Types. Where the API's schema types a body, the type here is the generated
- * one (src/generated/openapi.ts, from https://api.faces.sh/openapi.json).
+ * one (src/generated/openapi.ts, from https://api.headwaters.ai/openapi.json).
  * Where the schema leaves a body open, the type is written by hand from what
  * the route takes, and keeps an index signature so a field added later passes
  * through.
