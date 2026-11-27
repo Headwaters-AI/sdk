@@ -100,7 +100,7 @@ describe('error mapping', () => {
 describe('the 200 that carries a refusal', () => {
   it('a held chat whose body is the refusal is thrown with its real status', async () => {
     const held = {detail: 'the face did not finish', error: {message: 'timed out', type: 'timeout', code: '504', status: 504}}
-    const {hw} = mock([json(held, {headers: {'x-faces-held': '1'}})])
+    const {hw} = mock([json(held, {headers: {'x-headwaters-held': '1'}})])
     const e = await refusal(hw.chat.completions.create({model: 'm', messages: [{role: 'user', content: 'hi'}]}))
     expect(e.status).toBe(504)
     expect(e.message).toBe('the face did not finish')

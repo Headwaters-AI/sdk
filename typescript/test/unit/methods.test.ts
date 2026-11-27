@@ -214,12 +214,12 @@ describe('requests that take more than one call', () => {
     }
   })
 
-  it('the session goes on state requests as X-Faces-Session, and nowhere else', async () => {
+  it('the session goes on state requests as X-Headwaters-Session, and nowhere else', async () => {
     const {hw, sent} = mock([json(reply)], {session: 'sess-9'})
     await hw.states.premises.add(S, {key: 'a'})
     await hw.models.list()
-    expect(sent[0].headers['X-Faces-Session']).toBe('sess-9')
-    expect(sent[1].headers['X-Faces-Session']).toBeUndefined()
+    expect(sent[0].headers['X-Headwaters-Session']).toBe('sess-9')
+    expect(sent[1].headers['X-Headwaters-Session']).toBeUndefined()
   })
 
   it('defaultHeaders go on every request, and cannot replace the key', async () => {

@@ -42,7 +42,7 @@ export interface ClientOptions {
   /** Headers sent with every request. */
   defaultHeaders?: Record<string, string>
   /**
-   * The writer's session for state writes, sent as `X-Faces-Session`. Claims taken
+   * The writer's session for state writes, sent as `X-Headwaters-Session`. Claims taken
    * in a session can be released together with `states.releaseSession`.
    */
   session?: string
@@ -170,7 +170,7 @@ export class Core {
       Authorization: `Bearer ${this.#apiKey}`,
     }
     if (req.body !== undefined && !req.form) h['Content-Type'] = 'application/json'
-    if (this.session && req.path.startsWith('/v1/states')) h['X-Faces-Session'] = this.session
+    if (this.session && req.path.startsWith('/v1/states')) h['X-Headwaters-Session'] = this.session
     return h
   }
 
@@ -300,7 +300,7 @@ export class Core {
         body: text.slice(0, 500),
       })
     }
-    if (req.checkHeld || resp.headers.get('x-faces-held') === '1') {
+    if (req.checkHeld || resp.headers.get('x-headwaters-held') === '1') {
       const held = heldError(data)
       if (held) throw new HwAPIError(held.status, held.message, {...held, request: {method: req.method, path: req.path}})
     }

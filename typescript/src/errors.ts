@@ -303,7 +303,7 @@ export function streamErrorOf(data: string): HwAPIError | undefined {
  * The refusal inside a held response, or undefined when the body is an answer.
  *
  * A model call that runs past about 40 seconds is held open: the server sends
- * 200 at once with `X-Faces-Held: 1`, keeps the connection alive with spaces,
+ * 200 at once with `X-Headwaters-Held: 1`, keeps the connection alive with spaces,
  * and writes the JSON when it is done. A refusal after that point arrives as
  * the body, with the real status in `error.status`:
  *   - Chat Completions, Responses, choices and decisions: `{detail, error: {message, type, code, status}}`
