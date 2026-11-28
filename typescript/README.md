@@ -199,6 +199,8 @@ new Headwaters({
 
 Every method also takes `{signal, timeout, maxRetries, headers}` as its last argument.
 
+`timeout` is one deadline for the whole request: every attempt, every wait between them and the reading of the answer. A wait the server asks for that would pass it is not sat out; the request is given up on at once. `Infinity` is no limit.
+
 Retries:
 
 - A GET, PUT or DELETE is retried on a network error or a 5xx, up to `maxRetries`, with a growing wait.

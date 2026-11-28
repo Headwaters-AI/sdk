@@ -29,7 +29,10 @@ export interface ClientOptions {
    * A base URL with or without the trailing /v1 is taken.
    */
   baseURL?: string
-  /** Milliseconds before a request is given up on. Default 600000 (ten minutes). */
+  /**
+   * Milliseconds before a request is given up on: one deadline over every attempt, every wait
+   * between them and the reading of the answer. Default 600000 (ten minutes); Infinity for none.
+   */
   timeout?: number
   /**
    * How many times to retry a network error or a 5xx. Default 2. A request that
@@ -101,6 +104,8 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
   })
 
 const IDEMPOTENT = new Set(['GET', 'PUT', 'DELETE'])
+/** The longest delay setTimeout keeps: past it, it fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1
 
 export class Core {
   readonly baseURL: string
@@ -187,15 +192,26 @@ export class Core {
     let retries = 0
     let rateWaited = false
     let warmWaited = 0
+    // one deadline for every attempt, every wait between them and the reading of the answer
+    const deadline = Date.now() + timeout
+    const timedOut = (why = '') => new HwAPIError(0, `Timed out after ${timeout}ms (${req.method} ${req.path})${why}.`, {request: where})
+    const user = req.options?.signal
+    const pause = async (ms: number, why: 'rate_limit' | 'warm_up' | 'retry') => {
+      if (Date.now() + ms > deadline) throw timedOut(`: a wait of ${ms / 1000}s before asking again would pass it`)
+      this.onWait?.(ms / 1000, why)
+      await sleep(ms, user)
+    }
 
     for (;;) {
+      const left = deadline - Date.now()
+      if (left <= 0) throw timedOut()
       const headers = this.headers(req, accept)
       const ctl = new AbortController()
-      const user = req.options?.signal
       const onAbort = () => ctl.abort(user?.reason)
       if (user?.aborted) ctl.abort(user.reason)
       user?.addEventListener('abort', onAbort, {once: true})
-      const timer = setTimeout(() => ctl.abort(new HwAPIError(0, `Timed out after ${timeout}ms (${req.method} ${req.path}).`, {request: where})), timeout)
+      // setTimeout fires at once for a delay past 2^31-1 ms (or Infinity): that is no limit, not none
+      const timer = left <= MAX_TIMER_MS ? setTimeout(() => ctl.abort(timedOut()), left) : undefined
       let resp: Response
       try {
         resp = await this.#fetch(url, {
@@ -215,9 +231,7 @@ export class Core {
           throw new HwAPIError(0, `${req.method} ${req.path} was answered with a redirect, which is not followed. Check baseURL.`, {request: where})
         }
         if (idempotent && retries < maxRetries) {
-          const ms = backoff(retries++)
-          this.onWait?.(ms / 1000, 'retry')
-          await sleep(ms, user)
+          await pause(backoff(retries++), 'retry')
           continue
         }
         const cause = (err as {cause?: {code?: string; message?: string}})?.cause
@@ -247,8 +261,7 @@ export class Core {
         const wait = rateLimitWait(retryAfter, text)
         if (wait !== undefined) {
           rateWaited = true
-          this.onWait?.(wait, 'rate_limit')
-          await sleep(wait * 1000, user)
+          await pause(wait * 1000, 'rate_limit')
           continue
         }
       }
@@ -259,16 +272,14 @@ export class Core {
         if (retryable !== false) {
           retries++
           warmWaited += retryAfter
-          this.onWait?.(retryAfter, 'warm_up')
-          await sleep(retryAfter * 1000, user)
+          await pause(retryAfter * 1000, 'warm_up')
           continue
         }
       }
       if (resp.status >= 500 && idempotent && retries < maxRetries) {
         const ms = retryAfter !== undefined ? Math.min(retryAfter, MAX_WARM_UP_WAIT_S) * 1000 : backoff(retries)
         retries++
-        this.onWait?.(ms / 1000, 'retry')
-        await sleep(ms, user)
+        await pause(ms, 'retry')
         continue
       }
       throw this.refusal(resp, text, retryAfter, where)
@@ -504,7 +515,7 @@ export class Stream<T> implements AsyncIterable<T> {
 
   #arm(): void {
     const ms = this.#idleMs
-    if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return
+    if (ms === undefined || ms <= 0 || ms > MAX_TIMER_MS) return
     clearTimeout(this.#timer)
     this.#timer = setTimeout(() => {
       this.#ctl.abort(new HwAPIError(0, `The stream sent nothing for ${ms}ms (${this.req.method} ${this.req.path}).`, {
