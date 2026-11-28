@@ -1,7 +1,7 @@
 import {Core, PagePromise, RequestOptions} from '../core.js'
-import {HwAPIError} from '../errors.js'
+import {HwAPIError, RefineSpent} from '../errors.js'
 import {asFace} from '../model.js'
-import {Loop, rank, refine, refineTree, stripOptions, named} from '../refine.js'
+import {Budget, Loop, rank, refine, refineTree, stripOptions, named} from '../refine.js'
 import type {
   PremiseEdit,
   PremiseInput,
@@ -20,14 +20,26 @@ function compact<T extends Record<string, unknown>>(body: T): T {
   return Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as T
 }
 
-export interface RefineOptions {
+/**
+ * A bound on what a loop may spend, checked before each model call. When it is reached
+ * the loop stops with an HwAPIError whose code is `budget_exceeded`, and, like any refusal
+ * part way, whose `spent` says what was done and spent until then.
+ */
+export interface LoopBudget extends Budget {
+  /** The most model calls (requests to /v1/choices and /v1/decisions that name a model). Default 200; Infinity for no limit. */
+  maxCalls?: number
+  /** The most tokens, input and output together. Default: no limit. */
+  maxTokens?: number
+}
+
+export interface RefineOptions extends LoopBudget {
   /** The face that refines it: `@alias`, `@owner~alias`, or a composite. */
   face: string
   /** Who writes, as a claim names it. */
   as?: string
   /** Go on down the tree, breadth first. */
   recursive?: boolean
-  /** With recursive: how many levels below the premise. Default 3; Infinity for no limit. */
+  /** With recursive: how many levels below the premise. Default 3; Infinity for no limit (maxCalls still holds). */
   depth?: number
   /** One line per step, as it happens. */
   onStep?: (line: string) => void
@@ -37,16 +49,20 @@ export interface RefineOptions {
   conditionModel?: string
 }
 
-export interface RefineResult {
-  /** What it did, in lines. */
-  result: string[]
-  /** Each step, in order. */
-  steps: string[]
-  /** How many billed calls it made. */
-  calls: number
-  usage: {input_tokens: number; output_tokens: number}
-  /** With recursive: the premises refined, those awaiting the human, and those the depth limit left. */
-  tree?: {refined: string[]; awaits: string[]; beyond: string[]}
+export type RefineResult = RefineSpent
+
+/** Run a loop; a refusal part way is thrown with what was done and spent until then. */
+async function spending(L: Loop, steps: string[], run: () => Promise<string[]>, tree?: RefineSpent['tree']): Promise<RefineResult> {
+  const spent = (result: string[]): RefineResult =>
+    ({result, steps: [...steps], calls: L.calls, usage: {...L.usage}, ...(tree ? {tree: {refined: [...tree.refined], awaits: [...tree.awaits], beyond: [...tree.beyond]}} : {})})
+  let result: string[]
+  try {
+    result = await run()
+  } catch (err) {
+    if (err instanceof HwAPIError) err.spent = spent([])
+    throw err
+  }
+  return spent(result)
 }
 
 export class Premises {
@@ -180,66 +196,75 @@ export class States {
   /**
    * Refine a premise with a face, as `hwai state:refine` does: a decision judges
    * what it needs (AND conditions, OR meanings, one test, or the human), and the
-   * loop writes one tier of children (`recursive` goes on down). Billed per call;
-   * a refusal part way leaves what was written in the state, and is thrown.
+   * loop writes one tier of children (`recursive` goes on down). Billed per call, and
+   * bounded by `maxCalls` (default 200) and `maxTokens`. A refusal part way leaves what
+   * was written in the state, and is thrown as an HwAPIError whose `spent` says what was
+   * done and spent until then. `options` (`signal`, `timeout`, `maxRetries`, `headers`)
+   * go on every request the loop sends.
    */
-  async refine(stateId: string, key: string, opts: RefineOptions): Promise<RefineResult> {
+  async refine(stateId: string, key: string, opts: RefineOptions, options?: RequestOptions): Promise<RefineResult> {
     const steps: string[] = []
     const log = (l: string) => {
       steps.push(l)
       opts.onStep?.(l)
     }
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, opts.decisionModel, opts.conditionModel)
+    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, opts.decisionModel, opts.conditionModel, opts, options)
     if (opts.recursive) {
-      const tree = await refineTree(L, key, opts.depth ?? 3, log)
-      return {result: [], steps, calls: L.calls, usage: L.usage, tree}
+      const tree = {refined: [] as string[], awaits: [] as string[], beyond: [] as string[]}
+      return spending(L, steps, async () => {
+        await refineTree(L, key, opts.depth ?? 3, log, tree)
+        return []
+      }, tree)
     }
-    const result = await refine(L, key)
-    return {result, steps, calls: L.calls, usage: L.usage}
+    return spending(L, steps, () => refine(L, key))
   }
 
   /**
    * A face proposes candidates for an OR premise, written under it, as
-   * `hwai state:choices` does. With `rank`, a decision then weighs them. Billed per call.
+   * `hwai state:choices` does. With `rank`, a decision then weighs them. Billed per call,
+   * bounded and reported as `refine` is.
    */
   async choices(
     stateId: string,
     key: string,
-    opts: {face: string; question?: string; max?: number; rank?: boolean; as?: string; onStep?: (line: string) => void},
+    opts: {face: string; question?: string; max?: number; rank?: boolean; as?: string; onStep?: (line: string) => void} & LoopBudget,
+    options?: RequestOptions,
   ): Promise<RefineResult> {
     const steps: string[] = []
     const log = (l: string) => {
       steps.push(l)
       opts.onStep?.(l)
     }
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log)
-    const n = (await L.premises())[key]
-    if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
-    if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: a test has no alternatives; it is settled by its status`)
-    if (n.role === null && n.origin === 'human') throw new HwAPIError(422, `"${key}" is the human's word, an axiom: it has no alternatives`)
-    if (n.op === 'and') throw new HwAPIError(422, `"${key}" is an AND premise: a premise has one operator, so it takes no OR child`)
-    const out: string[] = []
-    let q = opts.question
-    if (!q) {
-      q = await L.ownQuestion(key)
-      out.push(`The face asked: ${q}`)
-    }
-    const proposed = stripOptions(await L.propose(key, named(q), opts.max))
-    const w = await L.write(key, 'or', proposed)
-    if (w.new.length || w.matched.length) await L.edit(key, {refinement: 'complete', refined_by: 'choices'})
-    out.push(`Wrote ${w.new.length} candidate(s) under "${key}"${w.new.length ? ': ' + w.new.map((k) => `"${k}"`).join(', ') : ''}.` +
-      (w.matched.length ? ` ${w.matched.length} matched one already there: ${w.matched.map((k) => `"${k}"`).join(', ')}.` : ''))
-    if (opts.rank) out.push(...(await rank(L, key)))
-    return {result: out, steps, calls: L.calls, usage: L.usage}
+    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, undefined, undefined, opts, options)
+    return spending(L, steps, async () => {
+      const n = (await L.premises())[key]
+      if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
+      if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: a test has no alternatives; it is settled by its status`)
+      if (n.role === null && n.origin === 'human') throw new HwAPIError(422, `"${key}" is the human's word, an axiom: it has no alternatives`)
+      if (n.op === 'and') throw new HwAPIError(422, `"${key}" is an AND premise: a premise has one operator, so it takes no OR child`)
+      const out: string[] = []
+      let q = opts.question
+      if (!q) {
+        q = await L.ownQuestion(key)
+        out.push(`The face asked: ${q}`)
+      }
+      const proposed = stripOptions(await L.propose(key, named(q), opts.max))
+      const w = await L.write(key, 'or', proposed)
+      if (w.new.length || w.matched.length) await L.edit(key, {refinement: 'complete', refined_by: 'choices'})
+      out.push(`Wrote ${w.new.length} candidate(s) under "${key}"${w.new.length ? ': ' + w.new.map((k) => `"${k}"`).join(', ') : ''}.` +
+        (w.matched.length ? ` ${w.matched.length} matched one already there: ${w.matched.map((k) => `"${k}"`).join(', ')}.` : ''))
+      if (opts.rank) out.push(...(await rank(L, key)))
+      return out
+    })
   }
 
   /**
    * Rank an OR premise's candidates: a decision writes each one's p, which says
-   * which to try first, as `hwai state:decide` does. It never prunes. Billed.
+   * which to try first, as `hwai state:decide` does. It never prunes. Billed, bounded and
+   * reported as `refine` is.
    */
-  async rank(stateId: string, key: string, opts: {face: string; as?: string}): Promise<RefineResult> {
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as)
-    const result = await rank(L, key)
-    return {result, steps: [], calls: L.calls, usage: L.usage}
+  async rank(stateId: string, key: string, opts: {face: string; as?: string} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
+    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, undefined, undefined, undefined, opts, options)
+    return spending(L, [], () => rank(L, key))
   }
 }
