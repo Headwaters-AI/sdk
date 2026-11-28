@@ -8,6 +8,9 @@ export interface Sent {
   headers: Record<string, string>
   body: unknown
   rawBody: unknown
+  /** The headers as fetch puts them on the wire: one value per name, whatever its case. */
+  wire: Headers
+  init: RequestInit
 }
 
 type Reply = Response | ((sent: Sent) => Response | Promise<Response>)
@@ -60,6 +63,8 @@ export function mock(replies: Reply[] = [json({})], opts: Record<string, unknown
       headers: Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>)),
       body,
       rawBody: raw,
+      wire: new Headers(init.headers),
+      init,
     }
     sent.push(s)
     const r = replies[Math.min(i++, replies.length - 1)]
@@ -67,4 +72,31 @@ export function mock(replies: Reply[] = [json({})], opts: Record<string, unknown
   }
   const hw = new Headwaters({apiKey: KEY, fetch, maxRetries: 2, ...opts})
   return {hw, sent, last: () => sent[sent.length - 1]}
+}
+
+/**
+ * A stream body that stays open after `chunks` until it is cancelled or `end()` is called:
+ * a generation still running. `cancelled()` says whether the reader closed it. Reply with
+ * `() => s.response` so the mock does not clone it (a clone tees the body, and a cancel of
+ * one half never reaches the source).
+ */
+export function openSSE(chunks: string[]) {
+  const enc = new TextEncoder()
+  let cancelled = false
+  let ctl: ReadableStreamDefaultController<Uint8Array> | undefined
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      ctl = c
+      for (const ch of chunks) c.enqueue(enc.encode(ch))
+    },
+    cancel() {
+      cancelled = true
+    },
+  })
+  return {
+    response: new Response(body, {status: 200, headers: {'content-type': 'text/event-stream'}}),
+    cancelled: () => cancelled,
+    push: (ch: string) => ctl?.enqueue(enc.encode(ch)),
+    end: () => ctl?.close(),
+  }
 }

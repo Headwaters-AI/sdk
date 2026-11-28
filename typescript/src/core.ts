@@ -162,15 +162,15 @@ export class Core {
     return s ? `${full}${full.includes('?') ? '&' : '?'}${s}` : full
   }
 
-  private headers(req: Req): Record<string, string> {
-    const h: Record<string, string> = {
-      Accept: 'application/json',
-      ...this.#defaultHeaders,
-      ...(req.options?.headers ?? {}),
-      Authorization: `Bearer ${this.#apiKey}`,
-    }
-    if (req.body !== undefined && !req.form) h['Content-Type'] = 'application/json'
-    if (this.session && req.path.startsWith('/v1/states')) h['X-Headwaters-Session'] = this.session
+  private headers(req: Req, accept?: string): Record<string, string> {
+    // header names are case-insensitive on the wire: each one is set once, whatever its case
+    const h: Record<string, string> = {Accept: 'application/json'}
+    for (const [k, v] of Object.entries(this.#defaultHeaders)) putHeader(h, k, v)
+    for (const [k, v] of Object.entries(req.options?.headers ?? {})) putHeader(h, k, v)
+    putHeader(h, 'Authorization', `Bearer ${this.#apiKey}`)
+    if (accept) putHeader(h, 'Accept', accept)
+    if (req.body !== undefined && !req.form) putHeader(h, 'Content-Type', 'application/json')
+    if (this.session && req.path.startsWith('/v1/states')) putHeader(h, 'X-Headwaters-Session', this.session)
     return h
   }
 
@@ -189,8 +189,7 @@ export class Core {
     let warmWaited = 0
 
     for (;;) {
-      const headers = this.headers(req)
-      if (accept) headers.Accept = accept
+      const headers = this.headers(req, accept)
       const ctl = new AbortController()
       const user = req.options?.signal
       const onAbort = () => ctl.abort(user?.reason)
@@ -204,12 +203,17 @@ export class Core {
           headers,
           body: req.form ?? (req.body !== undefined ? JSON.stringify(req.body) : undefined),
           signal: ctl.signal,
+          // a redirect would carry the body and headers to wherever it points, or turn a POST into a GET
+          redirect: 'error',
         })
       } catch (err) {
         clearTimeout(timer)
         user?.removeEventListener('abort', onAbort)
         if (user?.aborted) throw err
         if (ctl.signal.reason instanceof HwAPIError) throw ctl.signal.reason
+        if (isRedirectError(err)) {
+          throw new HwAPIError(0, `${req.method} ${req.path} was answered with a redirect, which is not followed. Check baseURL.`, {request: where})
+        }
         if (idempotent && retries < maxRetries) {
           const ms = backoff(retries++)
           this.onWait?.(ms / 1000, 'retry')
@@ -227,7 +231,9 @@ export class Core {
       }
 
       if (resp.ok) {
-        ;(resp as Response & {_done?: () => void})._done = done
+        const r = resp as Held
+        r._done = done
+        r._ctl = ctl
         return resp
       }
 
@@ -285,14 +291,24 @@ export class Core {
   /** A JSON request: the parsed body, or undefined for an empty one. */
   async request<T>(req: Req): Promise<T> {
     const resp = await this.send(req)
-    const done = (resp as Response & {_done?: () => void})._done
+    const done = (resp as Held)._done
     let text: string
     try {
       text = await resp.text()
     } finally {
       done?.()
     }
-    if (!text.trim()) return undefined as T
+    const held = req.checkHeld || resp.headers.get('x-headwaters-held') === '1'
+    if (!text.trim()) {
+      // a request the server held open sends spaces until its answer: one that ends with nothing
+      // after them never got its answer, which is not the same as an empty one
+      if (held) {
+        throw new HwAPIError(502, `${req.method} ${req.path} answered 200 with no body: the server held it open and sent no answer. Retry.`, {
+          request: {method: req.method, path: req.path},
+        })
+      }
+      return undefined as T
+    }
     const data = parseJSON(text)
     if (data === undefined) {
       throw new HwAPIError(502, `${req.method} ${req.path} answered 200 with a body that is not JSON.`, {
@@ -300,26 +316,43 @@ export class Core {
         body: text.slice(0, 500),
       })
     }
-    if (req.checkHeld || resp.headers.get('x-headwaters-held') === '1') {
-      const held = heldError(data)
-      if (held) throw new HwAPIError(held.status, held.message, {...held, request: {method: req.method, path: req.path}})
+    if (held) {
+      const refused = heldError(data)
+      if (refused) throw new HwAPIError(refused.status, refused.message, {...refused, request: {method: req.method, path: req.path}})
     }
     return data as T
   }
 
   /** A request whose answer is server-sent events. */
   async stream<T>(req: Req): Promise<Stream<T>> {
-    const resp = await this.send(req, 'text/event-stream')
-    const done = (resp as Response & {_done?: () => void})._done
-    // the timeout covers the wait for the answer to begin; the stream itself is the caller's to end
-    done?.()
-    return new Stream<T>(resp, req)
+    const resp = await this.send(req, 'text/event-stream') as Held
+    // the timeout covers the wait for the answer to begin; while the stream is read it is the
+    // longest silence allowed between two chunks (keep-alives count), and the caller's signal
+    // or Stream.abort() ends it at any time
+    resp._done?.()
+    const timeout = req.options?.timeout ?? this.timeout
+    return new Stream<T>(resp, req, {ctl: resp._ctl ?? new AbortController(), signal: req.options?.signal, idleMs: timeout})
   }
 
   /** A path under /v1/states/{id}. */
   statePath(id: string, route = ''): string {
     return `/v1/states/${seg(id)}${route}`
   }
+}
+
+/** What send() leaves on an ok Response for its reader: the cleanup, and the request's controller. */
+type Held = Response & {_done?: () => void; _ctl?: AbortController}
+
+/** Set a header, replacing one of the same name in any case. */
+function putHeader(h: Record<string, string>, name: string, value: string): void {
+  const lower = name.toLowerCase()
+  for (const k of Object.keys(h)) if (k.toLowerCase() === lower) delete h[k]
+  h[name] = value
+}
+
+function isRedirectError(err: unknown): boolean {
+  const e = err as {message?: string; cause?: {message?: string}} | undefined
+  return /redirect/i.test(`${e?.message ?? ''} ${e?.cause?.message ?? ''}`)
 }
 
 function backoff(n: number): number {
@@ -349,8 +382,23 @@ export interface ServerSentEvent {
  * HwAPIError. A bare JSON body under a 200, with no event fields at all, is a
  * refusal too, and is thrown.
  */
-export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<ServerSentEvent> {
+export async function* readEvents(
+  body: ReadableStream<Uint8Array>,
+  opts: {
+    /** Aborting it cancels the read and closes the connection; the read then throws its reason. */
+    signal?: AbortSignal
+    /** Called on each chunk of bytes, keep-alives included. */
+    onChunk?: () => void
+  } = {},
+): AsyncGenerator<ServerSentEvent> {
+  const {signal, onChunk} = opts
+  if (signal?.aborted) throw signal.reason
   const reader = body.getReader()
+  const onAbort = () => {
+    reader.cancel(signal?.reason).catch(() => undefined)
+  }
+  signal?.addEventListener('abort', onAbort, {once: true})
+  let finished = false
   const dec = new TextDecoder()
   let buf = ''
   let sawField = false
@@ -393,7 +441,9 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
   try {
     for (;;) {
       const {done, value} = await reader.read()
+      if (signal?.aborted) throw signal.reason
       if (done) break
+      onChunk?.()
       buf += dec.decode(value, {stream: true})
       const lines = buf.split('\n')
       buf = lines.pop() ?? ''
@@ -412,7 +462,12 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
     if (!sawField && bare.trim()) {
       throw streamErrorOf(bare.trim()) ?? new HwAPIError(502, `The server sent a stream with no events in it: ${bare.trim().slice(0, 200)}`)
     }
+    finished = true
   } finally {
+    signal?.removeEventListener('abort', onAbort)
+    // a read that stops early (a break out of for await, an error, an abort) closes the connection
+    // (not awaited: a body teed by Response.clone() settles its cancel only when both halves do)
+    if (!finished) reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
 }
@@ -424,11 +479,43 @@ export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenera
 export class Stream<T> implements AsyncIterable<T> {
   readonly headers: Headers
   readonly #resp: Response
+  /** The request's own controller: aborting it ends the fetch and the read. */
+  readonly #ctl: AbortController
+  readonly #signal?: AbortSignal
+  readonly #idleMs?: number
+  #timer?: ReturnType<typeof setTimeout>
   #used = false
+  #stopped = false
+  readonly #onAbort = () => this.#ctl.abort(this.#signal?.reason)
 
-  constructor(resp: Response, readonly req: Req) {
+  /**
+   * `link.ctl` is the controller the request was sent with; `link.signal` the caller's, which
+   * aborts the stream at any time; `link.idleMs` the longest silence allowed between two chunks.
+   */
+  constructor(resp: Response, readonly req: Req, link: {ctl?: AbortController; signal?: AbortSignal; idleMs?: number} = {}) {
     this.#resp = resp
     this.headers = resp.headers
+    this.#ctl = link.ctl ?? new AbortController()
+    this.#signal = link.signal
+    this.#idleMs = link.idleMs
+    if (link.signal?.aborted) this.#ctl.abort(link.signal.reason)
+    else link.signal?.addEventListener('abort', this.#onAbort, {once: true})
+  }
+
+  #arm(): void {
+    const ms = this.#idleMs
+    if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return
+    clearTimeout(this.#timer)
+    this.#timer = setTimeout(() => {
+      this.#ctl.abort(new HwAPIError(0, `The stream sent nothing for ${ms}ms (${this.req.method} ${this.req.path}).`, {
+        request: {method: this.req.method, path: this.req.path},
+      }))
+    }, ms)
+  }
+
+  #cleanup(): void {
+    clearTimeout(this.#timer)
+    this.#signal?.removeEventListener('abort', this.#onAbort)
   }
 
   /** Each event, unparsed, with its `event` name: for the formats that name them. */
@@ -436,7 +523,16 @@ export class Stream<T> implements AsyncIterable<T> {
     if (this.#used) throw new Error('A stream can be read once.')
     this.#used = true
     if (!this.#resp.body) throw new HwAPIError(502, 'The server sent no stream.')
-    yield* readEvents(this.#resp.body)
+    this.#arm()
+    try {
+      yield* readEvents(this.#resp.body, {signal: this.#ctl.signal, onChunk: () => this.#arm()})
+    } catch (err) {
+      // stopped by abort(): the caller asked for it, so the read ends quietly
+      if (this.#stopped) return
+      throw err
+    } finally {
+      this.#cleanup()
+    }
   }
 
   async *[Symbol.asyncIterator](): AsyncGenerator<T> {
@@ -448,9 +544,24 @@ export class Stream<T> implements AsyncIterable<T> {
     }
   }
 
-  /** Stop reading, and close the connection. */
+  /**
+   * Stop reading, and close the connection. A `for await` over the stream then ends
+   * without an error; to have it throw instead, abort the `signal` passed with the request.
+   */
   async abort(): Promise<void> {
-    await this.#resp.body?.cancel().catch(() => undefined)
+    this.#stopped = true
+    if (!this.#ctl.signal.aborted) {
+      const reason = new Error('The stream was aborted.')
+      reason.name = 'AbortError'
+      this.#ctl.abort(reason)
+    }
+    // never read: nothing holds the body, so it is cancelled here (a read in progress is
+    // cancelled by the abort above)
+    if (!this.#used) {
+      this.#used = true
+      this.#resp.body?.cancel().catch(() => undefined)
+    }
+    this.#cleanup()
   }
 }
 

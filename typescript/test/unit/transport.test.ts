@@ -1,7 +1,9 @@
+import {createServer} from 'node:http'
+import type {AddressInfo} from 'node:net'
 import {inspect} from 'node:util'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {Headwaters, HwAPIError, MAX_RATE_LIMIT_WAIT_S, heldError, streamErrorOf} from '../../src/index.js'
-import {KEY, json, mock, sse} from './helpers.js'
+import {KEY, json, mock, openSSE, sse} from './helpers.js'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -112,6 +114,23 @@ describe('the 200 that carries a refusal', () => {
     const e = await refusal(hw.maestro.decide({face: '@a', input: 'x', questions: []}))
     expect(e.status).toBe(503)
     expect(e.code).toBe('model_error')
+  })
+
+  it('a held request that ends with only keep-alive spaces is an error, not an empty answer', async () => {
+    const spaces = () => new Response('   \n  ', {status: 200, headers: {'content-type': 'application/json', 'x-headwaters-held': '1'}})
+    let {hw} = mock([spaces])
+    const e = await refusal(hw.chat.completions.create({model: 'm', messages: [{role: 'user', content: 'hi'}]}))
+    expect(e.status).toBe(502)
+    expect(e.message).toMatch(/no body/)
+    // the checkHeld routes, with or without the header
+    ;({hw} = mock([() => new Response('  ', {status: 200, headers: {'content-type': 'application/json'}})]))
+    expect((await refusal(hw.maestro.decide({face: '@a', input: 'x', questions: []}))).status).toBe(502)
+    expect((await refusal(hw.maestro.choices({face: '@a', state: 'x'}))).status).toBe(502)
+  })
+
+  it('an empty 200 on a route that is not held is still an empty answer', async () => {
+    const {hw} = mock([() => new Response('', {status: 200})])
+    await expect(hw.states.premises.delete('s1', 'a')).resolves.toBeUndefined()
   })
 
   it('an answer in any format is never read as a refusal', () => {
@@ -278,6 +297,160 @@ describe('streaming', () => {
     const {hw} = mock([json({detail: 'Not enough credit'}, {status: 402})])
     const e = await refusal(hw.chat.completions.create({model: 'm', messages: [], stream: true}))
     expect(e.status).toBe(402)
+  })
+})
+
+describe('redirects', () => {
+  it('are not followed, and a redirect refusal is not retried', async () => {
+    let calls = 0
+    const seen: RequestInit[] = []
+    const hw = new Headwaters({apiKey: KEY, maxRetries: 2, fetch: async (_u, init) => {
+      calls++
+      seen.push(init ?? {})
+      throw new TypeError('fetch failed', {cause: new Error('unexpected redirect')})
+    }})
+    const e = await refusal(hw.models.list())
+    expect(e.message).toMatch(/redirect, which is not followed/)
+    expect(calls).toBe(1)
+    expect(seen[0].redirect).toBe('error')
+  })
+})
+
+describe('stopping a stream', () => {
+  const chunk = (content: string) => `data: ${JSON.stringify({id: 'c', object: 'chat.completion.chunk', model: 'm', choices: [{index: 0, delta: {content}, finish_reason: null}]})}\n\n`
+
+  it('aborting the signal after the first chunk ends the read with its reason and closes the body', async () => {
+    const s = openSSE([chunk('a')])
+    const {hw} = mock([() => s.response])
+    const ctl = new AbortController()
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true}, {signal: ctl.signal})
+    const got: string[] = []
+    const why = new Error('stop')
+    await expect((async () => {
+      for await (const c of stream) {
+        got.push(c.choices[0]?.delta.content ?? '')
+        ctl.abort(why)
+      }
+    })()).rejects.toBe(why)
+    expect(got).toEqual(['a'])
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('aborting the signal while the stream is silent ends a read that is waiting', async () => {
+    const s = openSSE([chunk('a')])
+    const {hw} = mock([() => s.response])
+    const ctl = new AbortController()
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true}, {signal: ctl.signal})
+    const it = stream[Symbol.asyncIterator]()
+    await it.next()
+    const pending = it.next()
+    setTimeout(() => ctl.abort(new Error('later')), 10)
+    await expect(pending).rejects.toThrow('later')
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('Stream.abort() cancels a read in progress, and the loop ends without an error', async () => {
+    const s = openSSE([chunk('a'), chunk('b')])
+    const {hw} = mock([() => s.response])
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+    const got: string[] = []
+    for await (const c of stream) {
+      got.push(c.choices[0]?.delta.content ?? '')
+      await stream.abort()
+    }
+    expect(got).toEqual(['a'])
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('Stream.abort() from elsewhere ends a read that is waiting on a silent stream', async () => {
+    const s = openSSE([chunk('a')])
+    const {hw} = mock([() => s.response])
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+    const got: string[] = []
+    setTimeout(() => void stream.abort(), 10)
+    for await (const c of stream) got.push(c.choices[0]?.delta.content ?? '')
+    expect(got).toEqual(['a'])
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('Stream.abort() before any read closes the body', async () => {
+    const s = openSSE([chunk('a')])
+    const {hw} = mock([() => s.response])
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+    await stream.abort()
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('a break out of for await closes the connection', async () => {
+    const s = openSSE([chunk('a'), chunk('b')])
+    const {hw} = mock([() => s.response])
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+    for await (const c of stream) {
+      void c
+      break
+    }
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('a stream that falls silent for longer than the timeout is ended, and keep-alives count as sound', async () => {
+    const s = openSSE([chunk('a')])
+    const {hw} = mock([() => s.response])
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true}, {timeout: 60})
+    const keep = setInterval(() => s.push(': keep-alive\n\n'), 20)
+    setTimeout(() => clearInterval(keep), 150)
+    const started = Date.now()
+    const e = await refusal((async () => {
+      for await (const c of stream) void c
+    })())
+    expect(e.message).toMatch(/sent nothing for 60ms/)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(150)
+    expect(s.cancelled()).toBe(true)
+  })
+
+  it('over a real connection, a break, Stream.abort() and the signal each close the socket', async () => {
+    const closed: string[] = []
+    const server = createServer((req, res) => {
+      res.writeHead(200, {'content-type': 'text/event-stream'})
+      res.write(chunk('a'))
+      res.on('close', () => closed.push(req.url ?? ''))
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    const {port} = server.address() as AddressInfo
+    const hw = new Headwaters({apiKey: KEY, baseURL: `http://127.0.0.1:${port}/v1`})
+    const until = async (path: string) => {
+      for (let i = 0; i < 100 && !closed.some((u) => u.startsWith(path)); i++) await new Promise((r) => setTimeout(r, 10))
+      return closed.some((u) => u.startsWith(path))
+    }
+    try {
+      let stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+      for await (const c of stream) {
+        void c
+        break
+      }
+      expect(await until('/v1/chat/completions')).toBe(true)
+
+      closed.length = 0
+      stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+      for await (const c of stream) {
+        void c
+        await stream.abort()
+      }
+      expect(await until('/v1/chat/completions')).toBe(true)
+
+      closed.length = 0
+      const ctl = new AbortController()
+      stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true}, {signal: ctl.signal})
+      await expect((async () => {
+        for await (const c of stream) {
+          void c
+          ctl.abort(new Error('stop'))
+        }
+      })()).rejects.toThrow('stop')
+      expect(await until('/v1/chat/completions')).toBe(true)
+    } finally {
+      server.closeAllConnections()
+      await new Promise((r) => server.close(r))
+    }
   })
 })
 

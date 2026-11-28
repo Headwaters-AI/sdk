@@ -4,7 +4,7 @@
  */
 import {describe, expect, it} from 'vitest'
 import {Headwaters} from '../../src/index.js'
-import {json, mock, KEY} from './helpers.js'
+import {json, mock, KEY, sse} from './helpers.js'
 
 const reply = {object: 'state.reply', text: 'ok', result: 'ok'}
 
@@ -227,6 +227,26 @@ describe('requests that take more than one call', () => {
     await hw.models.list()
     expect(last().headers['X-Trace']).toBe('t1')
     expect(last().headers.Authorization).toBe(`Bearer ${KEY}`)
+  })
+
+  it('header names are merged whatever their case: each is sent once, the key and the JSON type win', async () => {
+    const {hw, sent} = mock([json({})], {defaultHeaders: {authorization: 'Bearer other', 'content-type': 'text/plain', accept: 'text/html', 'x-trace': 'd'}})
+    await hw.states.premises.add('s1', {key: 'a'}, {headers: {'X-TRACE': 'r', AUTHORIZATION: 'Bearer third'}})
+    const w = sent[0].wire
+    // a Headers built from what was sent joins two values of one name with a comma: one value each here
+    expect(w.get('authorization')).toBe(`Bearer ${KEY}`)
+    expect(w.get('content-type')).toBe('application/json')
+    expect(w.get('accept')).toBe('text/html')
+    expect(w.get('x-trace')).toBe('r')
+    const names = Object.keys(sent[0].headers).map((k) => k.toLowerCase())
+    expect(names.length).toBe(new Set(names).size)
+  })
+
+  it('a stream asks for event-stream even over a default accept header', async () => {
+    const {hw, sent} = mock([sse(['data: [DONE]\n\n'])], {defaultHeaders: {accept: 'application/json'}})
+    const stream = await hw.chat.completions.create({model: 'm', messages: [], stream: true})
+    for await (const c of stream) void c
+    expect(sent[0].wire.get('accept')).toBe('text/event-stream')
   })
 })
 
