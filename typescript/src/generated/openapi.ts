@@ -2623,7 +2623,7 @@ export interface paths {
         /**
          * Release Session
          * @description The session-end hook: releases every claim taken in `session` (default: the
-         *     X-Faces-Session header).
+         *     X-Headwaters-Session header).
          */
         post: operations["release_session_v1_states__conversation_id__release_session_post"];
         delete?: never;
