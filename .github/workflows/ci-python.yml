@@ -1,0 +1,86 @@
+name: Test Python
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # the schema can move without a commit here: check it daily
+    - cron: '23 6 * * *'
+
+permissions:
+  contents: read
+
+# The Python SDK lives in python/.
+defaults:
+  run:
+    working-directory: python
+
+jobs:
+  # The unit tests, sync and async, on the oldest and the newest Python the package supports.
+  test:
+    # setup-python has no 3.9 for the newest Ubuntu; 24.04 has every version tested here
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[test]'
+      - run: python -m pytest -q
+
+  # The unit tests on the oldest Python with every dependency at the floor pyproject.toml
+  # names: a floor is only true if something installs it.
+  lowest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+      - run: python scripts/lowest.py > lowest.txt
+      - run: cat lowest.txt
+      - run: python -m pip install -e '.[test]' -c lowest.txt
+      - run: python -m pytest -q
+
+  # mypy --strict on the package and on the README's examples, and the sync client
+  # matching the async one it is written from.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m mypy
+      - run: python scripts/unasync.py --check
+
+  # The wheel, installed into a fresh environment on 3.9 and on 3.14, imported and used.
+  pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: |
+            3.9
+            3.14
+            3.13
+      - run: python -m pip install -e '.[dev]'
+      - run: python scripts/pack_test.py python3.9 python3.14
+
+  # python/src/headwaters_ai/_generated/models.py must match https://api.headwaters.ai/openapi.json.
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[dev]'
+      - run: python scripts/gen.py --check
