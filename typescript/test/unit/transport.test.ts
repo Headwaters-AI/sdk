@@ -229,6 +229,37 @@ describe('429 and 5xx', () => {
     expect(sent).toHaveLength(1)
   })
 
+  it('timeout is one deadline: a wait that would pass it is not sat out', async () => {
+    const {hw, sent} = mock([json({detail: 'warming up'}, {status: 503, headers: {'retry-after': '3'}}), json({choices: []})], {timeout: 2000})
+    const e = await refusal(hw.maestro.choices({face: '@a', state: 'x'}))
+    expect(e.message).toMatch(/Timed out after 2000ms .*a wait of 3s before asking again would pass it/)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('timeout covers the attempts and the waits together', async () => {
+    let n = 0
+    const hw = new Headwaters({apiKey: KEY, timeout: 400, maxRetries: 10, fetch: async () => {
+      n++
+      await new Promise((r) => setTimeout(r, 150))
+      return json({detail: 'down'}, {status: 502})
+    }})
+    const started = Date.now()
+    const e = await refusal(hw.models.list())
+    expect(e.message).toMatch(/Timed out after 400ms/)
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(n).toBeLessThan(4)
+  })
+
+  it('a timeout of Infinity, or past what setTimeout holds, is no limit', async () => {
+    for (const timeout of [Infinity, 2 ** 31]) {
+      const hw = new Headwaters({apiKey: KEY, timeout, fetch: async () => {
+        await new Promise((r) => setTimeout(r, 5))
+        return json({data: []})
+      }})
+      await expect(hw.models.list()).resolves.toBeDefined()
+    }
+  })
+
   it('timeout aborts a request that does not answer', async () => {
     const hw = new Headwaters({apiKey: KEY, timeout: 50, maxRetries: 0, fetch: (_u, init) => new Promise((_r, reject) => {
       init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))

@@ -246,7 +246,7 @@ describe('a decision with no p', () => {
       op: null, children: [], on: [], refinement: null, await: null, messages: []},
   ]
 
-  for (const probability of [null, undefined, 'high', Number.NaN]) {
+  for (const probability of [null, undefined, 'high', 1.5]) {
     it(`is no answer (${String(probability)}): the recheck cuts nothing, and no DELETE is sent`, async () => {
       const f = alwaysAnd({premises: rewritten(), probability})
       const e = await thrown(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'}))
