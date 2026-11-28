@@ -287,3 +287,34 @@ def test_a_generic_alias_is_never_taken_for_a_model() -> None:
     assert not _is_model(dict[str, Item])
     built = _lenient(list[Item], [{"a": "not an int"}])
     assert isinstance(built[0], Item)
+
+
+def test_an_explicit_443_is_the_same_api(api: Api) -> None:
+    hw = api.client([json_reply({"success": True})], base_url="https://api.headwaters.ai:443/v1")
+    run(hw.account.me())
+    assert str(api.last.url) == "https://api.headwaters.ai/auth/me"
+    assert hw.core.base_url == "https://api.headwaters.ai/v1"
+
+
+@pytest.mark.parametrize("bad", ["http://api.headwaters.ai/v1", "http://10.0.0.5:8000", "ftp://api.headwaters.ai"])
+def test_plain_http_is_refused_when_the_client_is_made(bad: str) -> None:
+    with pytest.raises(ValueError, match="must be https"):
+        Headwaters(api_key=KEY, base_url=bad)
+
+
+@pytest.mark.parametrize("ok", ["http://localhost:8000/v1", "http://127.0.0.1:8000", "http://[::1]:8000/v1"])
+def test_plain_http_is_taken_for_this_machine(ok: str) -> None:
+    assert Headwaters(api_key=KEY, base_url=ok).core.base_url == ok.rstrip("/")
+
+
+@pytest.mark.parametrize(
+    "bad, says",
+    [
+        ("api.headwaters.ai/v1", "needs its scheme"),
+        ("https://api.headwaters.ai/v1?x=1", "scheme, host and path only"),
+        ("https://u:p@api.headwaters.ai", "scheme, host and path only"),
+    ],
+)
+def test_a_base_url_without_a_scheme_or_with_extras_is_refused_when_the_client_is_made(bad: str, says: str) -> None:
+    with pytest.raises(ValueError, match=says):
+        Headwaters(api_key=KEY, base_url=bad)

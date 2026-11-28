@@ -75,6 +75,31 @@ export interface Req {
   options?: RequestOptions
 }
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/**
+ * The base URL, checked when the client is made rather than at its first request: it must
+ * have a scheme, and be https, since the key goes in every request; plain http is taken
+ * only for this machine (localhost, 127.0.0.1, ::1). The default port is dropped
+ * (`https://api.headwaters.ai:443/v1` is `https://api.headwaters.ai/v1`), as is a
+ * trailing slash.
+ */
+export function checkBaseURL(raw: string): string {
+  let u: URL
+  try {
+    u = new URL(raw.trim())
+  } catch {
+    throw new TypeError(`baseURL "${raw}" is not a URL: it needs its scheme, as in https://api.headwaters.ai/v1.`)
+  }
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOOPBACK.has(u.hostname))) {
+    throw new TypeError(`baseURL "${raw}" must be https: the API key is sent with every request (plain http is taken only for localhost).`)
+  }
+  if (u.username || u.password || u.search || u.hash) {
+    throw new TypeError(`baseURL "${raw}" must be a scheme, host and path only.`)
+  }
+  return `${u.origin}${u.pathname}`.replace(/\/+$/, '')
+}
+
 /** Encode one path segment, refusing one that would change the path it sits in. */
 export function seg(value: string): string {
   if (typeof value !== 'string' || value === '' || value === '.' || value === '..') {
@@ -127,7 +152,7 @@ export class Core {
       throw new HwAPIError(0, 'No API key: pass apiKey, or set the HEADWATERS_API_KEY environment variable.')
     }
     this.#apiKey = key
-    this.baseURL = (opts.baseURL ?? readEnv('HEADWATERS_BASE_URL') ?? DEFAULT_BASE_URL).replace(/\/+$/, '')
+    this.baseURL = checkBaseURL(opts.baseURL ?? readEnv('HEADWATERS_BASE_URL') ?? DEFAULT_BASE_URL)
     this.#root = this.baseURL.replace(/\/v1$/, '')
     this.timeout = opts.timeout ?? DEFAULT_TIMEOUT_MS
     this.maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES

@@ -260,3 +260,32 @@ describe('model strings', () => {
     expect(() => hw.maestro.composite(['@a'])).toThrow()
   })
 })
+
+describe('the base URL is checked when the client is made', () => {
+  const make = (baseURL: string) => new Headwaters({apiKey: KEY, baseURL, fetch: async () => json({})})
+
+  it('an explicit :443 is the same API', async () => {
+    const {hw, last} = mock([json({})], {baseURL: 'https://api.headwaters.ai:443/v1'})
+    await hw.account.me()
+    expect(last().url.toString()).toBe('https://api.headwaters.ai/auth/me')
+    expect(hw.core.baseURL).toBe('https://api.headwaters.ai/v1')
+  })
+
+  it('plain http is refused, except for this machine', () => {
+    expect(() => make('http://api.headwaters.ai/v1')).toThrow(/must be https/)
+    expect(() => make('http://10.0.0.5:8000')).toThrow(/must be https/)
+    expect(() => make('ftp://api.headwaters.ai')).toThrow(/must be https/)
+    for (const ok of ['http://localhost:8000/v1', 'http://127.0.0.1:8000', 'http://[::1]:8000/v1']) expect(() => make(ok)).not.toThrow()
+  })
+
+  it('a URL without a scheme is refused at once, not at the first request', () => {
+    expect(() => make('api.headwaters.ai/v1')).toThrow(/needs its scheme/)
+    expect(() => make('')).toThrow(TypeError)
+  })
+
+  it('a query, a fragment or credentials in it are refused', () => {
+    for (const bad of ['https://api.headwaters.ai/v1?x=1', 'https://api.headwaters.ai/v1#a', 'https://u:p@api.headwaters.ai']) {
+      expect(() => make(bad)).toThrow(/scheme, host and path only/)
+    }
+  })
+})
