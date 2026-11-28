@@ -80,6 +80,15 @@ for item in hw.states.items(s.id):
 hw.states.delete(s.id)
 ```
 
+`refine`, `choices` and `rank` are bounded: they stop before the 201st model call (`max_calls`, default 200; `None` for no limit), and before any call once `max_tokens` is reached, when you set it. `recursive=True` with `depth=None` still stops there. A refusal part way, the budget's own included (`code="budget_exceeded"`), is raised as a `HeadwatersError` whose `spent` is a `RefineResult` of what was done and spent until then (`steps`, `calls`, `usage`, `tree`). What was written stays in the state. Each also takes `options=`, sent on every request it makes.
+
+```python
+try:
+    hw.states.refine(s.id, "the dinner is planned", face="@home-cook", recursive=True, max_calls=50)
+except HeadwatersError as err:
+    print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
+```
+
 A write answers a `StateReply` (`object="state.reply"`, `text`, ...), where `text` is the result and the proof's last line. A refusal (a key that exists, a branch another agent holds) is raised as a `HeadwatersError` whose `body` is the server's reply.
 
 Pass `session=` to the client to have state writes recorded under that session; `hw.states.release_session(id)` releases every claim taken in it.

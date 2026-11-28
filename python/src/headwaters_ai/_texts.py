@@ -130,6 +130,8 @@ SIMILAR_AT = 0.85
 DECISION_MODEL = "jev-latest"
 CONDITION_MODEL = "clef"
 MAX_PREDICATES = 10
+#: The most model calls one refine, choices or rank may send, unless the caller says otherwise.
+DEFAULT_MAX_CALLS = 200
 
 KIND_LINE = {"and": "an AND-refinement", "or": "an OR-refinement", "test": "one test", "human": "the human"}
 

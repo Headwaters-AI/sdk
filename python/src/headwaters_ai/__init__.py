@@ -26,6 +26,7 @@ from ._model import CHOICES_DECODER, DEFAULT_MAESTRO, MAESTROS, ParsedModel, as_
 from ._progress import CompileProgress, compile_status_of
 from ._shared import DEFAULT_BASE_URL, DEFAULT_MAX_RETRIES, DEFAULT_TIMEOUT, RequestOptions, ServerSentEvent, SSEDecoder, seg
 from ._sync import Core, Headwaters, Pager, Stream
+from ._texts import DEFAULT_MAX_CALLS
 from ._version import __version__
 
 __all__ = [
@@ -64,6 +65,7 @@ __all__ = [
     "DEFAULT_MAESTRO",
     "MAESTROS",
     "DEFAULT_BASE_URL",
+    "DEFAULT_MAX_CALLS",
     "DEFAULT_MAX_RETRIES",
     "DEFAULT_TIMEOUT",
     "MAX_RATE_LIMIT_WAIT_S",

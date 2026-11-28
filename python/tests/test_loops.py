@@ -119,3 +119,201 @@ def test_refine_asks_what_the_premise_needs_then_writes_one_test(api: Api) -> No
     assert r.result[1] == 'It reads "the menu".'
     assert r.steps[0] == '"dinner works" needs one test (p 0.8).'
     assert r.calls == 2
+
+
+# ---- what a state loop may spend -------------------------------------------------------------
+
+from typing import Any, Callable, Optional  # noqa: E402
+
+import httpx  # noqa: E402
+
+from headwaters_ai import DEFAULT_MAX_CALLS, HeadwatersError  # noqa: E402
+
+from .conftest import Sent  # noqa: E402
+
+GOAL = "the dinner is planned"
+_NO_P: Any = object()
+
+
+def _premise(key: str, **more: Any) -> dict[str, Any]:
+    p: dict[str, Any] = {
+        "key": key, "number": None, "value": key, "role": None, "origin": "agent", "status": "open", "truth": "unknown",
+        "op": None, "children": [], "on": [], "refinement": None, "await": None, "messages": [],
+    }
+    p.update(more)
+    return p
+
+
+class AlwaysAnd:
+    """A state server in memory whose decision model always says "needs AND" and passes every
+    condition, and whose face proposes ``fan`` new conditions to every question: a tree that
+    never ends. Each model call reports 100 input and 10 output tokens."""
+
+    def __init__(
+        self,
+        fan: int = 8,
+        premises: Optional[list[dict[str, Any]]] = None,
+        probability: Any = 0.9,
+        on_model_call: Optional[Callable[[int], Optional[httpx.Response]]] = None,
+    ) -> None:
+        self.fan = fan
+        self.P = {p["key"]: p for p in (premises or [_premise(GOAL, role="goal")])}
+        self.probability = probability
+        self.on_model_call = on_model_call
+        self.n = 0
+        self.model_calls = 0
+        self.sent: list[Sent] = []
+
+    def model(self) -> list[Sent]:
+        return [s for s in self.sent if isinstance(s.body, dict) and "model" in s.body]
+
+    def __call__(self, s: Sent) -> httpx.Response:
+        self.sent.append(s)
+        body: dict[str, Any] = s.body if isinstance(s.body, dict) else {}
+        usage = {"input_tokens": 100, "output_tokens": 10}
+        if "model" in body:
+            self.model_calls += 1
+            if self.on_model_call is not None:
+                r = self.on_model_call(self.model_calls)
+                if r is not None:
+                    return r
+        if s.method == "GET" and s.path.endswith("/proof"):
+            return json_reply({"matches": []} if "query" in s.query else {"premises": list(self.P.values())})
+        if s.method == "GET":
+            return json_reply({"matches": []})
+        if s.path == "/v1/choices":
+            if "into" in body:
+                into = self.P[body["into"]]
+                into["op"] = body["kind"]
+                made = []
+                for o in body["options"]:
+                    self.P[o["name"]] = _premise(o["name"], value=o["description"])
+                    into["children"].append(o["name"])
+                    made.append(o["name"])
+                return json_reply({"new": made, "matched": []})
+            choices = []
+            for _ in range(self.fan):
+                self.n += 1
+                choices.append({"name": f"condition {self.n}", "description": f"It holds only if: condition {self.n} is true."})
+            return json_reply({"choices": choices, "question": "Which?", "usage": usage})
+        if s.path == "/v1/decisions":
+            answers = []
+            for q in body["questions"]:
+                if q["type"] == "predicate":
+                    a: dict[str, Any] = {"name": q["name"], "type": "predicate"}
+                    if self.probability is not _NO_P:
+                        a["probability"] = self.probability
+                    answers.append(a)
+                else:
+                    answers.append({"name": q["name"], "type": "choice", "probabilities": [
+                        {"value": "split it into conditions", "probability": 0.91},
+                        {"value": "pin it to one meaning", "probability": 0.03},
+                        {"value": "one test settles it", "probability": 0.03},
+                        {"value": "ask the human", "probability": 0.03},
+                    ]})
+            return json_reply({"answers": answers, "usage": usage})
+        if s.method == "PATCH":
+            p = self.P.get(body.get("key", ""))
+            if p is not None and isinstance(body.get("refinement"), str):
+                p["refinement"] = body["refinement"]
+        if s.method == "DELETE":
+            self.P.pop(str(s.query.get("key")), None)
+        return json_reply({"object": "state.reply", "text": "ok"})
+
+
+def _raised(fn: Callable[[], Any]) -> HeadwatersError:
+    with pytest.raises(HeadwatersError) as ei:
+        run(fn())
+    return ei.value
+
+
+def test_a_recursive_refine_with_no_depth_limit_stops_at_200_model_calls_and_says_what_it_spent(api: Api) -> None:
+    f = AlwaysAnd()
+    hw = api.client([f], max_retries=0)
+    e = _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook", recursive=True, depth=None))
+    assert e.code == "budget_exceeded"
+    assert len(f.model()) == DEFAULT_MAX_CALLS
+    assert e.spent.calls == DEFAULT_MAX_CALLS
+    assert e.spent.usage == {"input_tokens": 100 * DEFAULT_MAX_CALLS, "output_tokens": 10 * DEFAULT_MAX_CALLS}
+    assert e.spent.tree.refined[0] == GOAL
+    assert e.spent.steps
+
+
+def test_max_calls_and_max_tokens_are_the_callers_and_are_checked_before_each_call(api: Api) -> None:
+    f = AlwaysAnd()
+    hw = api.client([f], max_retries=0)
+    e = _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook", recursive=True, max_calls=7))
+    assert len(f.model()) == 7 and e.spent.calls == 7
+
+    f = AlwaysAnd()
+    hw = api.client([f], max_retries=0)
+    e = _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook", max_tokens=500))
+    assert e.code == "budget_exceeded"
+    # 110 tokens a call: the fifth reaches 550, so a sixth is never sent
+    assert len(f.model()) == 5
+    assert e.spent.usage == {"input_tokens": 500, "output_tokens": 50}
+
+    f = AlwaysAnd()
+    hw = api.client([f], max_retries=0)
+    e = _raised(lambda: hw.states.choices("fs_1", GOAL, face="@cook", max_calls=0))
+    assert f.model() == [] and e.spent.calls == 0
+
+    with pytest.raises(ValueError):
+        run(hw.states.rank("fs_1", GOAL, face="@cook", max_calls=-1))
+
+
+def test_a_refusal_from_the_server_part_way_carries_what_was_spent_too(api: Api) -> None:
+    f = AlwaysAnd(on_model_call=lambda n: json_reply({"detail": "Not enough credit"}, 402) if n == 4 else None)
+    hw = api.client([f], max_retries=0)
+    e = _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook"))
+    assert e.status == 402
+    assert e.spent.calls == 3
+    assert e.spent.usage["input_tokens"] == 300
+
+
+def test_the_request_options_go_on_every_request_the_loop_sends(api: Api) -> None:
+    f = AlwaysAnd(fan=1)
+    hw = api.client([f], max_retries=0)
+    _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook", max_calls=3, options={"headers": {"X-Trace": "t1"}}))
+    assert f.sent and all(s.headers.get("x-trace") == "t1" for s in f.sent)
+
+
+def test_what_a_new_sub_goal_needs_is_decided_once_not_again_when_the_tree_refines_it(api: Api) -> None:
+    f = AlwaysAnd(fan=2)
+    hw = api.client([f], max_retries=0)
+    _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook", recursive=True, max_calls=150))
+    asked: dict[str, int] = {}
+    for s in f.model():
+        for q in s.body.get("questions") or []:
+            if q["name"] == "kind":
+                asked[q["instructions"]] = asked.get(q["instructions"], 0) + 1
+    assert len(asked) > 3
+    assert set(asked.values()) == {1}
+
+
+def _rewritten() -> list[dict[str, Any]]:
+    return [
+        _premise(GOAL, value="A dinner for eight", role="goal", op="and", children=["the guests"], refinement="incomplete"),
+        _premise("the guests", value="Six, one vegan"),
+    ]
+
+
+@pytest.mark.parametrize("probability", [None, _NO_P, "high", 1.5])
+def test_a_decision_with_no_p_is_no_answer_the_recheck_cuts_nothing_and_sends_no_delete(api: Api, probability: Any) -> None:
+    f = AlwaysAnd(premises=_rewritten(), probability=probability)
+    hw = api.client([f], max_retries=0)
+    e = _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook"))
+    assert e.status == 503
+    assert [s for s in f.sent if s.method == "DELETE"] == []
+    assert "the guests" in f.P
+    assert e.spent.calls == 1
+
+
+def test_a_p_of_0_is_an_answer_and_the_sub_goal_it_no_longer_needs_is_cut(api: Api) -> None:
+    f = AlwaysAnd(premises=_rewritten(), probability=0)
+    hw = api.client([f], max_retries=0)
+    try:
+        run(hw.states.refine("fs_1", GOAL, face="@cook"))
+    except HeadwatersError:
+        pass
+    assert len([s for s in f.sent if s.method == "DELETE"]) == 1

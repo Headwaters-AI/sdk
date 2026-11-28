@@ -6,7 +6,7 @@ from typing import Any, Callable, Mapping, Optional, Sequence, Union, cast, over
 from .._errors import HeadwatersError
 from .._model import as_face
 from .._shared import Req, RequestOptions, as_model, drop_none
-from .._texts import named, strip_options
+from .._texts import DEFAULT_MAX_CALLS, named, strip_options
 from ..types import (
     GoalParams,
     PremiseEdit,
@@ -26,6 +26,28 @@ from .refine import Loop, refine, refine_tree
 from .refine import rank as _rank
 
 OnStep = Callable[[str], None]
+#: What a loop reports, in lines.
+Lines = list[str]
+
+
+def _spending(
+    L: Loop,
+    steps: list[str],
+    go: Callable[[], Lines],
+    tree: Optional[tuple[list[str], list[str], list[str]]] = None,
+) -> RefineResult:
+    """Run a loop; a refusal part way is raised with what was done and spent until then."""
+
+    def spent(result: list[str]) -> RefineResult:
+        t = RefineTree(refined=list(tree[0]), awaits=list(tree[1]), beyond=list(tree[2])) if tree is not None else None
+        return RefineResult(result=result, steps=list(steps), calls=L.calls, usage=dict(L.usage), tree=t)
+
+    try:
+        result = go()
+    except HeadwatersError as err:
+        err.spent = spent([])
+        raise
+    return spent(result)
 
 
 def _obj(x: Any) -> dict[str, Any]:
@@ -255,11 +277,19 @@ class States:
         on_step: Optional[OnStep] = None,
         decision_model: Optional[str] = None,
         condition_model: Optional[str] = None,
+        max_calls: Optional[int] = DEFAULT_MAX_CALLS,
+        max_tokens: Optional[int] = None,
+        options: Optional[RequestOptions] = None,
     ) -> RefineResult:
         """Refine a premise with a face, as ``hwai state:refine`` does: a decision judges what
         it needs (AND conditions, OR meanings, one test, or the human), and the loop writes one
         tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit).
-        Billed per call; a refusal part way leaves what was written in the state, and is raised."""
+
+        Billed per call, and bounded: no model call is sent past ``max_calls`` (default 200;
+        None for no limit), or once ``max_tokens`` (input and output together; default none)
+        is reached. That stop is a HeadwatersError with code ``budget_exceeded``. A refusal part
+        way leaves what was written in the state, and is raised with ``spent``, a RefineResult
+        of what was done and spent until then. ``options`` go on every request the loop sends."""
         steps: list[str] = []
 
         def log(line: str) -> None:
@@ -267,14 +297,20 @@ class States:
             if on_step is not None:
                 on_step(line)
 
-        L = Loop(self._core, state_id, as_face(face), as_, log, decision_model, condition_model)
+        L = Loop(self._core, state_id, as_face(face), as_, log, decision_model, condition_model, max_calls, max_tokens, options)
         if recursive:
-            refined, awaits, beyond = refine_tree(L, key, depth, log)
-            return RefineResult(
-                result=[], steps=steps, calls=L.calls, usage=dict(L.usage), tree=RefineTree(refined=refined, awaits=awaits, beyond=beyond)
-            )
-        result = refine(L, key)
-        return RefineResult(result=result, steps=steps, calls=L.calls, usage=dict(L.usage))
+            tree: tuple[list[str], list[str], list[str]] = ([], [], [])
+
+            def walk() -> list[str]:
+                refine_tree(L, key, depth, log, tree)
+                return []
+
+            return _spending(L, steps, walk, tree)
+
+        def one() -> list[str]:
+            return refine(L, key)
+
+        return _spending(L, steps, one)
 
     def choices(
         self,
@@ -287,9 +323,13 @@ class States:
         rank: bool = False,
         as_: Optional[str] = None,
         on_step: Optional[OnStep] = None,
+        max_calls: Optional[int] = DEFAULT_MAX_CALLS,
+        max_tokens: Optional[int] = None,
+        options: Optional[RequestOptions] = None,
     ) -> RefineResult:
         """A face proposes candidates for an OR premise, written under it, as
-        ``hwai state:choices`` does. With ``rank``, a decision then weighs them. Billed per call."""
+        ``hwai state:choices`` does. With ``rank``, a decision then weighs them. Billed per call,
+        bounded and reported as ``refine`` is."""
         steps: list[str] = []
 
         def log(line: str) -> None:
@@ -297,37 +337,55 @@ class States:
             if on_step is not None:
                 on_step(line)
 
-        L = Loop(self._core, state_id, as_face(face), as_, log)
-        n = (L.premises()).get(key)
-        if not n:
-            raise HeadwatersError(404, f'no premise "{key}" in this state')
-        if n.get("role") == "test":
-            raise HeadwatersError(422, f'"{key}" is a test: a test has no alternatives; it is settled by its status')
-        if n.get("role") is None and n.get("origin") == "human":
-            raise HeadwatersError(422, f'"{key}" is the human\'s word, an axiom: it has no alternatives')
-        if n.get("op") == "and":
-            raise HeadwatersError(422, f'"{key}" is an AND premise: a premise has one operator, so it takes no OR child')
-        out: list[str] = []
-        q = question
-        if not q:
-            q = L.own_question(key)
-            out.append(f"The face asked: {q}")
-        proposed = strip_options(L.propose(key, named(q), max))
-        new, matched = L.write(key, "or", proposed)
-        if new or matched:
-            L.edit(key, {"refinement": "complete", "refined_by": "choices"})
-        line = f'Wrote {len(new)} candidate(s) under "{key}"' + (": " + ", ".join(f'"{k}"' for k in new) if new else "") + "."
-        if matched:
-            line += f" {len(matched)} matched one already there: " + ", ".join(f'"{k}"' for k in matched) + "."
-        out.append(line)
-        if rank:
-            out.extend(_rank(L, key))
-        return RefineResult(result=out, steps=steps, calls=L.calls, usage=dict(L.usage))
+        L = Loop(self._core, state_id, as_face(face), as_, log, None, None, max_calls, max_tokens, options)
 
-    def rank(self, state_id: str, key: str, *, face: str, as_: Optional[str] = None) -> RefineResult:
+        def go() -> list[str]:
+            n = (L.premises()).get(key)
+            if not n:
+                raise HeadwatersError(404, f'no premise "{key}" in this state')
+            if n.get("role") == "test":
+                raise HeadwatersError(422, f'"{key}" is a test: a test has no alternatives; it is settled by its status')
+            if n.get("role") is None and n.get("origin") == "human":
+                raise HeadwatersError(422, f'"{key}" is the human\'s word, an axiom: it has no alternatives')
+            if n.get("op") == "and":
+                raise HeadwatersError(422, f'"{key}" is an AND premise: a premise has one operator, so it takes no OR child')
+            out: list[str] = []
+            q = question
+            if not q:
+                q = L.own_question(key)
+                out.append(f"The face asked: {q}")
+            proposed = strip_options(L.propose(key, named(q), max))
+            new, matched = L.write(key, "or", proposed)
+            if new or matched:
+                L.edit(key, {"refinement": "complete", "refined_by": "choices"})
+            line = f'Wrote {len(new)} candidate(s) under "{key}"' + (": " + ", ".join(f'"{k}"' for k in new) if new else "") + "."
+            if matched:
+                line += f" {len(matched)} matched one already there: " + ", ".join(f'"{k}"' for k in matched) + "."
+            out.append(line)
+            if rank:
+                out.extend(_rank(L, key))
+            return out
+
+        return _spending(L, steps, go)
+
+    def rank(
+        self,
+        state_id: str,
+        key: str,
+        *,
+        face: str,
+        as_: Optional[str] = None,
+        max_calls: Optional[int] = DEFAULT_MAX_CALLS,
+        max_tokens: Optional[int] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> RefineResult:
         """Rank an OR premise's candidates: a decision writes each one's p, which says which
-        to try first, as ``hwai state:decide`` does. It never prunes. Billed."""
-        L = Loop(self._core, state_id, as_face(face), as_)
-        result = _rank(L, key)
-        return RefineResult(result=result, steps=[], calls=L.calls, usage=dict(L.usage))
+        to try first, as ``hwai state:decide`` does. It never prunes. Billed, bounded and
+        reported as ``refine`` is."""
+        L = Loop(self._core, state_id, as_face(face), as_, max_calls=max_calls, max_tokens=max_tokens, options=options)
+
+        def go() -> list[str]:
+            return _rank(L, key)
+
+        return _spending(L, [], go)
 

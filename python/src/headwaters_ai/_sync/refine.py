@@ -28,7 +28,7 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .. import _texts as tx
 from .._errors import HeadwatersError
-from .._shared import UNSET, Req, seg
+from .._shared import UNSET, Req, RequestOptions, seg
 from .._texts import Option, Premises
 from ._core import Core
 
@@ -56,7 +56,13 @@ class Loop:
         log: Log = _nolog,
         decision_model: Optional[str] = None,
         condition_model: Optional[str] = None,
+        max_calls: Optional[int] = tx.DEFAULT_MAX_CALLS,
+        max_tokens: Optional[int] = None,
+        options: Optional[RequestOptions] = None,
     ) -> None:
+        for name, v in (("max_calls", max_calls), ("max_tokens", max_tokens)):
+            if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 0):
+                raise ValueError(f"{name} must be a whole number of 0 or more (None for no limit).")
         self.core = core
         self.sid = sid
         self.face = face
@@ -66,6 +72,13 @@ class Loop:
         self.condition_model = condition_model or tx.CONDITION_MODEL
         self.calls = 0
         self.usage = {"input_tokens": 0, "output_tokens": 0}
+        #: Model calls sent, billed or not: what the budget counts.
+        self.asked = 0
+        self.max_calls = max_calls
+        self.max_tokens = max_tokens
+        self.options = options
+        #: What each premise needs, once a decision has said: it is not bought twice in one run.
+        self._kinds: dict[str, tuple[str, float]] = {}
         #: The p of each same-condition decision that turned an option into a link, by the key linked.
         self.same_p: dict[str, float] = {}
 
@@ -75,6 +88,23 @@ class Loop:
     def _as(self) -> dict[str, str]:
         return {"as": self.as_} if self.as_ else {}
 
+    def _spend(self) -> None:
+        """Refuse a model call the budget has no room for, before it is sent."""
+        if self.max_calls is not None and self.asked >= self.max_calls:
+            raise HeadwatersError(
+                0,
+                f"Stopped before model call {self.asked + 1}: the budget is {self.max_calls} model calls (max_calls). What was written stays in the state.",
+                code="budget_exceeded",
+            )
+        used = self.usage["input_tokens"] + self.usage["output_tokens"]
+        if self.max_tokens is not None and used >= self.max_tokens:
+            raise HeadwatersError(
+                0,
+                f"Stopped after {used} tokens: the budget is {self.max_tokens} (max_tokens). What was written stays in the state.",
+                code="budget_exceeded",
+            )
+        self.asked += 1
+
     def send(
         self,
         method: str,
@@ -83,7 +113,10 @@ class Loop:
         params: Optional[Mapping[str, Any]] = None,
     ) -> dict[str, Any]:
         b: Any = dict(body or {}) if method in ("POST", "PATCH") else UNSET
-        data = self.core.request(Req(method, path, query=params, body=b, check_held=path in MODEL_PATHS))
+        # a write of options names no model and calls none; every other call to these routes does
+        if path in MODEL_PATHS and isinstance(b, dict) and "model" in b:
+            self._spend()
+        data = self.core.request(Req(method, path, query=params, body=b, check_held=path in MODEL_PATHS, options=self.options))
         d: dict[str, Any] = data if isinstance(data, dict) else {}
         u = d.get("usage")
         if isinstance(u, dict) and path in MODEL_PATHS:
@@ -216,9 +249,11 @@ class Loop:
             )
             for j in range(len(part)):
                 a = next((x for x in ans if x.get("name") == f"q{i + j}"), None)
-                if a is None or a.get("type") == "refusal":
+                # a missing p is no answer: read as 0 it would cut a sub-goal in the recheck
+                p = None if a is None or a.get("type") == "refusal" else _probability(a.get("probability"))
+                if p is None:
                     raise HeadwatersError(503, f"the decision model gave no answer to q{i + j}; retry")
-                out.append(float(a.get("probability") or 0))
+                out.append(p)
         return out
 
     def choice(self, name: str, instructions: str, values: Sequence[tuple[str, str]], depends_on: list[str]) -> dict[str, float]:
@@ -236,16 +271,28 @@ class Loop:
         a = next((x for x in ans if x.get("name") == name), None)
         if a is None or a.get("type") == "refusal":
             raise HeadwatersError(503, f"the decision model gave no answer to {name}; retry")
-        return {str(p.get("value")): float(p.get("probability") or 0) for p in _list(a.get("probabilities")) if isinstance(p, dict)}
+        probs: dict[str, float] = {}
+        for p in _list(a.get("probabilities")):
+            if not isinstance(p, dict):
+                continue
+            v = _probability(p.get("probability"))
+            if v is None:
+                raise HeadwatersError(503, f'the decision model gave no p for "{p.get("value")}" in {name}; retry')
+            probs[str(p.get("value"))] = v
+        return probs
 
     def kind(self, key: str) -> tuple[str, float]:
         """What the premise needs, and its p."""
+        known = self._kinds.get(key)
+        if known is not None:
+            return known
         probs = self.choice("kind", tx.fill(tx.KIND, {"P": key}), [(v, d) for _, v, d in tx.KIND_OPTIONS], [key])
         order = sorted(probs, key=lambda k: -probs[k])
         best = order[0] if order else None
         k = next((o for o in tx.KIND_OPTIONS if o[1] == best), None)
         if k is None or best is None:
             raise HeadwatersError(503, f'the decision model chose no refinement for "{key}"; retry')
+        self._kinds[key] = (k[0], probs[best])
         return k[0], probs[best]
 
     def judged(self, key: str, opts: Sequence[Option]) -> tuple[list[Option], list[str]]:
@@ -312,6 +359,14 @@ class Loop:
         if not w.get("written"):
             raise HeadwatersError(503, f"the ranking was not written: {w.get('reason') or 'retry'}")
         return {str(e.get("id")): float(e.get("p") or 0) for e in _list(w.get("edges")) if isinstance(e, dict)}
+
+
+def _probability(x: Any) -> Optional[float]:
+    """A p the decision model sent: a number in [0, 1], or None for none."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    f = float(x)
+    return f if 0.0 <= f <= 1.0 else None
 
 
 def _str(v: Any) -> str:
@@ -538,14 +593,19 @@ def _recheck(L: Loop, key: str, P: Premises) -> list[str]:
 # ---- state:refine -r ------------------------------------------------------------------------
 
 
-def refine_tree(L: Loop, root: str, depth: Optional[int], log: Log = _nolog) -> tuple[list[str], list[str], list[str]]:
+def refine_tree(
+    L: Loop,
+    root: str,
+    depth: Optional[int],
+    log: Log = _nolog,
+    into: Optional[tuple[list[str], list[str], list[str]]] = None,
+) -> tuple[list[str], list[str], list[str]]:
     """state:refine -r : breadth first from ``root``, down to ``depth`` levels below it (None:
     no limit). A branch stops at a test, the human's fact or an await; on an OR premise only its
     next candidate is refined. A premise already refined is not refined again: its children are
-    visited. -> (refined, awaits, beyond)."""
-    refined: list[str] = []
-    beyond: list[str] = []
-    awaits: list[str] = []
+    visited. -> (refined, awaits, beyond). ``into`` is filled in place, so a caller holds what was
+    done when a refusal stops the walk."""
+    refined, awaits, beyond = into if into is not None else ([], [], [])
     seen: set[str] = set()
     level = [root]
     d = 0

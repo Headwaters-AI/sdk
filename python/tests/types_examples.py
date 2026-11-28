@@ -50,6 +50,9 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     lines: list[str] = r.result
     hw.states.choices(s.id, "the menu", face="@home-cook", rank=True)
     hw.states.rank(s.id, "the menu", face="@home-cook")
+    hw.states.refine(s.id, "k", face="@cook", recursive=True, depth=None, max_calls=50, max_tokens=100_000, options={"timeout": 30})
+    hw.states.choices(s.id, "k", face="@cook", max_calls=None)
+    hw.states.rank(s.id, "k", face="@cook", max_calls=5, options={"max_retries": 0})
     for item in hw.states.items(s.id):
         item_id: str = item.id
 
