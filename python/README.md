@@ -211,6 +211,8 @@ Headwaters(
 
 Every method also takes `options={"timeout": ..., "max_retries": ..., "headers": {...}}`. Close the client with `close()`, or use it in a `with` block.
 
+`timeout` is one deadline for the whole request: every attempt, every wait between them and the reading of the answer. The spaces the server sends while it holds a long call open do not extend it, and a wait the server asks for that would pass it is not sat out: the request is given up on at once. `options={"timeout": None}` is no limit. For a stream, the deadline is for the answer to begin; while the stream is read, what was left of it is the longest silence allowed between two chunks. Redirects are never followed.
+
 Retries:
 
 - A GET, PUT or DELETE is retried on a network error or a 5xx, up to `max_retries`, with a growing wait.

@@ -5,6 +5,7 @@ error mapping, on httpx."""
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from typing import Any, Iterator, Callable, Generic, Mapping, Optional, TypeVar
@@ -67,7 +68,8 @@ class Core:
         self.session = (session or "").strip() or None
         self._default_headers = dict(default_headers or {})
         self._own_http = http_client is None
-        self._http = http_client or httpx.Client(follow_redirects=True)
+        # a redirect would carry the body and headers to wherever it points, or turn a POST into a GET
+        self._http = http_client or httpx.Client(follow_redirects=False)
         #: Waits sat out, for tests and logs: (seconds, why), why being rate_limit, warm_up or retry.
         self.on_wait: Optional[OnWait] = None
         self._sleep: Callable[[float], None] = time.sleep
@@ -81,32 +83,49 @@ class Core:
             self._http.close()
 
     def _headers(self, req: Req, accept: Optional[str]) -> dict[str, str]:
-        h = {
-            "Accept": accept or "application/json",
-            "User-Agent": f"headwaters-ai-python/{__version__}",
-            **self._default_headers,
-            **dict((req.options or {}).get("headers", {})),
-        }
+        # header names are case-insensitive on the wire: each one is set once, whatever its case
+        h: dict[str, str] = {"Accept": "application/json", "User-Agent": f"headwaters-ai-python/{__version__}"}
+        for k, v in [*self._default_headers.items(), *dict((req.options or {}).get("headers", {})).items()]:
+            put_header(h, k, v)
         # the key is set last, so no header passed in can replace it
-        for k in [k for k in h if k.lower() == "authorization"]:
-            del h[k]
-        h["Authorization"] = f"Bearer {self._key.get()}"
+        put_header(h, "Authorization", f"Bearer {self._key.get()}")
+        if accept:
+            put_header(h, "Accept", accept)
         if req.body is not UNSET and req.files is None:
-            h["Content-Type"] = "application/json"
+            put_header(h, "Content-Type", "application/json")
         if self.session and req.path.startswith("/v1/states"):
-            h["X-Headwaters-Session"] = self.session
+            put_header(h, "X-Headwaters-Session", self.session)
         return h
+
+    def _timeout(self, req: Req) -> float:
+        """The request's whole time, in seconds: ``options={"timeout": None}`` is no limit."""
+        opts = req.options or {}
+        t = opts["timeout"] if "timeout" in opts else self.timeout
+        return math.inf if t is None else float(t)
+
+    def _timed_out(self, req: Req, timeout: float, why: str = "") -> HeadwatersError:
+        return HeadwatersError(0, f"Timed out after {fmt_seconds(timeout)} ({req.method} {req.path}){why}.", request=req.where)
+
+    def _pause(self, seconds: float, why: str, req: Req, timeout: float, deadline: float) -> None:
+        """Sit out a wait, unless it would end past the deadline: then the request is given up on now."""
+        if self._now() + seconds > deadline:
+            raise self._timed_out(req, timeout, f": a wait of {fmt_seconds(seconds)} before asking again would pass it")
+        self._wait(seconds, why)
+        self._sleep(seconds)
 
     def _wait(self, seconds: float, why: str) -> None:
         if self.on_wait is not None:
             self.on_wait(seconds, why)
 
-    def send(self, req: Req, accept: Optional[str] = None) -> httpx.Response:
+    def send(self, req: Req, accept: Optional[str] = None, deadline: Optional[float] = None) -> httpx.Response:
         """Send a request and give back the streamed Response once it is ok, after the
-        waits and retries. A refusal is raised as a HeadwatersError."""
+        waits and retries. A refusal is raised as a HeadwatersError. The timeout is one
+        deadline for all of it: every attempt, and every wait between them."""
         opts = req.options or {}
         max_retries = opts.get("max_retries", self.max_retries)
-        timeout = float(opts.get("timeout", self.timeout))
+        timeout = self._timeout(req)
+        if deadline is None:
+            deadline = self._now() + timeout
         idempotent = req.method in IDEMPOTENT
         url = build_url(self._root, req.path, req.query)
         where = req.where
@@ -115,6 +134,9 @@ class Core:
         warm_waited = 0
 
         while True:
+            left = deadline - self._now()
+            if left <= 0:
+                raise self._timed_out(req, timeout)
             content = None
             if req.body is not UNSET and req.files is None:
                 content = httpx_json(req.body)
@@ -124,20 +146,18 @@ class Core:
                 headers=self._headers(req, accept),
                 content=content,
                 files=req.files,
-                timeout=httpx.Timeout(timeout),
+                # each phase gets what is left of the deadline (none when there is no limit)
+                timeout=httpx.Timeout(None if math.isinf(left) else left),
             )
             try:
-                resp = self._http.send(request, stream=True)
+                resp = self._http.send(request, stream=True, follow_redirects=False)
             except httpx.TimeoutException:
-                raise HeadwatersError(
-                    0, f"Timed out after {fmt_seconds(timeout)} ({req.method} {req.path}).", request=where
-                ) from None
+                raise self._timed_out(req, timeout) from None
             except httpx.TransportError as err:
                 if idempotent and retries < max_retries:
                     s = backoff(retries)
                     retries += 1
-                    self._wait(s, "retry")
-                    self._sleep(s)
+                    self._pause(s, "retry", req, timeout, deadline)
                     continue
                 why = str(err) or type(err).__name__
                 raise HeadwatersError(
@@ -161,8 +181,7 @@ class Core:
                 wait = rate_limit_wait(retry_after, text)
                 if wait is not None:
                     rate_waited = True
-                    self._wait(wait, "rate_limit")
-                    self._sleep(wait)
+                    self._pause(wait, "rate_limit", req, timeout, deadline)
                     continue
             # A 503 that names a wait is refused before any work too (a model warming up).
             if (
@@ -175,14 +194,12 @@ class Core:
                 if not (isinstance(body, dict) and body.get("retryable") is False):
                     retries += 1
                     warm_waited += retry_after
-                    self._wait(retry_after, "warm_up")
-                    self._sleep(retry_after)
+                    self._pause(retry_after, "warm_up", req, timeout, deadline)
                     continue
             if resp.status_code >= 500 and idempotent and retries < max_retries:
                 s = float(min(retry_after, MAX_WARM_UP_WAIT_S)) if retry_after is not None else backoff(retries)
                 retries += 1
-                self._wait(s, "retry")
-                self._sleep(s)
+                self._pause(s, "retry", req, timeout, deadline)
                 continue
             raise refusal(
                 resp.status_code,
@@ -195,14 +212,21 @@ class Core:
             )
 
     def request(self, req: Req) -> Any:
-        """A JSON request: the parsed body, or None for an empty one."""
-        resp = self.send(req)
+        """A JSON request: the parsed body, or None for an empty one. The timeout is one
+        deadline over the attempts, the waits and the reading of the answer: the keep-alive
+        spaces a held request is sent do not extend it."""
+        timeout = self._timeout(req)
+        deadline = self._now() + timeout
+        resp = self.send(req, deadline=deadline)
         try:
-            text = (resp.read()).decode("utf-8", "replace")
+            chunks: list[bytes] = []
+            for chunk in resp.iter_bytes():
+                chunks.append(chunk)
+                if self._now() > deadline:
+                    raise self._timed_out(req, timeout, " while the answer was read")
+            text = b"".join(chunks).decode("utf-8", "replace")
         except httpx.TimeoutException:
-            raise HeadwatersError(
-                0, f"Timed out reading the answer ({req.method} {req.path}).", request=req.where
-            ) from None
+            raise self._timed_out(req, timeout, " while the answer was read") from None
         except httpx.TransportError as err:
             raise HeadwatersError(
                 0, f"The connection closed while reading the answer ({err}) for {req.method} {req.path}.", request=req.where
@@ -212,13 +236,22 @@ class Core:
         return read_answer(text, resp.headers.get("x-headwaters-held"), req.check_held, req.where)
 
     def stream(self, req: Req, parse: Callable[[Any], T]) -> Stream[T]:
-        """A request whose answer is server-sent events."""
+        """A request whose answer is server-sent events. The timeout is a deadline for the
+        answer to begin; while the stream is read, what was left of it is the longest silence
+        allowed between two chunks."""
         resp = self.send(req, "text/event-stream")
         return Stream(resp, parse)
 
     def state_path(self, state_id: str, route: str = "") -> str:
         """A path under /v1/states/{id}."""
         return f"/v1/states/{seg(state_id)}{route}"
+
+
+def put_header(h: dict[str, str], name: str, value: str) -> None:
+    """Set a header, replacing one of the same name in any case."""
+    for k in [k for k in h if k.lower() == name.lower()]:
+        del h[k]
+    h[name] = value
 
 
 def httpx_json(body: Any) -> bytes:

@@ -210,6 +210,105 @@ def test_a_timeout_is_status_0_and_says_how_long(api: Api) -> None:
     assert "Timed out after 0.05s" in e.message
 
 
+class Ticking(httpx.SyncByteStream, httpx.AsyncByteStream):
+    """A body that moves the test's clock on by ``step`` seconds with each chunk."""
+
+    def __init__(self, api: Api, chunks: list[bytes], step: float) -> None:
+        self.api, self.chunks, self.step = api, chunks, step
+
+    def __iter__(self) -> Any:
+        for c in self.chunks:
+            self.api.clock += self.step
+            yield c
+
+    async def __aiter__(self):  # type: ignore[no-untyped-def,override]
+        for c in self.chunks:
+            self.api.clock += self.step
+            yield c
+
+
+def test_the_timeout_is_one_deadline_keep_alive_spaces_do_not_extend_it(api: Api) -> None:
+    # a held call that sends a space every 0.1 s, for 2 s, then its answer
+    chunks = [b" "] * 20 + [b'{"id": "c", "object": "chat.completion", "choices": []}']
+    held = lambda _s: httpx.Response(  # noqa: E731
+        200, headers={"content-type": "application/json", "x-headwaters-held": "1"}, stream=Ticking(api, chunks, 0.1)
+    )
+    hw = api.client([held], timeout=0.5)
+    e = refusal(lambda: hw.chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}]))
+    assert e.status == 0
+    assert "Timed out after 0.5s" in e.message
+    assert "while the answer was read" in e.message
+    # with time enough, the same answer is read
+    hw = api.client([held], timeout=5)
+    assert run(hw.chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}])).id == "c"
+
+
+def test_the_waits_count_against_the_timeout(api: Api) -> None:
+    hw = api.client([json_reply({"detail": "warming up"}, 503, {"retry-after": "3"}), json_reply({"choices": []})], timeout=2)
+    e = refusal(lambda: hw.maestro.choices(face="@a", state="x"))
+    assert "a wait of 3s before asking again would pass it" in e.message
+    assert len(api.sent) == 1 and api.waits == []
+    # 5xx retries on a GET, 1.5 s each by the server's Retry-After: the third would pass 4 s
+    hw = api.client([json_reply({"detail": "down"}, 502, {"retry-after": "1"})], timeout=2.5, max_retries=5)
+    e = refusal(lambda: hw.models.list())
+    assert "Timed out after 2.5s" in e.message
+    assert [w for w, _ in api.waits] == [1.0, 1.0]
+
+
+def test_a_timeout_of_none_is_no_limit(api: Api) -> None:
+    hw = api.client([json_reply({"data": []})])
+    run(hw.models.list(options={"timeout": None}))
+    assert len(api.sent) == 1
+
+
+def test_a_held_request_whose_200_is_only_spaces_is_an_error_not_an_empty_answer(api: Api) -> None:
+    spaces = lambda _s: httpx.Response(200, headers={"content-type": "application/json", "x-headwaters-held": "1"}, content=b"   \n  ")  # noqa: E731
+    hw = api.client([spaces])
+    e = refusal(lambda: hw.chat.completions.create(model="m", messages=[{"role": "user", "content": "hi"}]))
+    assert e.status == 502 and "no body" in e.message
+    # the routes read for a held refusal, with or without the header
+    bare = lambda _s: httpx.Response(200, headers={"content-type": "application/json"}, content=b"  ")  # noqa: E731
+    hw = api.client([bare])
+    assert refusal(lambda: hw.maestro.choices(face="@a", state="x")).status == 502
+    assert refusal(lambda: hw.maestro.decide(face="@a", input="x", questions=[])).status == 502
+
+
+def test_an_empty_200_on_a_route_that_is_not_held_is_still_an_empty_answer(api: Api) -> None:
+    hw = api.client([lambda _s: httpx.Response(200, content=b"")])
+    run(hw.states.delete("fs_1"))
+
+
+def test_a_redirect_is_not_followed(api: Api) -> None:
+    hw = api.client([httpx.Response(307, headers={"location": "https://elsewhere.example/v1/choices"})], max_retries=0)
+    e = refusal(lambda: hw.maestro.choices(face="@a", state="x"))
+    assert e.status == 307
+    assert len(api.sent) == 1
+    hw = api.client([httpx.Response(302, headers={"location": "https://api.headwaters.ai/v1/other"})])
+    assert refusal(lambda: hw.models.list()).status == 302
+    assert len(api.sent) == 1
+
+
+def test_a_redirect_is_not_followed_even_by_a_client_passed_in(api: Api) -> None:
+    http: Any = httpx.Client(follow_redirects=True) if api.kind == "sync" else httpx.AsyncClient(follow_redirects=True)
+    hw = api.client([httpx.Response(307, headers={"location": "https://elsewhere.example/x"})], http_client=http, max_retries=0)
+    assert refusal(lambda: hw.models.list()).status == 307
+    assert len(api.sent) == 1
+
+
+def test_header_names_merge_whatever_their_case(api: Api) -> None:
+    hw = api.client(
+        [json_reply({})],
+        default_headers={"authorization": "Bearer other", "content-type": "text/plain", "accept": "text/html", "x-trace": "d"},
+    )
+    run(hw.states.premises.add("fs_1", {"key": "a"}, options={"headers": {"X-TRACE": "r", "AUTHORIZATION": "Bearer third"}}))
+    h = api.last.headers
+    # httpx.Headers joins two values of one name with a comma: each has one here
+    assert h.get_list("authorization") == [f"Bearer {KEY}"]
+    assert h.get_list("content-type") == ["application/json"]
+    assert h.get_list("accept") == ["text/html"]
+    assert h.get_list("x-trace") == ["r"]
+
+
 # ---- streaming --------------------------------------------------------------------------------
 
 

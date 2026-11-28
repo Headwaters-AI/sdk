@@ -20,7 +20,8 @@ class AsyncHeadwaters:
     defaults to the HEADWATERS_BASE_URL environment variable, or https://api.headwaters.ai/v1
     (with or without the trailing /v1).
     ``timeout`` is in seconds (default 600: a held model call can take up to
-    five minutes). ``max_retries`` (default 2) covers network errors and 5xx.
+    five minutes), one deadline over every attempt, every wait between them and the
+    reading of the answer. ``max_retries`` (default 2) covers network errors and 5xx.
     ``session`` is the writer's session for state writes, sent as
     ``X-Headwaters-Session``. ``http_client`` is your own httpx client.
 

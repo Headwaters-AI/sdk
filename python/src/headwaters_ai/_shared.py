@@ -34,8 +34,9 @@ Query = Mapping[str, QueryValue]
 class RequestOptions(TypedDict, total=False):
     """Per-request overrides, passed as ``options=`` to any method."""
 
-    #: Seconds before the request is given up on.
-    timeout: float
+    #: Seconds before the request is given up on: one deadline over every attempt, every wait
+    #: between them and the reading of the answer. None is no limit.
+    timeout: Optional[float]
     #: How many times to retry a network error or a 5xx.
     max_retries: int
     #: Extra headers for this request.
@@ -169,8 +170,17 @@ def refusal(
 
 
 def read_answer(text: str, held_header: Optional[str], check_held: bool, where: dict[str, str]) -> Any:
-    """A 2xx body as JSON: None for an empty one, and a refusal under a 200 raised."""
+    """A 2xx body as JSON: None for an empty one, and a refusal under a 200 raised. A request
+    the server held open sends spaces until its answer, so an empty body there never got its
+    answer: it is raised, not read as an empty one."""
+    held = check_held or held_header == "1"
     if not text.strip():
+        if held:
+            raise HeadwatersError(
+                502,
+                f"{where['method']} {where['path']} answered 200 with no body: the server held it open and sent no answer. Retry.",
+                request=where,
+            )
         return None
     data = parse_json(text)
     if data is BAD:
@@ -180,11 +190,11 @@ def read_answer(text: str, held_header: Optional[str], check_held: bool, where: 
             request=where,
             body=text[:500],
         )
-    if check_held or held_header == "1":
-        held = held_error(data)
-        if held is not None:
-            held.request = where
-            raise held
+    if held:
+        refused = held_error(data)
+        if refused is not None:
+            refused.request = where
+            raise refused
     return data
 
 
