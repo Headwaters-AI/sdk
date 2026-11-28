@@ -1,5 +1,8 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+# Pinned exactly, so the published wheel is built by the same backend every time. 1.27.0 is
+# the newest hatchling that runs on Python 3.9 (1.28 and later need 3.10), and the sdist and
+# the editable install on 3.9 build with it.
+requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -31,9 +34,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Headwaters-AI/sdk/tree/main/python"
-Repository = "https://github.com/Headwaters-AI/sdk"
-Issues = "https://github.com/Headwaters-AI/sdk/issues"
+Homepage = "https://docs.headwaters.ai"
+Documentation = "https://docs.headwaters.ai"
 
 [project.optional-dependencies]
 # What the unit tests need, on every Python the package supports.

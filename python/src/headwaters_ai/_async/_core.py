@@ -26,6 +26,7 @@ from .._shared import (
     SSEDecoder,
     backoff,
     build_url,
+    check_base_url,
     fmt_seconds,
     origin,
     parse_json,
@@ -60,7 +61,7 @@ class AsyncCore:
         if not key:
             raise HeadwatersError(0, "No API key: pass api_key, or set the HEADWATERS_API_KEY environment variable.")
         self._key = Secret(key)
-        self.base_url = (base_url or os.environ.get("HEADWATERS_BASE_URL", "").strip() or DEFAULT_BASE_URL).rstrip("/")
+        self.base_url = check_base_url(base_url or os.environ.get("HEADWATERS_BASE_URL", "").strip() or DEFAULT_BASE_URL)
         # the API root, without /v1: routes are written in full (/v1/states, /auth/me)
         self._root = strip_v1(self.base_url)
         self.timeout = DEFAULT_TIMEOUT if timeout is None else float(timeout)

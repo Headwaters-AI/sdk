@@ -121,6 +121,34 @@ def build_url(root: str, path: str, query: Optional[Query] = None) -> str:
     return f"{full}{'&' if '?' in full else '?'}{urlencode(pairs)}"
 
 
+_LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def check_base_url(raw: str) -> str:
+    """The base URL, checked when the client is made rather than at its first request: it
+    must have a scheme, and be https, since the key goes in every request; plain http is
+    taken only for this machine (localhost, 127.0.0.1, ::1). The default port is dropped
+    (``https://api.headwaters.ai:443/v1`` is ``https://api.headwaters.ai/v1``), as is a
+    trailing slash."""
+    p = urlsplit(raw.strip())
+    if not p.scheme or not p.hostname:
+        raise ValueError(f'base_url "{raw}" is not a URL: it needs its scheme, as in https://api.headwaters.ai/v1.')
+    scheme = p.scheme.lower()
+    host = p.hostname
+    if scheme != "https" and not (scheme == "http" and host in _LOOPBACK):
+        raise ValueError(f'base_url "{raw}" must be https: the API key is sent with every request (plain http is taken only for localhost).')
+    if p.username or p.password or p.query or p.fragment:
+        raise ValueError(f'base_url "{raw}" must be a scheme, host and path only.')
+    try:
+        port = p.port
+    except ValueError:
+        raise ValueError(f'base_url "{raw}" has a port that is not a number.') from None
+    netloc = f"[{host}]" if ":" in host else host
+    if port is not None and port != {"https": 443, "http": 80}[scheme]:
+        netloc += f":{port}"
+    return f"{scheme}://{netloc}{p.path}".rstrip("/")
+
+
 def origin(base_url: str) -> str:
     p = urlsplit(base_url)
     return f"{p.scheme}://{p.netloc}"

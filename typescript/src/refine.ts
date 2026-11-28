@@ -283,10 +283,11 @@ export class Loop {
     return got.data
   }
 
-  async premises(): Promise<Record<string, Premise>> {
+  /** Every premise, by key: a Map, so a key like "constructor" is only ever a premise's. */
+  async premises(): Promise<Map<string, Premise>> {
     const d = await this.send('GET', this.state('/proof'), {params: {format: 'json', all: 'true'}})
-    const out: Record<string, Premise> = {}
-    for (const p of (d.premises as Premise[]) ?? []) out[p.key] = p
+    const out = new Map<string, Premise>()
+    for (const p of (d.premises as Premise[]) ?? []) out.set(p.key, p)
     return out
   }
 
@@ -315,7 +316,7 @@ export class Loop {
     // a short name of its own would let a copy through)
     const P = await this.premises()
     const said = new Map<string, string>()
-    for (const c of P[into]?.children ?? []) if (P[c]) said.set(norm(String(P[c].value ?? '')).replace(/[.\s]+$/, ''), c)
+    for (const c of P.get(into)?.children ?? []) if (P.get(c)) said.set(norm(String(P.get(c)!.value ?? '')).replace(/[.\s]+$/, ''), c)
     const send: Option[] = []
     const copies: string[] = []
     for (const o of options) {
@@ -344,25 +345,25 @@ export class Loop {
    * condition?", on clef; on a yes the option is sent as that premise's exact text, which the
    * server links under the target instead of writing a copy. Among siblings the server's own
    * matcher decides, as before. */
-  async sameElsewhere(into: string, options: Option[], P: Record<string, Premise>): Promise<Option[]> {
-    const siblings = new Set(P[into]?.children ?? [])
+  async sameElsewhere(into: string, options: Option[], P: Map<string, Premise>): Promise<Option[]> {
+    const siblings = new Set(P.get(into)?.children ?? [])
     const above = new Set<string>([into])
     const todo = [into]
     while (todo.length) {
       const x = todo.pop() as string
-      for (const [k, p] of Object.entries(P)) if (p.children.includes(x) && !above.has(k)) { above.add(k); todo.push(k) }
+      for (const [k, p] of P.entries()) if (p.children.includes(x) && !above.has(k)) { above.add(k); todo.push(k) }
     }
     const out: Option[] = []
     for (const o of options) {
       const hits = (await this.search(`${o.name}: ${o.description}`))
-        .filter(([k, s]) => s >= SIMILAR_AT && !siblings.has(k) && !above.has(k) && P[k])
+        .filter(([k, s]) => s >= SIMILAR_AT && !siblings.has(k) && !above.has(k) && P.get(k))
       let same: string | undefined
       for (const [k] of hits.slice(0, 3)) {
-        const [p] = await this.predicates([fill(SAME, {a: `${o.name}: ${o.description}`, b: `${k}: ${String(P[k].value ?? '')}`})],
+        const [p] = await this.predicates([fill(SAME, {a: `${o.name}: ${o.description}`, b: `${k}: ${String(P.get(k)!.value ?? '')}`})],
           [into, k], `${this.face}:maestro-1/${this.conditionModel}`)
         if (p >= AT) { same = k; this.sameP.set(k, p); break }
       }
-      out.push(same ? {name: same, description: String(P[same].value ?? '')} : o)
+      out.push(same ? {name: same, description: String(P.get(same)!.value ?? '')} : o)
     }
     return out
   }
@@ -476,7 +477,7 @@ export class Loop {
 /** state:refine: -> the lines it reports. Throws HwAPIError on a refusal. */
 export async function refine(L: Loop, key: string): Promise<string[]> {
   const P = await L.premises()
-  const n = P[key]
+  const n = P.get(key)
   if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
   if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: it is a leaf, settled by its runs (state:edit --status --tested)`)
   if (n.role === null && n.origin === 'human') throw new HwAPIError(422, `"${key}" is the human's word, an axiom: nothing refines it`)
@@ -548,7 +549,7 @@ async function gapLoop(L: Loop, key: string): Promise<{added: string[]; sufficie
     lines.push(`The gap check added ${more.new.map((d) => `"${d}"`).join(', ')}.`)
     added.push(...more.new)
   }
-  if ((await L.premises())[key]?.children.length === 0) {
+  if ((await L.premises()).get(key)?.children.length === 0) {
     // nothing passed: there is no refinement to call sufficient
     lines.push(`No condition passed both judges, so "${key}" has no refinement; nothing was recorded.`)
     return {added, sufficient: false, lines, empty: true}
@@ -564,7 +565,7 @@ async function refineOr(L: Loop, key: string): Promise<string[]> {
   out.push(`Wrote ${w.new.length} candidate(s) under "${key}"` + (w.matched.length ? `; ${w.matched.length} matched one already there.` : '.'))
   await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
   const P = await L.premises()
-  if (P[key].children.length < 2) return out
+  if (P.get(key)!.children.length < 2) return out
   out.push(...(await rank(L, key, true)))
   return out
 }
@@ -583,7 +584,7 @@ export async function rank(L: Loop, key: string, awaitOnTie = false): Promise<st
   return out
 }
 
-async function refineTest(L: Loop, key: string, P: Record<string, Premise>): Promise<string[]> {
+async function refineTest(L: Loop, key: string, P: Map<string, Premise>): Promise<string[]> {
   const opts = await L.propose(key, fill(TEST, {P: key}), 1)
   if (opts.length === 0) throw new HwAPIError(503, `the face proposed no test for "${key}"; retry`)
   const raw = opts[0].description ?? opts[0].name
@@ -591,9 +592,9 @@ async function refineTest(L: Loop, key: string, P: Record<string, Premise>): Pro
   const {statement, reads} = readsOf(desc)
   const name = (desc !== raw && plainKey(statement)) || plainKey(opts[0].name)
   // a test already under it that says the same is not written again
-  const tests = P[key].children.filter((c) => P[c]?.role === 'test')
+  const tests = P.get(key)!.children.filter((c) => P.get(c)?.role === 'test')
   if (tests.length > 0) {
-    const same = tests.find((t) => norm(t) === norm(statement) || norm(String(P[t].value ?? '')) === norm(statement))
+    const same = tests.find((t) => norm(t) === norm(statement) || norm(String(P.get(t)!.value ?? '')) === norm(statement))
     const hit = same ?? (await L.search(statement, key)).find(([k, s]) => tests.includes(k) && s >= SIMILAR_AT)?.[0]
     if (hit) {
       await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
@@ -606,14 +607,14 @@ async function refineTest(L: Loop, key: string, P: Record<string, Premise>): Pro
   const ins: string[] = []
   const left: string[] = []
   for (const r of reads) {
-    const exact = Object.keys(P).find((k) => norm(k) === norm(r))
+    const exact = [...P.keys()].find((k) => norm(k) === norm(r))
     let hit = exact && ok(P, exact, below, above) ? exact : undefined
     if (!hit) hit = (await L.search(r)).find(([k, s]) => s >= SIMILAR_AT && ok(P, k, below, above))?.[0]
     if (hit && !ins.includes(hit)) ins.push(hit)
     else if (!hit) left.push(r)
   }
   let tk = name
-  for (let i = 2; P[tk]; i++) tk = `${name} (${i})`
+  for (let i = 2; P.has(tk); i++) tk = `${name} (${i})`
   await L.add({key: tk, value: desc, description: `the test of ${key}`, role: 'test', and: key, ...(ins.length ? {on: ins} : {})})
   await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
   return [`"${key}" is settled by one test, "${tk}": ${desc}`,
@@ -621,45 +622,45 @@ async function refineTest(L: Loop, key: string, P: Record<string, Premise>): Pro
     ...(left.length ? [`On its "Reads:" line, ${left.map((x) => `"${x}"`).join(', ')} match no premise of this state.`] : [])]
 }
 
-function ok(P: Record<string, Premise>, k: string, below: Set<string>, above: Set<string>): boolean {
-  const p = P[k]
-  return Boolean(p) && !below.has(k) && !above.has(k) && p.role !== 'goal' && p.role !== 'test'
+function ok(P: Map<string, Premise>, k: string, below: Set<string>, above: Set<string>): boolean {
+  const p = P.get(k)
+  return p !== undefined && !below.has(k) && !above.has(k) && p.role !== 'goal' && p.role !== 'test'
 }
 
-function descendants(P: Record<string, Premise>, k: string): string[] {
+function descendants(P: Map<string, Premise>, k: string): string[] {
   const out: string[] = []
-  const todo = [...(P[k]?.children ?? [])]
+  const todo = [...(P.get(k)?.children ?? [])]
   while (todo.length) {
     const x = todo.shift() as string
-    if (!out.includes(x)) { out.push(x); todo.push(...(P[x]?.children ?? [])) }
+    if (!out.includes(x)) { out.push(x); todo.push(...(P.get(x)?.children ?? [])) }
   }
   return out
 }
 
-function ancestors(P: Record<string, Premise>, k: string): string[] {
+function ancestors(P: Map<string, Premise>, k: string): string[] {
   const out: string[] = []
-  const todo = Object.keys(P).filter((x) => P[x].children.includes(k))
+  const todo = [...P.keys()].filter((x) => P.get(x)!.children.includes(k))
   while (todo.length) {
     const x = todo.shift() as string
-    if (!out.includes(x)) { out.push(x); todo.push(...Object.keys(P).filter((y) => P[y].children.includes(x))) }
+    if (!out.includes(x)) { out.push(x); todo.push(...[...P.keys()].filter((y) => P.get(y)!.children.includes(x))) }
   }
   return out
 }
 
 /** The recheck: a rewritten goal. Each AND sub-goal checked against the new value; one it no longer needs
  * is cut (deleted when nothing else rests on it); then the gap check, which sets its refinement. */
-async function recheck(L: Loop, key: string, P: Record<string, Premise>): Promise<string[]> {
+async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<string[]> {
   const out: string[] = []
-  const now = String(P[key].value ?? '')
+  const now = String(P.get(key)!.value ?? '')
   // only what the agent wrote is cut: never a test, the human's word or what they said, or a
   // sub-goal that has its own refinement
-  const human = (c: string) => P[c].origin === 'human' || (P[c].messages ?? []).some((m) => m.author === 'human')
-  const kids = P[key].children.filter((c) => P[c] && P[c].role !== 'test' && !human(c) && P[c].children.length === 0)
+  const human = (c: string) => P.get(c)!.origin === 'human' || (P.get(c)!.messages ?? []).some((m) => m.author === 'human')
+  const kids = P.get(key)!.children.filter((c) => P.get(c) && P.get(c)!.role !== 'test' && !human(c) && P.get(c)!.children.length === 0)
   if (kids.length) {
-    const still = await L.predicates(kids.map((c) => fill(RECHECK, {P: key, new: now, k: c, v: String(P[c].value ?? '')})), [key, ...kids])
+    const still = await L.predicates(kids.map((c) => fill(RECHECK, {P: key, new: now, k: c, v: String(P.get(c)!.value ?? '')})), [key, ...kids])
     for (const [i, c] of kids.entries()) {
       if (1 - still[i] < AT) continue
-      const shared = Object.values(P).some((p) => p.key !== key && (p.children.includes(c) || p.on.includes(c)))
+      const shared = [...P.values()].some((p) => p.key !== key && (p.children.includes(c) || p.on.includes(c)))
       if (shared) {
         await L.edit(key, {note: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
         out.push(`"${c}" may no longer be needed, but other premises rest on it, so it stays (noted).`)
@@ -697,7 +698,9 @@ export async function refineTree(L: Loop, root: string, depth: number, log: (lin
       if (seen.has(key)) continue
       seen.add(key)
       let P = await L.premises()
-      let n = P[key]
+      let n = P.get(key)
+      // the premise asked for must exist; one below it may have been cut since it was listed
+      if (!n && key === root && d === 0) throw new HwAPIError(404, `no premise "${key}" in this state`)
       if (!n || stops(n)) {
         if (n?.await) awaits.add(key)
         continue
@@ -712,7 +715,7 @@ export async function refineTree(L: Loop, root: string, depth: number, log: (lin
         for (const line of await refine(L, key)) log(line)
         refined.push(key)
         P = await L.premises()
-        n = P[key]
+        n = P.get(key)
       }
       if (!n) continue
       if (n.await) { awaits.add(key); continue }
@@ -720,8 +723,11 @@ export async function refineTree(L: Loop, root: string, depth: number, log: (lin
         const c = (n as Premise & {next_to_try?: string | null}).next_to_try
         if (c) next.push(c)
       } else if (n.op === 'and') {
-        next.push(...n.children.filter((c) => P[c] && !stops(P[c])))
-        for (const c of n.children) if (P[c]?.await) awaits.add(c)
+        next.push(...n.children.filter((c) => {
+          const p = P.get(c)
+          return p !== undefined && !stops(p)
+        }))
+        for (const c of n.children) if (P.get(c)?.await) awaits.add(c)
       }
     }
     level = next

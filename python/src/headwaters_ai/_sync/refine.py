@@ -617,6 +617,9 @@ def refine_tree(
             seen.add(key)
             P = L.premises()
             n = P.get(key)
+            # the premise asked for must exist; one below it may have been cut since it was listed
+            if not n and key == root and d == 0:
+                raise HeadwatersError(404, f'no premise "{key}" in this state')
             if not n or tx.stops(n):
                 if n and n.get("await") and key not in awaits:
                     awaits.append(key)
