@@ -305,7 +305,7 @@ def _lenient(tp: Any, v: Any) -> Any:
     origin = get_origin(tp)
     if origin is Union:
         for arg in get_args(tp):
-            if isinstance(arg, type) and issubclass(arg, BaseModel) and isinstance(v, dict):
+            if _is_model(arg) and isinstance(v, dict):
                 return _construct(arg, v)
         for arg in get_args(tp):
             if get_origin(arg) in (list, dict) and isinstance(v, get_origin(arg)):
@@ -317,9 +317,16 @@ def _lenient(tp: Any, v: Any) -> Any:
     if origin is dict and isinstance(v, dict):
         args = get_args(tp)
         return {k: _lenient(args[1], x) for k, x in v.items()} if len(args) == 2 else v
-    if isinstance(tp, type) and issubclass(tp, BaseModel) and isinstance(v, dict):
+    if _is_model(tp) and isinstance(v, dict):
         return _construct(tp, v)
     return v
+
+
+def _is_model(tp: Any) -> bool:
+    """Is ``tp`` a model class? A parameterized generic (``list[X]``) is not one, though on
+    Python 3.9 it passes ``isinstance(tp, type)``, and pydantic before 2.11 raises TypeError
+    when it is handed to ``issubclass``."""
+    return get_origin(tp) is None and isinstance(tp, type) and issubclass(tp, BaseModel)
 
 
 def _construct(cls: type[M], data: dict[str, Any]) -> M:

@@ -270,3 +270,20 @@ def test_model_strings() -> None:
     assert hw.maestro.composite(["@a", "@b"], "&") == "(@a & @b)"
     with pytest.raises(ValueError):
         hw.maestro.composite(["@a"])
+
+
+def test_a_generic_alias_is_never_taken_for_a_model() -> None:
+    # on Python 3.9 list[X] passes isinstance(_, type), and pydantic before 2.11 raises
+    # TypeError from issubclass(list[X], BaseModel); the lenient fallback must not ask
+    from pydantic import BaseModel
+
+    from headwaters_ai._shared import _is_model, _lenient
+
+    class Item(BaseModel):
+        a: int = 0
+
+    assert _is_model(Item)
+    assert not _is_model(list[Item])
+    assert not _is_model(dict[str, Item])
+    built = _lenient(list[Item], [{"a": "not an int"}])
+    assert isinstance(built[0], Item)
