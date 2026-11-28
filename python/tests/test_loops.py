@@ -317,3 +317,17 @@ def test_a_p_of_0_is_an_answer_and_the_sub_goal_it_no_longer_needs_is_cut(api: A
     except HeadwatersError:
         pass
     assert len([s for s in f.sent if s.method == "DELETE"]) == 1
+
+
+@pytest.mark.parametrize("key", ["constructor", "__class__", "get"])
+def test_a_key_that_is_not_in_the_state_is_a_404_with_no_billed_call(api: Api, key: str) -> None:
+    for call in (
+        lambda hw: hw.states.refine("fs_1", key, face="@cook"),
+        lambda hw: hw.states.refine("fs_1", key, face="@cook", recursive=True),
+        lambda hw: hw.states.choices("fs_1", key, face="@cook"),
+    ):
+        f = AlwaysAnd()
+        hw = api.client([f], max_retries=0)
+        e = _raised(lambda: call(hw))
+        assert e.status == 404
+        assert f.model() == [] and e.spent.calls == 0

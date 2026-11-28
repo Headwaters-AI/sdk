@@ -263,3 +263,29 @@ describe('a decision with no p', () => {
     expect(f.sent.filter((s) => s.method === 'DELETE')).toHaveLength(1)
   })
 })
+
+describe('premise keys are only ever premises', () => {
+  for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    it(`"${key}" that is not in the state is a 404, with no billed call`, async () => {
+      for (const run of [
+        (hw: Headwaters) => hw.states.refine('fs_1', key, {face: '@cook'}),
+        (hw: Headwaters) => hw.states.refine('fs_1', key, {face: '@cook', recursive: true}),
+        (hw: Headwaters) => hw.states.choices('fs_1', key, {face: '@cook'}),
+      ]) {
+        const f = alwaysAnd()
+        const e = await thrown(run(f.hw))
+        expect(e.status).toBe(404)
+        expect(f.model()).toHaveLength(0)
+        expect(e.spent?.calls).toBe(0)
+      }
+    })
+  }
+
+  it('a premise named "constructor" is refined like any other', async () => {
+    const f = alwaysAnd({fan: 1, premises: [{key: 'constructor', number: null, value: 'the builder', role: 'goal', origin: 'agent',
+      status: 'open', truth: 'unknown', op: null, children: [], on: [], refinement: null, await: null, messages: []}]})
+    const r = await f.hw.states.refine('fs_1', 'constructor', {face: '@cook'})
+    expect(r.calls).toBeGreaterThan(0)
+    expect(f.P.get('constructor')?.children.length).toBeGreaterThan(0)
+  })
+})

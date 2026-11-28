@@ -237,7 +237,7 @@ export class States {
     }
     const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, undefined, undefined, opts, options)
     return spending(L, steps, async () => {
-      const n = (await L.premises())[key]
+      const n = (await L.premises()).get(key)
       if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
       if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: a test has no alternatives; it is settled by its status`)
       if (n.role === null && n.origin === 'human') throw new HwAPIError(422, `"${key}" is the human's word, an axiom: it has no alternatives`)
