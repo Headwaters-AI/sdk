@@ -1,7 +1,8 @@
 name: Publish TypeScript
 
-# Publishes @headwaters-ai/sdk to npm with provenance, as the CLI's publish.yml does. Waits
-# for the npm package and its trusted publisher for this workflow. Runs only when a release
+# Publishes @headwaters-ai/sdk to npm with provenance, as the CLI's publish.yml does. The
+# first release creates the package with a token; every later one uses the trusted
+# publisher for this workflow. Runs only when a release
 # is published from a `ts-vX.Y.Z` tag (the npm environment must allow `ts-v*` tags, and
 # nothing else), and only for a commit on main that the release gate passed. The version is
 # the tag's, so releasing ts-v1.2.3 publishes 1.2.3 whatever package.json says. Python
@@ -72,5 +73,11 @@ jobs:
       - run: npm run test:pack
         working-directory: typescript
       # Trusted publishing: npm accepts this workflow, in the npm environment, and no token.
+      # npm cannot attach a trusted publisher to a package that does not exist yet, so the
+      # first publish uses NPM_TOKEN from the npm environment. The token is for that one
+      # release only: it is deleted once the trusted publisher is set.
+      # With no NPM_TOKEN the variable is empty and npm publishes through OIDC.
       - run: npm publish --provenance --access public
         working-directory: typescript
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
