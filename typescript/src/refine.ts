@@ -20,7 +20,7 @@
  *       sub-goal is checked against the new value, and one it no longer needs is cut (deleted
  *       when nothing else rests on it); then the gap check.
  */
-import {Core, seg} from './core.js'
+import {Core, RequestOptions, seg} from './core.js'
 import {HwAPIError} from './errors.js'
 
 const CONVERSATIONS_PATH = '/v1/states'
@@ -114,6 +114,16 @@ export const SIMILAR_AT = 0.85
 export const DECISION_MODEL = 'jev-latest'
 export const CONDITION_MODEL = 'clef'
 const MAX_PREDICATES = 10
+/** The most model calls one refine, choices or rank may send, unless the caller says otherwise. */
+export const DEFAULT_MAX_CALLS = 200
+
+/** A bound on what a loop may spend, checked before each model call. */
+export interface Budget {
+  /** The most model calls (requests to /v1/choices and /v1/decisions that name a model). Default 200; Infinity for no limit. */
+  maxCalls?: number
+  /** The most tokens, input and output together; a call is not sent once they are reached. Default: no limit. */
+  maxTokens?: number
+}
 
 export type Kind = 'and' | 'or' | 'test' | 'human'
 export type Option = {name: string; description: string}
@@ -225,11 +235,33 @@ export type Premise = {
 export class Loop {
   calls = 0
   usage = {input_tokens: 0, output_tokens: 0}
+  /** Model calls sent, billed or not: what the budget counts. */
+  asked = 0
+  /** What each premise needs, once a decision has said: it is not bought twice in one run. */
+  readonly #kinds = new Map<string, [Kind, number]>()
+  readonly maxCalls: number
+  readonly maxTokens: number
   constructor(
     readonly client: Core, readonly sid: string, readonly face: string,
     readonly as?: string, readonly log: (line: string) => void = () => {},
     readonly decisionModel: string = DECISION_MODEL, readonly conditionModel: string = CONDITION_MODEL,
-  ) {}
+    budget: Budget = {}, readonly options?: RequestOptions,
+  ) {
+    this.maxCalls = limit(budget.maxCalls, DEFAULT_MAX_CALLS, 'maxCalls')
+    this.maxTokens = limit(budget.maxTokens, Infinity, 'maxTokens')
+  }
+
+  /** Refuse a model call the budget has no room for, before it is sent. */
+  private spend(): void {
+    if (this.asked >= this.maxCalls) {
+      throw new HwAPIError(0, `Stopped before model call ${this.asked + 1}: the budget is ${this.maxCalls} model calls (maxCalls). What was written stays in the state.`, {code: 'budget_exceeded'})
+    }
+    const used = this.usage.input_tokens + this.usage.output_tokens
+    if (used >= this.maxTokens) {
+      throw new HwAPIError(0, `Stopped after ${used} tokens: the budget is ${this.maxTokens} (maxTokens). What was written stays in the state.`, {code: 'budget_exceeded'})
+    }
+    this.asked++
+  }
 
   private state(route: string): string {
     return `${CONVERSATIONS_PATH}/${seg(this.sid)}${route}`
@@ -237,7 +269,10 @@ export class Loop {
 
   async send(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', p: string,
     opts: {body?: Record<string, unknown>; params?: Record<string, string>} = {}): Promise<Record<string, unknown>> {
-    const data = await this.client.request<Record<string, unknown>>({method, path: p, query: opts.params, body: method === 'POST' || method === 'PATCH' ? (opts.body ?? {}) : undefined, checkHeld: p === '/v1/choices' || p === '/v1/decisions'})
+    const model = p === '/v1/choices' || p === '/v1/decisions'
+    // a write of options names no model and calls none; every other call to these routes does
+    if (model && opts.body?.model !== undefined) this.spend()
+    const data = await this.client.request<Record<string, unknown>>({method, path: p, query: opts.params, body: method === 'POST' || method === 'PATCH' ? (opts.body ?? {}) : undefined, checkHeld: model, options: this.options})
     const got = {data: data ?? {}}
     const u = got.data.usage as {input_tokens?: number; output_tokens?: number} | undefined
     if (u && (p === '/v1/choices' || p === '/v1/decisions')) {
@@ -345,8 +380,10 @@ export class Loop {
       const ans = await this.decide(part.map((t, j) => ({type: 'predicate', name: `q${i + j}`, instructions: t})), dependsOn, model)
       for (let j = 0; j < part.length; j++) {
         const a = ans.find((x) => x.name === `q${i + j}`)
-        if (!a || a.type === 'refusal') throw new HwAPIError(503, `the decision model gave no answer to q${i + j}; retry`)
-        out.push(Number(a.probability ?? 0))
+        // a missing p is no answer: read as 0 it would cut a sub-goal in the recheck
+        const p = a?.type === 'refusal' ? undefined : probability(a?.probability)
+        if (p === undefined) throw new HwAPIError(503, `the decision model gave no answer to q${i + j}; retry`)
+        out.push(p)
       }
     }
     return out
@@ -358,16 +395,23 @@ export class Loop {
     const a = ans.find((x) => x.name === name)
     if (!a || a.type === 'refusal') throw new HwAPIError(503, `the decision model gave no answer to ${name}; retry`)
     const probs: Record<string, number> = {}
-    for (const p of (a.probabilities as Array<{value: string; probability: number}>) ?? []) probs[p.value] = Number(p.probability)
+    for (const p of (a.probabilities as Array<{value: string; probability: unknown}>) ?? []) {
+      const v = probability(p.probability)
+      if (v === undefined) throw new HwAPIError(503, `the decision model gave no p for "${p.value}" in ${name}; retry`)
+      probs[p.value] = v
+    }
     return probs
   }
 
   /** What the premise needs, and its p. */
   async kind(key: string): Promise<[Kind, number]> {
+    const known = this.#kinds.get(key)
+    if (known) return known
     const probs = await this.choice('kind', fill(KIND, {P: key}), KIND_OPTIONS.map(([, v, d]) => [v, d]), [key])
     const best = Object.keys(probs).sort((a, b) => probs[b] - probs[a])[0]
     const k = KIND_OPTIONS.find(([, v]) => v === best)
     if (!k) throw new HwAPIError(503, `the decision model chose no refinement for "${key}"; retry`)
+    this.#kinds.set(key, [k[0], probs[best]])
     return [k[0], probs[best]]
   }
 
@@ -447,6 +491,17 @@ export async function refine(L: Loop, key: string): Promise<string[]> {
   if (kind === 'test') return refineTest(L, key, P)
   const q = await L.awaitHuman(key)
   return [`Only the human can settle "${key}": it awaits their answer to: ${q}`]
+}
+
+/** A p the decision model sent: a finite number in [0, 1], or undefined for none. */
+function probability(x: unknown): number | undefined {
+  return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1 ? x : undefined
+}
+
+function limit(x: number | undefined, dflt: number, name: string): number {
+  if (x === undefined) return dflt
+  if (typeof x !== 'number' || Number.isNaN(x) || x < 0) throw new TypeError(`${name} must be a number of 0 or more (Infinity for no limit).`)
+  return x
 }
 
 function round(p: number): string {
@@ -628,11 +683,12 @@ async function recheck(L: Loop, key: string, P: Record<string, Premise>): Promis
  * (the highest p not refuted) is refined. A premise already refined is not refined again: its
  * children are visited. `depth` Infinity: no limit. -> {refined, awaits, beyond: the premises the
  * depth limit left unrefined, when it stopped the walk before every branch ended}. */
-export async function refineTree(L: Loop, root: string, depth: number, log: (line: string) => void = () => {})
+export async function refineTree(L: Loop, root: string, depth: number, log: (line: string) => void = () => {},
+  tree: {refined: string[]; awaits: string[]; beyond: string[]} = {refined: [], awaits: [], beyond: []})
   : Promise<{refined: string[]; awaits: string[]; beyond: string[]}> {
-  const refined: string[] = []
-  const beyond: string[] = []
-  const awaits = new Set<string>()
+  // filled in place, so a caller holds what was done when a refusal stops the walk
+  const {refined, beyond} = tree
+  const awaits = {add: (k: string) => { if (!tree.awaits.includes(k)) tree.awaits.push(k) }}
   const seen = new Set<string>()
   let level: string[] = [root]
   for (let d = 0; level.length > 0; d++) {
@@ -670,7 +726,7 @@ export async function refineTree(L: Loop, root: string, depth: number, log: (lin
     }
     level = next
   }
-  return {refined, awaits: [...awaits], beyond}
+  return tree
 }
 
 function stops(n: Premise): boolean {

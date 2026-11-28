@@ -61,6 +61,26 @@ async function example(): Promise<void> {
     }
   }
 
+  // a loop's budget and request options, and what a refusal part way says it spent
+  const ctl = new AbortController()
+  try {
+    const r = await hw.states.refine(s.id, 'k', {face: '@cook', recursive: true, depth: Infinity, maxCalls: 50, maxTokens: 100_000}, {signal: ctl.signal})
+    const calls: number = r.calls
+    void calls
+    await hw.states.choices(s.id, 'k', {face: '@cook', maxCalls: 5}, {timeout: 1000})
+    await hw.states.rank(s.id, 'k', {face: '@cook'}, {signal: ctl.signal})
+  } catch (e) {
+    if (e instanceof HwAPIError && e.code === 'budget_exceeded') {
+      const spent: number | undefined = e.spent?.calls
+      const tokens: number | undefined = e.spent?.usage.input_tokens
+      void spent, tokens
+    }
+  }
+
+  // stopping a stream
+  const live = await hw.chat.completions.create({model: 'm', messages: [], stream: true}, {signal: ctl.signal})
+  await live.abort()
+
   // @ts-expect-error: a premise needs a key
   await hw.states.premises.add(s.id, {value: 'x'})
   // @ts-expect-error: a face needs a name and an alias

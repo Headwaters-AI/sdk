@@ -61,6 +61,17 @@ for await (const item of hw.states.items(s.id)) console.log(item.id)
 await hw.states.delete(s.id)
 ```
 
+`refine`, `choices` and `rank` are bounded: they stop before the 201st model call (`maxCalls`, default 200; `Infinity` for no limit), and before any call once `maxTokens` is reached, when you set it. `recursive` with `depth: Infinity` still stops there. A refusal part way, the budget's own included (`code: 'budget_exceeded'`), is thrown as an `HwAPIError` whose `spent` says what was done and spent until then: `{steps, calls, usage, tree}`. What was written stays in the state. Each also takes `{signal, timeout, maxRetries, headers}` as its last argument, for every request it sends.
+
+```ts
+const ctl = new AbortController()
+try {
+  await hw.states.refine(s.id, 'the dinner is planned', {face: '@home-cook', recursive: true, maxCalls: 50}, {signal: ctl.signal})
+} catch (err) {
+  if (err instanceof HwAPIError) console.log(err.code, err.spent?.calls, err.spent?.usage)
+}
+```
+
 A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the proof's last line. A refusal (a key that exists, a branch another agent holds) is thrown as an `HwAPIError` whose `body` is the server's reply.
 
 Pass `session` to the client to have state writes recorded under that session; `hw.states.releaseSession(id)` releases every claim taken in it.
@@ -102,6 +113,8 @@ await hw.messages.create({model, max_tokens: 200, messages: [{role: 'user', cont
 ```
 
 A refusal that arrives after the stream has started is thrown from the loop as an `HwAPIError`.
+
+To stop a stream, `break` out of the loop, call `stream.abort()`, or abort the `signal` you passed with the request: each closes the connection. After `abort()` the loop ends quietly; after the signal it throws the signal's reason. While a stream is read, `timeout` is the longest it may stay silent between two chunks (the server's keep-alives count).
 
 ## Faces and compiling
 
