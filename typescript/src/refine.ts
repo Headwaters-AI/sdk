@@ -209,16 +209,22 @@ export function condition(template: string, p: string, o: Option): string {
     : fill(template, {P: p, k: o.name, v: o.description})
 }
 
+/** The names, highest p first. A Map, because names come from the server and the face, and a
+ * plain object would lose one named `__proto__`. */
+function byP(probs: Map<string, number>): string[] {
+  return [...probs.keys()].sort((a, b) => probs.get(b)! - probs.get(a)!)
+}
+
 function norm(x: string): string {
   return x.toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
 /** Is one candidate clearly ahead? (top p at least CLEAR_P, ahead of the next by CLEAR_MARGIN) */
-export function clearWinner(probs: Record<string, number>): string | undefined {
-  const order = Object.keys(probs).sort((a, b) => probs[b] - probs[a])
+export function clearWinner(probs: Map<string, number>): string | undefined {
+  const order = byP(probs)
   if (order.length === 0) return undefined
-  const top = probs[order[0]]
-  const next = order.length > 1 ? probs[order[1]] : 0
+  const top = probs.get(order[0])!
+  const next = order.length > 1 ? probs.get(order[1])! : 0
   return top >= CLEAR_P - 1e-9 && top - next >= CLEAR_MARGIN - 1e-9 ? order[0] : undefined
 }
 
@@ -390,16 +396,16 @@ export class Loop {
     return out
   }
 
-  async choice(name: string, instructions: string, values: Array<[string, string]>, dependsOn: string[]): Promise<Record<string, number>> {
+  async choice(name: string, instructions: string, values: Array<[string, string]>, dependsOn: string[]): Promise<Map<string, number>> {
     const ans = await this.decide([{type: 'choice', name, instructions,
       choices: values.map(([value, description]) => ({value, description: description.slice(0, 1000)}))}], dependsOn)
     const a = ans.find((x) => x.name === name)
     if (!a || a.type === 'refusal') throw new HwAPIError(503, `the decision model gave no answer to ${name}; retry`)
-    const probs: Record<string, number> = {}
+    const probs = new Map<string, number>()
     for (const p of (a.probabilities as Array<{value: string; probability: unknown}>) ?? []) {
       const v = probability(p.probability)
       if (v === undefined) throw new HwAPIError(503, `the decision model gave no p for "${p.value}" in ${name}; retry`)
-      probs[p.value] = v
+      probs.set(p.value, v)
     }
     return probs
   }
@@ -409,11 +415,11 @@ export class Loop {
     const known = this.#kinds.get(key)
     if (known) return known
     const probs = await this.choice('kind', fill(KIND, {P: key}), KIND_OPTIONS.map(([, v, d]) => [v, d]), [key])
-    const best = Object.keys(probs).sort((a, b) => probs[b] - probs[a])[0]
+    const best = byP(probs)[0]
     const k = KIND_OPTIONS.find(([, v]) => v === best)
     if (!k) throw new HwAPIError(503, `the decision model chose no refinement for "${key}"; retry`)
-    this.#kinds.set(key, [k[0], probs[best]])
-    return [k[0], probs[best]]
+    this.#kinds.set(key, [k[0], probs.get(best)!])
+    return [k[0], probs.get(best)!]
   }
 
   /** Each proposal through both judges. -> [kept, dropped names]. */
@@ -436,7 +442,7 @@ export class Loop {
     let best = opts[0]
     if (opts.length > 1) {
       const probs = await this.choice('question', q, opts.map((o) => [o.name, o.description ?? '']), deps)
-      best = opts.reduce((a, b) => ((probs[b.name] ?? 0) > (probs[a.name] ?? 0) ? b : a))
+      best = opts.reduce((a, b) => ((probs.get(b.name) ?? 0) > (probs.get(a.name) ?? 0) ? b : a))
     }
     return asked(best)
   }
@@ -463,12 +469,12 @@ export class Loop {
     return q
   }
 
-  async weigh(key: string): Promise<Record<string, number>> {
+  async weigh(key: string): Promise<Map<string, number>> {
     const d = await this.send('POST', '/v1/decisions', {body: {model: `${this.face}:maestro-1/${this.decisionModel}`,
       conversation: this.sid, weigh: {premise: key, kind: 'or', ...(this.as ? {as: this.as} : {})}}})
     const w = (d.weigh as {edges?: Array<{id: string; p: number}>; written?: boolean; reason?: string}) ?? {}
     if (!w.written) throw new HwAPIError(503, `the ranking was not written: ${w.reason ?? 'retry'}`)
-    return Object.fromEntries((w.edges ?? []).map((e) => [e.id, e.p]))
+    return new Map((w.edges ?? []).map((e) => [e.id, e.p]))
   }
 }
 
@@ -575,8 +581,8 @@ async function refineOr(L: Loop, key: string): Promise<string[]> {
  * makes the premise await the human. */
 export async function rank(L: Loop, key: string, awaitOnTie = false): Promise<string[]> {
   const probs = await L.weigh(key)
-  const order = Object.keys(probs).sort((a, b) => probs[b] - probs[a])
-  const out = [`Ranked: ${order.map((k) => `"${k}" (p ${round(probs[k])})`).join(', ')}.`]
+  const order = byP(probs)
+  const out = [`Ranked: ${order.map((k) => `"${k}" (p ${round(probs.get(k)!)})`).join(', ')}.`]
   if (awaitOnTie && !clearWinner(probs)) {
     const q = await L.awaitHuman(key)
     out.push(`No candidate is clearly ahead, so only the human can settle which is meant: "${key}" awaits their answer to: ${q}`)
