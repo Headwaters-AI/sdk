@@ -30,9 +30,9 @@ KEY = os.environ.get("HEADWATERS_API_KEY", "").strip()
 BASE_URL = os.environ.get("HEADWATERS_BASE_URL") or None
 LIVE = os.environ.get("HEADWATERS_LIVE") == "1" and bool(KEY)
 OUT = Path(__file__).resolve().parent.parent / "out" / "live"
-FACE_A = os.environ.get("HEADWATERS_LIVE_FACE_A", "@head~growth-winters-f2")
-FACE_B = os.environ.get("HEADWATERS_LIVE_FACE_B", "@head~skeptical-engineer")
-CHAT_FACE = os.environ.get("HEADWATERS_LIVE_CHAT_FACE", "@head~home-cook")
+FACE_A = os.environ.get("HEADWATERS_LIVE_FACE_A", "@seed~product-manager")
+FACE_B = os.environ.get("HEADWATERS_LIVE_FACE_B", "@seed~senior-software-engineer")
+CHAT_FACE = os.environ.get("HEADWATERS_LIVE_CHAT_FACE", "@seed~editor")
 #: The chat model to stream from. Default: the cheapest chat model models.list names.
 CHAT_MODEL = os.environ.get("HEADWATERS_LIVE_CHAT_MODEL")
 
@@ -166,13 +166,13 @@ def test_reads_the_account_and_the_models(hw: Headwaters) -> None:
 def test_reads_faces_a_page_and_one_face(hw: Headwaters) -> None:
     page = hw.faces.list(limit=2).page()
     assert isinstance(page.data, list)
-    alias = FACE_A.replace("@head~", "")
+    alias = FACE_A.replace("@seed~", "")
     f = hw.faces.get(alias)
     assert f.alias == alias
 
 
 def test_reads_one_compile_status(hw: Headwaters) -> None:
-    alias = FACE_A.replace("@head~", "")
+    alias = FACE_A.replace("@seed~", "")
     st = hw.compile.documents.statuses(alias=alias)
     LOG["compile_statuses"] = len(st)
     assert st

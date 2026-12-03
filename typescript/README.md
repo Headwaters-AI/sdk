@@ -24,8 +24,8 @@ await hw.states.premises.add(s.id, [
 const proof = await hw.states.proof(s.id)
 console.log(proof.text)
 
-const opts = await hw.maestro.choices({face: '@head~growth-winters-f2', stateId: s.id, question: 'What to check first?'})
-const pick = await hw.maestro.decide({face: '@head~skeptical-engineer', stateId: s.id, options: opts.choices ?? []})
+const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
+const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
 console.log(pick.answers)
 
 await hw.states.delete(s.id)
@@ -53,9 +53,9 @@ await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
 await hw.states.import(s.id, {premises: {budget: 120}})
 await hw.states.compact(s.id)
 
-await hw.states.refine(s.id, 'the dinner is planned', {face: '@home-cook'})           // billed
-await hw.states.choices(s.id, 'the menu', {face: '@home-cook', rank: true})          // billed
-await hw.states.rank(s.id, 'the menu', {face: '@home-cook'})                         // billed
+await hw.states.refine(s.id, 'the dinner is planned', {face: '@editor'})           // billed
+await hw.states.choices(s.id, 'the menu', {face: '@editor', rank: true})          // billed
+await hw.states.rank(s.id, 'the menu', {face: '@editor'})                         // billed
 
 for await (const item of hw.states.items(s.id)) console.log(item.id)
 await hw.states.delete(s.id)
@@ -66,7 +66,7 @@ await hw.states.delete(s.id)
 ```ts
 const ctl = new AbortController()
 try {
-  await hw.states.refine(s.id, 'the dinner is planned', {face: '@home-cook', recursive: true, maxCalls: 50}, {signal: ctl.signal})
+  await hw.states.refine(s.id, 'the dinner is planned', {face: '@editor', recursive: true, maxCalls: 50}, {signal: ctl.signal})
 } catch (err) {
   if (err instanceof HwAPIError) console.log(err.code, err.spent?.calls, err.spent?.usage)
 }
@@ -79,7 +79,7 @@ Pass `session` to the client to have state writes recorded under that session; `
 ## Maestro
 
 ```ts
-hw.maestro.model({owner: 'head', face: 'home-cook', decoder: 'jev-latest'})  // '@head~home-cook:maestro-1/jev-latest'
+hw.maestro.model({owner: 'seed', face: 'editor', decoder: 'jev-latest'})  // '@seed~editor:maestro-1/jev-latest'
 hw.maestro.composite(['@alice', '@bob'])                                        // '(@alice | @bob)'
 
 await hw.maestro.choices({face: '@alice', state: 'A colleague asks you to sign a grant you have not read.'})
@@ -99,7 +99,7 @@ The chat endpoints take and return the formats you already use, and every field 
 `model` is the face over the chat model that writes the answer: `@owner~face:maestro-1/<chat model>`, with the chat model from `hw.models.list({kind: 'chat'})`.
 
 ```ts
-const model = hw.maestro.model({owner: 'head', face: 'home-cook', decoder: chatModel})
+const model = hw.maestro.model({owner: 'seed', face: 'editor', decoder: chatModel})
 const reply = await hw.chat.completions.create({
   model,
   messages: [{role: 'user', content: 'What would you cook for six on a budget?'}],
@@ -122,7 +122,7 @@ To stop a stream, `break` out of the loop, call `stream.abort()`, or abort the `
 for await (const face of hw.faces.list({for: 'pricing a SaaS plan', sort: 'fit'})) console.log(face.alias)
 const page = await hw.faces.list({limit: 20})       // one page: {data, has_more, next_cursor}
 
-await hw.faces.get('home-cook', {owner: 'head'})
+await hw.faces.get('editor', {owner: 'seed'})
 await hw.faces.create({name: 'Ada', alias: 'ada'})
 await hw.faces.edit('ada', {description: 'A careful reviewer'})
 await hw.faces.neighbors('ada', {k: 5})
