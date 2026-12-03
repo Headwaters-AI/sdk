@@ -53,8 +53,8 @@ def model(
     maestro: Optional[MaestroName] = None,
     decoder: Optional[str] = None,
 ) -> str:
-    """A model string from its parts: ``model("home-cook", owner="head", decoder="chat")``
-    is ``@head~home-cook:maestro-1/chat``."""
+    """A model string from its parts: ``model("editor", owner="seed", decoder="chat")``
+    is ``@seed~editor:maestro-1/chat``."""
     f = re.sub(r"^@", "", face.strip())
     if not f:
         raise ValueError("Name the face.")

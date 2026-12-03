@@ -25,8 +25,8 @@ hw.states.premises.add(s.id, [
 proof = hw.states.proof(s.id)
 print(proof.text)
 
-opts = hw.maestro.choices(face="@head~growth-winters-f2", state_id=s.id, question="What to check first?")
-pick = hw.maestro.decide(face="@head~skeptical-engineer", state_id=s.id, options=opts.choices or [])
+opts = hw.maestro.choices(face="@seed~product-manager", state_id=s.id, question="What to check first?")
+pick = hw.maestro.decide(face="@seed~senior-software-engineer", state_id=s.id, options=opts.choices or [])
 print(pick.answers)
 
 hw.states.delete(s.id)
@@ -56,7 +56,7 @@ A state is the proof in progress your agent builds, kept on the server: goals, t
 A premise is a dict, because some of its keys (`and`, `or`, `as`, `await`) are Python keywords. Where a method takes one of those as an argument, it is spelled with a trailing underscore (`as_`).
 
 ```python
-s = hw.states.create()                                     # or goal="...", model="@face", name="...", description="..."
+s = hw.states.create()                                     # or goal="...", model="@owner~face", name="...", description="..."
 hw.states.premises.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
 hw.states.premises.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
 hw.states.premises.edit(s.id, {"key": "the guests", "status": "verified", "evidence": "confirmed by email"})
@@ -76,9 +76,9 @@ hw.states.list(q="dinner friday").page()                  # your states, newest 
 for state in hw.states.list(limit=20):                    # every state, page after page
     print(state.id, state.name)
 
-hw.states.refine(s.id, "the dinner is planned", face="@home-cook")           # billed
-hw.states.choices(s.id, "the menu", face="@home-cook", rank=True)          # billed
-hw.states.rank(s.id, "the menu", face="@home-cook")                        # billed
+hw.states.refine(s.id, "the dinner is planned", face="@seed~editor")           # billed
+hw.states.choices(s.id, "the menu", face="@seed~editor", rank=True)          # billed
+hw.states.rank(s.id, "the menu", face="@seed~editor")                        # billed
 
 for item in hw.states.items(s.id):
     print(item.id)
@@ -89,7 +89,7 @@ hw.states.delete(s.id)
 
 ```python
 try:
-    hw.states.refine(s.id, "the dinner is planned", face="@home-cook", recursive=True, max_calls=50)
+    hw.states.refine(s.id, "the dinner is planned", face="@seed~editor", recursive=True, max_calls=50)
 except HeadwatersError as err:
     print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
 ```
@@ -101,12 +101,12 @@ Pass `session=` to the client to have state writes recorded under that session; 
 ## Maestro
 
 ```python
-hw.maestro.model("home-cook", owner="head", decoder="jev-latest")  # '@head~home-cook:maestro-1/jev-latest'
-hw.maestro.composite(["@alice", "@bob"])                          # '(@alice | @bob)'
+hw.maestro.model("editor", owner="seed", decoder="jev-latest")  # '@seed~editor:maestro-1/jev-latest'
+hw.maestro.composite(["@username~alice", "@username~bob"])                          # '(@username~alice | @username~bob)'
 
-hw.maestro.choices(face="@alice", state="A colleague asks you to sign a grant you have not read.")
+hw.maestro.choices(face="@username~alice", state="A colleague asks you to sign a grant you have not read.")
 hw.maestro.decide(
-    face="@alice",
+    face="@username~alice",
     input="A colleague asks you to sign a grant you have not read, due in an hour.",
     questions=[{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}],
 )
@@ -121,7 +121,7 @@ The chat endpoints take and return the formats you already use, and every keywor
 `model` is the face over the chat model that writes the answer: `@owner~face:maestro-1/<chat model>`, with the chat model from `hw.models.list(kind="chat")`.
 
 ```python
-model = hw.maestro.model("home-cook", owner="head", decoder=chat_model)
+model = hw.maestro.model("editor", owner="seed", decoder=chat_model)
 reply = hw.chat.completions.create(
     model=model,
     messages=[{"role": "user", "content": "What would you cook for six on a budget?"}],
@@ -145,7 +145,7 @@ for face in hw.faces.list(for_="pricing a SaaS plan", sort="fit"):   # `for` is 
     print(face.alias)
 page = hw.faces.list(limit=20).page()     # one page: data, has_more, next_cursor
 
-hw.faces.get("home-cook", owner="head")
+hw.faces.get("editor", owner="seed")
 hw.faces.create({"name": "Ada", "alias": "ada"})
 hw.faces.edit("ada", {"description": "A careful reviewer"})
 hw.faces.neighbors("ada", k=5)

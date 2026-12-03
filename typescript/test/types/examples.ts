@@ -13,9 +13,9 @@ async function example(): Promise<void> {
   for await (const st of hw.states.list()) void st.id
   void named, firstName
   const proof = await hw.states.proof(s.id)
-  const opts = await hw.maestro.choices({face: '@head~growth-winters-f2', stateId: s.id, question: 'What to check first?'})
-  const pick = await hw.maestro.decide({face: '@head~skeptical-engineer', stateId: s.id, options: opts.choices ?? []})
-  const reply = await hw.chat.completions.create({model: '@head~home-cook:maestro-1/chat', messages: [{role: 'user', content: 'Dinner for six?'}]})
+  const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
+  const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
+  const reply = await hw.chat.completions.create({model: '@seed~editor:maestro-1/chat', messages: [{role: 'user', content: 'Dinner for six?'}]})
 
   const text: string | undefined = proof.text
   const answers = pick.answers
@@ -23,7 +23,7 @@ async function example(): Promise<void> {
   void text, answers, message
 
   // streaming too
-  const stream: Stream<ChatCompletionChunk> = await hw.chat.completions.create({model: '@head~home-cook:maestro-1/chat', messages: [{role: 'user', content: 'hi'}], stream: true})
+  const stream: Stream<ChatCompletionChunk> = await hw.chat.completions.create({model: '@seed~editor:maestro-1/chat', messages: [{role: 'user', content: 'hi'}], stream: true})
   for await (const chunk of stream) {
     const piece: string | null | undefined = chunk.choices[0]?.delta.content as string | null | undefined
     void piece
@@ -44,7 +44,7 @@ async function example(): Promise<void> {
   void first
 
   // the model helpers
-  const m: string = hw.maestro.model({owner: 'head', face: 'home-cook', decoder: 'chat'})
+  const m: string = hw.maestro.model({owner: 'seed', face: 'editor', decoder: 'chat'})
   const c: string = hw.maestro.composite(['@a', '@b'])
   void m, c
 

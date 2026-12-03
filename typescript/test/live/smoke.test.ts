@@ -15,9 +15,9 @@ import {Headwaters, HwAPIError} from '../../src/index.js'
 vi.setConfig({testTimeout: 300_000, hookTimeout: 60_000})
 const LIVE = process.env.HEADWATERS_LIVE === '1' && !!process.env.HEADWATERS_API_KEY
 const OUT = new URL('../../out/live', import.meta.url).pathname
-const FACE_A = process.env.HEADWATERS_LIVE_FACE_A ?? '@head~growth-winters-f2'
-const FACE_B = process.env.HEADWATERS_LIVE_FACE_B ?? '@head~skeptical-engineer'
-const CHAT_MODEL = process.env.HEADWATERS_LIVE_CHAT_MODEL ?? '@head~home-cook:maestro-1/gpt-4o-mini'
+const FACE_A = process.env.HEADWATERS_LIVE_FACE_A ?? '@seed~product-manager'
+const FACE_B = process.env.HEADWATERS_LIVE_FACE_B ?? '@seed~senior-software-engineer'
+const CHAT_MODEL = process.env.HEADWATERS_LIVE_CHAT_MODEL ?? '@seed~editor:maestro-1/gpt-4o-mini'
 
 let n = 0
 const saved: string[] = []
@@ -98,12 +98,12 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
   it('reads faces: a page, and one face', async () => {
     const page = await hw.faces.list({limit: 2})
     expect(Array.isArray(page.data)).toBe(true)
-    const f = await hw.faces.get(FACE_A.replace(/^@head~/, ''))
-    expect(f.alias).toBe(FACE_A.replace(/^@head~/, ''))
+    const f = await hw.faces.get(FACE_A.replace(/^@seed~/, ''))
+    expect(f.alias).toBe(FACE_A.replace(/^@seed~/, ''))
   })
 
   it('reads one compile status', async () => {
-    const st = await hw.compile.documents.statuses({alias: FACE_A.replace(/^@head~/, '')})
+    const st = await hw.compile.documents.statuses({alias: FACE_A.replace(/^@seed~/, '')})
     expect(Array.isArray(st)).toBe(true)
     log.compile_statuses = st.length
     if (st[0]) {

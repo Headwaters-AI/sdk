@@ -33,8 +33,8 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     print(named, first_name)
     proof: StateProof = hw.states.proof(s.id)
     t: str | None = proof.text
-    opts = hw.maestro.choices(face="@head~growth-winters-f2", state_id=s.id, question="What to check first?")
-    pick = hw.maestro.decide(face="@head~skeptical-engineer", state_id=s.id, options=opts.choices or [])
+    opts = hw.maestro.choices(face="@seed~product-manager", state_id=s.id, question="What to check first?")
+    pick = hw.maestro.decide(face="@seed~senior-software-engineer", state_id=s.id, options=opts.choices or [])
     answers = pick.answers
     hw.states.delete(s.id)
 
@@ -52,10 +52,10 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.states.release(s.id, key="the dinner is planned", agent="planner")
     hw.states.import_(s.id, premises={"budget": 120})
     hw.states.compact(s.id)
-    r = hw.states.refine(s.id, "the dinner is planned", face="@home-cook")
+    r = hw.states.refine(s.id, "the dinner is planned", face="@editor")
     lines: list[str] = r.result
-    hw.states.choices(s.id, "the menu", face="@home-cook", rank=True)
-    hw.states.rank(s.id, "the menu", face="@home-cook")
+    hw.states.choices(s.id, "the menu", face="@editor", rank=True)
+    hw.states.rank(s.id, "the menu", face="@editor")
     hw.states.refine(s.id, "k", face="@cook", recursive=True, depth=None, max_calls=50, max_tokens=100_000, options={"timeout": 30})
     hw.states.choices(s.id, "k", face="@cook", max_calls=None)
     hw.states.rank(s.id, "k", face="@cook", max_calls=5, options={"max_retries": 0})
@@ -63,7 +63,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
         item_id: str = item.id
 
     # maestro
-    m: str = hw.maestro.model("home-cook", owner="head", decoder="jev-latest")
+    m: str = hw.maestro.model("editor", owner="seed", decoder="jev-latest")
     c: str = hw.maestro.composite(["@alice", "@bob"])
     hw.maestro.decide(
         face="@alice",
@@ -72,7 +72,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     )
 
     # chat
-    model = hw.maestro.model("home-cook", owner="head", decoder=chat_model)
+    model = hw.maestro.model("editor", owner="seed", decoder=chat_model)
     reply: ChatCompletion = hw.chat.completions.create(model=model, messages=[{"role": "user", "content": "What would you cook for six on a budget?"}])
     content = reply.choices[0].message.content
     stream: Stream[ChatCompletionChunk] = hw.chat.completions.create(model=model, messages=[{"role": "user", "content": "hi"}], stream=True)
@@ -87,7 +87,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
         f: Face = face
     page = hw.faces.list(limit=20).page()
     first: Face | None = page.data[0] if page.data else None
-    hw.faces.get("home-cook", owner="head")
+    hw.faces.get("editor", owner="seed")
     hw.faces.create({"name": "Ada", "alias": "ada"})
     hw.faces.create(FaceCreateParams(name="Ada", alias="ada"))
     hw.faces.edit("ada", {"description": "A careful reviewer"})
@@ -147,7 +147,7 @@ async def async_example() -> None:
         async for face in hw.faces.list():
             f: Face = face
         stream: AsyncStream[ChatCompletionChunk] = await hw.chat.completions.create(
-            model="@head~home-cook:maestro-1/chat", messages=[{"role": "user", "content": "hi"}], stream=True
+            model="@seed~editor:maestro-1/chat", messages=[{"role": "user", "content": "hi"}], stream=True
         )
         async with stream:
             async for chunk in stream:

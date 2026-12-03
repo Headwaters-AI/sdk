@@ -59,16 +59,16 @@ CASES = [
     Case("premises.delete", lambda hw: hw.states.premises.delete(S, "old key", as_="ada"), "DELETE", f"/v1/states/{S}/premises", query={"key": "old key", "as": "ada"}, no_body=True, reply=REPLY),
     Case("premises.get", lambda hw: hw.states.premises.get(S, "goal", depth=2, up=True), "GET", f"/v1/states/{S}/premise", query={"key": "goal", "depth": "2", "up": "true"}),
     # ---- maestro
-    Case("maestro.choices in a state", lambda hw: hw.maestro.choices(face="@head~growth", state_id=S, question="What to check first?"), "POST", "/v1/choices", body={"model": "@head~growth:maestro-1", "state_id": S, "instructions": "What to check first?"}),
+    Case("maestro.choices in a state", lambda hw: hw.maestro.choices(face="@seed~product-manager", state_id=S, question="What to check first?"), "POST", "/v1/choices", body={"model": "@seed~product-manager:maestro-1", "state_id": S, "instructions": "What to check first?"}),
     Case("maestro.choices stateless", lambda hw: hw.maestro.choices(face="alice", state="A dinner for six", max_choices=3, fast=True), "POST", "/v1/choices", body={"model": "@alice:maestro-1-fast/choices", "state": "A dinner for six", "max_choices": 3}),
     Case("maestro.choices full model", lambda hw: hw.maestro.choices(face="@alice:maestro-1/choices", state="x"), "POST", "/v1/choices", body={"model": "@alice:maestro-1/choices", "state": "x"}),
     Case(
         "maestro.decide with options",
-        lambda hw: hw.maestro.decide(face="@head~skeptic", state_id=S, options=[{"name": "logs", "description": "read the logs"}, ChoiceOption(name="ask", description="ask support")]),
+        lambda hw: hw.maestro.decide(face="@seed~senior-software-engineer", state_id=S, options=[{"name": "logs", "description": "read the logs"}, ChoiceOption(name="ask", description="ask support")]),
         "POST",
         "/v1/decisions",
         body={
-            "model": "@head~skeptic:maestro-1/jev-latest",
+            "model": "@seed~senior-software-engineer:maestro-1/jev-latest",
             "conversation": S,
             "questions": [{"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
         },
@@ -85,17 +85,17 @@ CASES = [
     # ---- chat
     Case(
         "chat.completions.create passes Headwaters-only fields",
-        lambda hw: hw.chat.completions.create(model="@head~cook:maestro-1/chat", messages=[{"role": "user", "content": "hi"}], profile_placement="suffix"),
+        lambda hw: hw.chat.completions.create(model="@seed~editor:maestro-1/chat", messages=[{"role": "user", "content": "hi"}], profile_placement="suffix"),
         "POST",
         "/v1/chat/completions",
-        body={"model": "@head~cook:maestro-1/chat", "messages": [{"role": "user", "content": "hi"}], "profile_placement": "suffix"},
+        body={"model": "@seed~editor:maestro-1/chat", "messages": [{"role": "user", "content": "hi"}], "profile_placement": "suffix"},
         reply={"id": "c", "object": "chat.completion", "model": "m", "choices": []},
     ),
     Case("responses.create", lambda hw: hw.responses.create(model="@a:maestro-1/m", input="hi"), "POST", "/v1/responses", body={"model": "@a:maestro-1/m", "input": "hi"}, reply={"object": "response", "output": []}),
     Case("messages.create", lambda hw: hw.messages.create(model="@a:maestro-1/m", max_tokens=10, messages=[{"role": "user", "content": "hi"}]), "POST", "/v1/messages", body={"model": "@a:maestro-1/m", "max_tokens": 10, "messages": [{"role": "user", "content": "hi"}]}, reply={"type": "message", "content": []}),
     # ---- faces
     Case("faces.list", lambda hw: hw.faces.list(for_="pricing a SaaS plan", include=["tags", "stats"], limit=5).page(), "GET", "/v1/faces", query={"for": "pricing a SaaS plan", "include": ["tags", "stats"], "limit": "5"}, reply={"data": []}),
-    Case("faces.get", lambda hw: hw.faces.get("home-cook", owner="head"), "GET", "/v1/faces/home-cook", query={"owner": "head"}),
+    Case("faces.get", lambda hw: hw.faces.get("editor", owner="seed"), "GET", "/v1/faces/editor", query={"owner": "seed"}),
     Case("faces.create", lambda hw: hw.faces.create({"name": "Ada", "alias": "ada"}), "POST", "/v1/faces", body={"name": "Ada", "alias": "ada"}),
     Case("faces.create with the model", lambda hw: hw.faces.create(FaceCreateParams(name="Ada", alias="ada")), "POST", "/v1/faces", body={"name": "Ada", "alias": "ada"}),
     Case("faces.edit", lambda hw: hw.faces.edit("ada", {"description": "x"}), "PATCH", "/v1/faces/ada", body={"description": "x"}),
@@ -268,7 +268,7 @@ def test_default_headers_go_on_every_request_and_cannot_replace_the_key(api: Api
 
 def test_model_strings() -> None:
     hw = Headwaters(api_key=KEY)
-    assert hw.maestro.model("home-cook", owner="head", decoder="chat") == "@head~home-cook:maestro-1/chat"
+    assert hw.maestro.model("editor", owner="seed", decoder="chat") == "@seed~editor:maestro-1/chat"
     assert hw.maestro.model("@alice", maestro="maestro-1-fast") == "@alice:maestro-1-fast"
     assert hw.maestro.composite(["@a", "b"]) == "(@a | @b)"
     assert hw.maestro.composite(["@a", "@b"], "&") == "(@a & @b)"

@@ -47,16 +47,16 @@ const cases: Case[] = [
   {name: 'premises.get', call: (hw) => hw.states.premises.get(S, 'goal', {depth: 2, up: true}), method: 'GET', path: `/v1/states/${S}/premise`, query: {key: 'goal', depth: '2', up: 'true'}},
 
   // ---- maestro
-  {name: 'maestro.choices in a state', call: (hw) => hw.maestro.choices({face: '@head~growth', stateId: S, question: 'What to check first?'}), method: 'POST', path: '/v1/choices', body: {model: '@head~growth:maestro-1', state_id: S, instructions: 'What to check first?'}},
+  {name: 'maestro.choices in a state', call: (hw) => hw.maestro.choices({face: '@seed~product-manager', stateId: S, question: 'What to check first?'}), method: 'POST', path: '/v1/choices', body: {model: '@seed~product-manager:maestro-1', state_id: S, instructions: 'What to check first?'}},
   {name: 'maestro.choices stateless', call: (hw) => hw.maestro.choices({face: 'alice', state: 'A dinner for six', maxChoices: 3, fast: true}), method: 'POST', path: '/v1/choices', body: {model: '@alice:maestro-1-fast/choices', state: 'A dinner for six', max_choices: 3}},
   {name: 'maestro.choices full model', call: (hw) => hw.maestro.choices({face: '@alice:maestro-1/choices', state: 'x'}), method: 'POST', path: '/v1/choices', body: {model: '@alice:maestro-1/choices', state: 'x'}},
   {
     name: 'maestro.decide with options',
-    call: (hw) => hw.maestro.decide({face: '@head~skeptic', stateId: S, options: [{name: 'logs', description: 'read the logs'}, {name: 'ask', description: 'ask support'}]}),
+    call: (hw) => hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: S, options: [{name: 'logs', description: 'read the logs'}, {name: 'ask', description: 'ask support'}]}),
     method: 'POST',
     path: '/v1/decisions',
     body: {
-      model: '@head~skeptic:maestro-1/jev-latest',
+      model: '@seed~senior-software-engineer:maestro-1/jev-latest',
       conversation: S,
       questions: [{type: 'choice', name: 'pick', instructions: 'Which of these would you pick?', choices: [{value: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]}],
     },
@@ -73,10 +73,10 @@ const cases: Case[] = [
   // ---- chat
   {
     name: 'chat.completions.create passes Headwaters-only fields',
-    call: (hw) => hw.chat.completions.create({model: '@head~cook:maestro-1/chat', messages: [{role: 'user', content: 'hi'}], profile_placement: 'suffix'}),
+    call: (hw) => hw.chat.completions.create({model: '@seed~editor:maestro-1/chat', messages: [{role: 'user', content: 'hi'}], profile_placement: 'suffix'}),
     method: 'POST',
     path: '/v1/chat/completions',
-    body: {model: '@head~cook:maestro-1/chat', messages: [{role: 'user', content: 'hi'}], profile_placement: 'suffix'},
+    body: {model: '@seed~editor:maestro-1/chat', messages: [{role: 'user', content: 'hi'}], profile_placement: 'suffix'},
     replies: [json({id: 'c', object: 'chat.completion', model: 'm', choices: []})],
   },
   {name: 'responses.create', call: (hw) => hw.responses.create({model: '@a:maestro-1/m', input: 'hi'}), method: 'POST', path: '/v1/responses', body: {model: '@a:maestro-1/m', input: 'hi'}, replies: [json({object: 'response', output: []})]},
@@ -84,7 +84,7 @@ const cases: Case[] = [
 
   // ---- faces
   {name: 'faces.list', call: (hw) => hw.faces.list({for: 'pricing a SaaS plan', include: ['tags', 'stats'], limit: 5}).then((p) => p), method: 'GET', path: '/v1/faces', query: {for: 'pricing a SaaS plan', include: ['tags', 'stats'], limit: '5'}, replies: [json({data: []})]},
-  {name: 'faces.get', call: (hw) => hw.faces.get('home-cook', {owner: 'head'}), method: 'GET', path: '/v1/faces/home-cook', query: {owner: 'head'}},
+  {name: 'faces.get', call: (hw) => hw.faces.get('editor', {owner: 'seed'}), method: 'GET', path: '/v1/faces/editor', query: {owner: 'seed'}},
   {name: 'faces.create', call: (hw) => hw.faces.create({name: 'Ada', alias: 'ada'}), method: 'POST', path: '/v1/faces', body: {name: 'Ada', alias: 'ada'}},
   {name: 'faces.edit', call: (hw) => hw.faces.edit('ada', {description: 'x'}), method: 'PATCH', path: '/v1/faces/ada', body: {description: 'x'}},
   {name: 'faces.delete', call: (hw) => hw.faces.delete('ada'), method: 'DELETE', path: '/v1/faces/ada', body: undefined},
@@ -258,7 +258,7 @@ describe('requests that take more than one call', () => {
 describe('model strings', () => {
   it('maestro.model and composite', () => {
     const hw = new Headwaters({apiKey: KEY, fetch: async () => json({})})
-    expect(hw.maestro.model({owner: 'head', face: 'home-cook', decoder: 'chat'})).toBe('@head~home-cook:maestro-1/chat')
+    expect(hw.maestro.model({owner: 'seed', face: 'editor', decoder: 'chat'})).toBe('@seed~editor:maestro-1/chat')
     expect(hw.maestro.model({face: '@alice', maestro: 'maestro-1-fast'})).toBe('@alice:maestro-1-fast')
     expect(hw.maestro.composite(['@a', 'b'])).toBe('(@a | @b)')
     expect(hw.maestro.composite(['@a', '@b'], '&')).toBe('(@a & @b)')
