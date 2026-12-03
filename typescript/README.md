@@ -38,7 +38,7 @@ await hw.states.delete(s.id)
 A state is the proof in progress your agent builds, kept on the server: goals, their refinement, tests and claims. Every node is a premise, named by its key. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
 
 ```ts
-const s = await hw.states.create()                         // or {goal: '...'}, {model: '@face'}
+const s = await hw.states.create()                         // or {goal: '...'}, {model: '@owner~face'}, {name: '...', description: '...'}
 await hw.states.premises.add(s.id, {key: 'the dinner is planned', value: 'A dinner for six', role: 'goal'})
 await hw.states.premises.add(s.id, {key: 'the guests', value: 'Six, one vegan', and: 'the dinner is planned'})
 await hw.states.premises.edit(s.id, {key: 'the guests', status: 'verified', evidence: 'confirmed by email'})
@@ -53,9 +53,13 @@ await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
 await hw.states.import(s.id, {premises: {budget: 120}})
 await hw.states.compact(s.id)
 
-await hw.states.refine(s.id, 'the dinner is planned', {face: '@editor'})           // billed
-await hw.states.choices(s.id, 'the menu', {face: '@editor', rank: true})          // billed
-await hw.states.rank(s.id, 'the menu', {face: '@editor'})                         // billed
+await hw.states.update(s.id, {name: 'Dinner party', description: 'Planning a dinner for six'}) // null or "" clears one
+await hw.states.list({q: 'dinner friday'})                 // your states, newest first; q: every word, names first
+for await (const state of hw.states.list({limit: 20})) console.log(state.id, state.name)   // every state
+
+await hw.states.refine(s.id, 'the dinner is planned', {face: '@seed~editor'})           // billed
+await hw.states.choices(s.id, 'the menu', {face: '@seed~editor', rank: true})          // billed
+await hw.states.rank(s.id, 'the menu', {face: '@seed~editor'})                         // billed
 
 for await (const item of hw.states.items(s.id)) console.log(item.id)
 await hw.states.delete(s.id)
@@ -66,7 +70,7 @@ await hw.states.delete(s.id)
 ```ts
 const ctl = new AbortController()
 try {
-  await hw.states.refine(s.id, 'the dinner is planned', {face: '@editor', recursive: true, maxCalls: 50}, {signal: ctl.signal})
+  await hw.states.refine(s.id, 'the dinner is planned', {face: '@seed~editor', recursive: true, maxCalls: 50}, {signal: ctl.signal})
 } catch (err) {
   if (err instanceof HwAPIError) console.log(err.code, err.spent?.calls, err.spent?.usage)
 }
@@ -80,11 +84,11 @@ Pass `session` to the client to have state writes recorded under that session; `
 
 ```ts
 hw.maestro.model({owner: 'seed', face: 'editor', decoder: 'jev-latest'})  // '@seed~editor:maestro-1/jev-latest'
-hw.maestro.composite(['@alice', '@bob'])                                        // '(@alice | @bob)'
+hw.maestro.composite(['@username~alice', '@username~bob'])                                        // '(@username~alice | @username~bob)'
 
-await hw.maestro.choices({face: '@alice', state: 'A colleague asks you to sign a grant you have not read.'})
+await hw.maestro.choices({face: '@username~alice', state: 'A colleague asks you to sign a grant you have not read.'})
 await hw.maestro.decide({
-  face: '@alice',
+  face: '@username~alice',
   input: 'A colleague asks you to sign a grant you have not read, due in an hour.',
   questions: [{type: 'predicate', name: 'signs', instructions: 'Does the speaker sign?'}],
 })

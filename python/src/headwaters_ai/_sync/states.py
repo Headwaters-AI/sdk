@@ -17,6 +17,7 @@ from ..types import (
     StateDeleted,
     StateItem,
     StateItemsPage,
+    StateListPage,
     StateObject,
     StateProof,
     StateReply,
@@ -127,6 +128,8 @@ class States:
         self,
         *,
         goal: Union[str, GoalParams, None] = None,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
         model: Optional[str] = None,
         causes_visible: Optional[bool] = None,
         items: Optional[Sequence[Any]] = None,
@@ -137,10 +140,11 @@ class States:
     ) -> StateObject:
         """Open a state. With ``goal``, its goal premise is added once it is made, and the
         reply to that write is on ``goal`` in the result. A string goal is its value, under
-        the key "goal"; a dict names the key. ``model`` is a face the state is for (``@face``);
+        the key "goal"; a dict names the key. ``name`` (up to 128 characters) and ``description``
+        (up to 1024) let you find the state again with ``list(q=...)``. ``model`` is a face the state is for (``@face``);
         without it the state takes any face."""
         body = drop_none(
-            {"model": model, "causes_visible": causes_visible, "items": items, "premises": premises, "version": version, **(extra or {})}
+            {"name": name, "description": description, "model": model, "causes_visible": causes_visible, "items": items, "premises": premises, "version": version, **(extra or {})}
         )
         data = self._core.request(Req("POST", "/v1/states", body=body, options=options))
         if not isinstance(data, dict) or not isinstance(data.get("id"), str):
@@ -156,6 +160,43 @@ class States:
     def get(self, state_id: str, *, options: Optional[RequestOptions] = None) -> StateObject:
         """The state's record."""
         return as_model(StateObject, self._core.request(Req("GET", self._core.state_path(state_id), options=options)))
+
+    def update(
+        self,
+        state_id: str,
+        *,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> StateObject:
+        """Set, change or clear the state's name and description. Only what is given changes
+        (``None`` is not sent); an empty string ``""`` clears one. Free."""
+        body = drop_none({"name": name, "description": description})
+        return as_model(StateObject, self._core.request(Req("PATCH", self._core.state_path(state_id), body=body, options=options)))
+
+    def list(
+        self,
+        *,
+        q: Optional[str] = None,
+        limit: Optional[int] = None,
+        after: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> Pager[StateListPage, StateObject]:
+        """Your open states, newest first. ``page()`` is one page; iterate it for every state.
+        With ``q``, only states with every word (any case) in the name or description, names
+        first; up to 200 characters and 10 words. ``limit`` is 1 to 100 a page. A key limited
+        to some faces is refused."""
+        query: dict[str, Any] = {"q": q, "limit": limit, "after": after}
+
+        def fetch(cursor: Optional[str]) -> StateListPage:
+            qq = {**query, "after": cursor} if cursor else query
+            return as_model(StateListPage, self._core.request(Req("GET", "/v1/states", query=qq, options=options)))
+
+        return Pager(
+            fetch,
+            lambda page: list(page.data or []),
+            lambda page: page.last_id if page.has_more and page.last_id else None,
+        )
 
     def delete(self, state_id: str, *, options: Optional[RequestOptions] = None) -> StateDeleted:
         """Close the state: nothing more joins it. Its items go when it expires."""

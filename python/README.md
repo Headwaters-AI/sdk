@@ -56,7 +56,7 @@ A state is the proof in progress your agent builds, kept on the server: goals, t
 A premise is a dict, because some of its keys (`and`, `or`, `as`, `await`) are Python keywords. Where a method takes one of those as an argument, it is spelled with a trailing underscore (`as_`).
 
 ```python
-s = hw.states.create()                                     # or goal="...", model="@face"
+s = hw.states.create()                                     # or goal="...", model="@owner~face", name="...", description="..."
 hw.states.premises.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
 hw.states.premises.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
 hw.states.premises.edit(s.id, {"key": "the guests", "status": "verified", "evidence": "confirmed by email"})
@@ -71,9 +71,14 @@ hw.states.release(s.id, key="the dinner is planned", agent="planner")
 hw.states.import_(s.id, premises={"budget": 120})
 hw.states.compact(s.id)
 
-hw.states.refine(s.id, "the dinner is planned", face="@editor")           # billed
-hw.states.choices(s.id, "the menu", face="@editor", rank=True)          # billed
-hw.states.rank(s.id, "the menu", face="@editor")                        # billed
+hw.states.update(s.id, name="Dinner party", description="Planning a dinner for six")   # "" clears one
+hw.states.list(q="dinner friday").page()                  # your states, newest first; q: every word, name first
+for state in hw.states.list(limit=20):                    # every state, page after page
+    print(state.id, state.name)
+
+hw.states.refine(s.id, "the dinner is planned", face="@seed~editor")           # billed
+hw.states.choices(s.id, "the menu", face="@seed~editor", rank=True)          # billed
+hw.states.rank(s.id, "the menu", face="@seed~editor")                        # billed
 
 for item in hw.states.items(s.id):
     print(item.id)
@@ -84,7 +89,7 @@ hw.states.delete(s.id)
 
 ```python
 try:
-    hw.states.refine(s.id, "the dinner is planned", face="@editor", recursive=True, max_calls=50)
+    hw.states.refine(s.id, "the dinner is planned", face="@seed~editor", recursive=True, max_calls=50)
 except HeadwatersError as err:
     print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
 ```
@@ -97,11 +102,11 @@ Pass `session=` to the client to have state writes recorded under that session; 
 
 ```python
 hw.maestro.model("editor", owner="seed", decoder="jev-latest")  # '@seed~editor:maestro-1/jev-latest'
-hw.maestro.composite(["@alice", "@bob"])                          # '(@alice | @bob)'
+hw.maestro.composite(["@username~alice", "@username~bob"])                          # '(@username~alice | @username~bob)'
 
-hw.maestro.choices(face="@alice", state="A colleague asks you to sign a grant you have not read.")
+hw.maestro.choices(face="@username~alice", state="A colleague asks you to sign a grant you have not read.")
 hw.maestro.decide(
-    face="@alice",
+    face="@username~alice",
     input="A colleague asks you to sign a grant you have not read, due in an hour.",
     questions=[{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}],
 )

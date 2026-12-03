@@ -188,6 +188,10 @@ class StateProof(_Open):
 class StateObject(_Open):
     id: str
     object: Optional[str] = None
+    #: Up to 128 characters; ``None`` when unset.
+    name: Optional[str] = None
+    #: Up to 1024 characters; ``None`` when unset.
+    description: Optional[str] = None
     #: With ``goal`` on create: the reply to the write that added it.
     goal: Optional[StateReply] = None
 
@@ -201,6 +205,16 @@ class StateDeleted(_Open):
 class StateItem(_Open):
     id: str
     type: Optional[str] = None
+
+
+class StateListPage(_Open):
+    """A page of states, newest first."""
+
+    object: Optional[str] = None
+    data: list[StateObject] = []
+    first_id: Optional[str] = None
+    last_id: Optional[str] = None
+    has_more: Optional[bool] = None
 
 
 class StateItemsPage(_Open):

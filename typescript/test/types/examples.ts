@@ -7,6 +7,11 @@ async function example(): Promise<void> {
 
   const s = await hw.states.create({goal: 'Find why churn jumped in October'})
   await hw.states.premises.add(s.id, [{key: 'processor move broke renewals', or: 'goal'}])
+  const named = await hw.states.update(s.id, {name: 'Churn in October', description: 'Why renewals fell'})
+  const found = await hw.states.list({q: 'churn october'})
+  const firstName: string | null | undefined = found.data[0]?.name
+  for await (const st of hw.states.list()) void st.id
+  void named, firstName
   const proof = await hw.states.proof(s.id)
   const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
   const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
