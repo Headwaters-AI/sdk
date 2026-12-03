@@ -10,6 +10,9 @@ import type {
   StateImportParams,
   StateItem,
   StateItemsPage,
+  StateListPage,
+  StateListParams,
+  StateUpdateParams,
   StateObject,
   StateProof,
   StateReply,
@@ -128,6 +131,27 @@ export class States {
   /** The state's record. */
   async get(stateId: string, options?: RequestOptions): Promise<StateObject> {
     return this.core.request({method: 'GET', path: this.core.statePath(stateId), options})
+  }
+
+  /**
+   * Set, change or clear the state's name and description. Only what is given changes;
+   * `null` or `""` clears one. Free.
+   */
+  async update(stateId: string, params: StateUpdateParams, options?: RequestOptions): Promise<StateObject> {
+    return this.core.request({method: 'PATCH', path: this.core.statePath(stateId), body: compact(params), options})
+  }
+
+  /**
+   * Your open states, newest first. Await it for one page, or iterate it with `for await`
+   * for every state. With `q`, only states with every word in the name or description,
+   * names first. A key limited to some faces is refused.
+   */
+  list(params: StateListParams = {}, options?: RequestOptions): PagePromise<StateListPage, StateObject> {
+    return new PagePromise<StateListPage, StateObject>(
+      (after) => this.core.request({method: 'GET', path: '/v1/states', query: {...params, ...(after ? {after} : {})}, options}),
+      (page) => page?.data ?? [],
+      (page) => (page?.has_more && page.last_id ? page.last_id : undefined),
+    )
   }
 
   /** Close the state: nothing more joins it. Its items go when it expires. */

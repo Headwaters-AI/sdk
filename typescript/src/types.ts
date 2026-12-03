@@ -158,6 +158,10 @@ export type ProofFormat = 'text' | 'json' | 'problog' | 'dot'
 export interface StateObject {
   id: string
   object?: string
+  /** Up to 128 characters; null when unset. */
+  name?: string | null
+  /** Up to 1024 characters; null when unset. */
+  description?: string | null
   [field: string]: unknown
 }
 
@@ -177,7 +181,39 @@ export interface StateItemsPage {
   [field: string]: unknown
 }
 
+/** A page of states, newest first. */
+export interface StateListPage {
+  object?: 'list'
+  data: StateObject[]
+  first_id?: string | null
+  last_id?: string | null
+  has_more?: boolean
+  [field: string]: unknown
+}
+
+export interface StateListParams {
+  /** Search: every word, in any case, in the name or description; names first. Up to 200 characters and 10 words. */
+  q?: string
+  /** A page of 1 to 100. Default: the server's. */
+  limit?: number
+  /** Start after this state: the `last_id` of the page before. Iterating the list does this for you. */
+  after?: string
+}
+
+/** What `states.update` changes: only what is given. Pass `null` or `""` to clear one. */
+export interface StateUpdateParams {
+  /** Up to 128 characters. */
+  name?: string | null
+  /** Up to 1024 characters. */
+  description?: string | null
+  [field: string]: unknown
+}
+
 export interface StateCreateParams {
+  /** Up to 128 characters. */
+  name?: string
+  /** Up to 1024 characters. */
+  description?: string
   /**
    * A goal to start from: a premise with role goal, added once the state is made.
    * A string is its value, under the key "goal"; an object names the key.

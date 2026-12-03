@@ -38,6 +38,10 @@ CASES = [
     # ---- states
     Case("states.create", lambda hw: hw.states.create(), "POST", "/v1/states", body={}, reply={"id": S}),
     Case("states.create with model", lambda hw: hw.states.create(model="@alice", causes_visible=False), "POST", "/v1/states", body={"model": "@alice", "causes_visible": False}, reply={"id": S}),
+    Case("states.create with name", lambda hw: hw.states.create(name="Dinner", description="For six"), "POST", "/v1/states", body={"name": "Dinner", "description": "For six"}, reply={"id": S}),
+    Case("states.update", lambda hw: hw.states.update(S, name="Lease", description=""), "PATCH", f"/v1/states/{S}", body={"name": "Lease", "description": ""}, reply={"id": S}),
+    Case("states.list", lambda hw: hw.states.list().page(), "GET", "/v1/states", query={}, reply={"data": [], "has_more": False}),
+    Case("states.list search", lambda hw: hw.states.list(q="dinner friday", limit=20).page(), "GET", "/v1/states", query={"q": "dinner friday", "limit": "20"}, reply={"data": [], "has_more": False}),
     Case("states.get", lambda hw: hw.states.get(S), "GET", f"/v1/states/{S}", reply={"id": S}),
     Case("states.delete", lambda hw: hw.states.delete(S), "DELETE", f"/v1/states/{S}", no_body=True),
     Case("states.proof", lambda hw: hw.states.proof(S), "GET", f"/v1/states/{S}/proof", query={}),

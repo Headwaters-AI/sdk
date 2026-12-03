@@ -56,7 +56,7 @@ A state is the proof in progress your agent builds, kept on the server: goals, t
 A premise is a dict, because some of its keys (`and`, `or`, `as`, `await`) are Python keywords. Where a method takes one of those as an argument, it is spelled with a trailing underscore (`as_`).
 
 ```python
-s = hw.states.create()                                     # or goal="...", model="@face"
+s = hw.states.create()                                     # or goal="...", model="@face", name="...", description="..."
 hw.states.premises.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
 hw.states.premises.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
 hw.states.premises.edit(s.id, {"key": "the guests", "status": "verified", "evidence": "confirmed by email"})
@@ -70,6 +70,11 @@ hw.states.claim(s.id, key="the dinner is planned", agent="planner", ttl_seconds=
 hw.states.release(s.id, key="the dinner is planned", agent="planner")
 hw.states.import_(s.id, premises={"budget": 120})
 hw.states.compact(s.id)
+
+hw.states.update(s.id, name="Dinner party", description="Planning a dinner for six")   # "" clears one
+hw.states.list(q="dinner friday").page()                  # your states, newest first; q: every word, name first
+for state in hw.states.list(limit=20):                    # every state, page after page
+    print(state.id, state.name)
 
 hw.states.refine(s.id, "the dinner is planned", face="@home-cook")           # billed
 hw.states.choices(s.id, "the menu", face="@home-cook", rank=True)          # billed

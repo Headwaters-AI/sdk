@@ -24,6 +24,11 @@ const cases: Case[] = [
   // ---- states
   {name: 'states.create', call: (hw) => hw.states.create(), method: 'POST', path: '/v1/states', body: {}, replies: [json({id: S})]},
   {name: 'states.create with model', call: (hw) => hw.states.create({model: '@alice', causes_visible: false}), method: 'POST', path: '/v1/states', body: {model: '@alice', causes_visible: false}, replies: [json({id: S})]},
+  {name: 'states.create with name', call: (hw) => hw.states.create({name: 'Dinner', description: 'For six'}), method: 'POST', path: '/v1/states', body: {name: 'Dinner', description: 'For six'}, replies: [json({id: S})]},
+  {name: 'states.update', call: (hw) => hw.states.update(S, {name: 'Lease', description: null}), method: 'PATCH', path: `/v1/states/${S}`, body: {name: 'Lease', description: null}},
+  {name: 'states.update skips what is not given', call: (hw) => hw.states.update(S, {name: ''}), method: 'PATCH', path: `/v1/states/${S}`, body: {name: ''}},
+  {name: 'states.list', call: (hw) => hw.states.list().then((p) => p), method: 'GET', path: '/v1/states', query: {}, replies: [json({data: [], has_more: false})]},
+  {name: 'states.list search', call: (hw) => hw.states.list({q: 'dinner friday', limit: 20}).then((p) => p), method: 'GET', path: '/v1/states', query: {q: 'dinner friday', limit: '20'}, replies: [json({data: [], has_more: false})]},
   {name: 'states.get', call: (hw) => hw.states.get(S), method: 'GET', path: `/v1/states/${S}`},
   {name: 'states.delete', call: (hw) => hw.states.delete(S), method: 'DELETE', path: `/v1/states/${S}`, body: undefined},
   {name: 'states.proof', call: (hw) => hw.states.proof(S), method: 'GET', path: `/v1/states/${S}/proof`, query: {}},

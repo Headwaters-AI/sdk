@@ -25,6 +25,12 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
         s.id,
         [{"key": "processor move broke renewals", "value": "Renewals failed after the card processor changed", "or": "goal"}],
     )
+    named = hw.states.update(s.id, name="Churn in October", description="Why renewals fell")
+    found = hw.states.list(q="churn october").page()
+    first_name: str | None = found.data[0].name if found.data else None
+    for each in hw.states.list():
+        print(each.id)
+    print(named, first_name)
     proof: StateProof = hw.states.proof(s.id)
     t: str | None = proof.text
     opts = hw.maestro.choices(face="@head~growth-winters-f2", state_id=s.id, question="What to check first?")

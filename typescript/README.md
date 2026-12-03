@@ -38,7 +38,7 @@ await hw.states.delete(s.id)
 A state is the proof in progress your agent builds, kept on the server: goals, their refinement, tests and claims. Every node is a premise, named by its key. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
 
 ```ts
-const s = await hw.states.create()                         // or {goal: '...'}, {model: '@face'}
+const s = await hw.states.create()                         // or {goal: '...'}, {model: '@face'}, {name: '...', description: '...'}
 await hw.states.premises.add(s.id, {key: 'the dinner is planned', value: 'A dinner for six', role: 'goal'})
 await hw.states.premises.add(s.id, {key: 'the guests', value: 'Six, one vegan', and: 'the dinner is planned'})
 await hw.states.premises.edit(s.id, {key: 'the guests', status: 'verified', evidence: 'confirmed by email'})
@@ -52,6 +52,10 @@ await hw.states.claim(s.id, {key: 'the dinner is planned', agent: 'planner', ttl
 await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
 await hw.states.import(s.id, {premises: {budget: 120}})
 await hw.states.compact(s.id)
+
+await hw.states.update(s.id, {name: 'Dinner party', description: 'Planning a dinner for six'}) // null or "" clears one
+await hw.states.list({q: 'dinner friday'})                 // your states, newest first; q: every word, names first
+for await (const state of hw.states.list({limit: 20})) console.log(state.id, state.name)   // every state
 
 await hw.states.refine(s.id, 'the dinner is planned', {face: '@home-cook'})           // billed
 await hw.states.choices(s.id, 'the menu', {face: '@home-cook', rank: true})          // billed
