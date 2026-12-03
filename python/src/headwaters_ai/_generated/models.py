@@ -1114,7 +1114,7 @@ class ImportRequest(BaseModel):
 
 
 class Into(RootModel[str]):
-    root: str = Field(None, max_length=200, min_length=1, title="Into")
+    root: str = Field(..., max_length=200, min_length=1, title="Into")
 
 
 class InvoiceItem(BaseModel):
@@ -1399,7 +1399,7 @@ class PlanChangeResponse(BaseModel):
 
 
 class Premise(RootModel[str]):
-    root: str = Field(None, max_length=200, min_length=1, title="Premise")
+    root: str = Field(..., max_length=200, min_length=1, title="Premise")
 
 
 class PublishFaceRequest(BaseModel):
@@ -1627,7 +1627,7 @@ class StandardResponseRegisterResponse(BaseModel):
 
 
 class StateId(RootModel[str]):
-    root: str = Field(None, max_length=64, min_length=1, title="State Id")
+    root: str = Field(..., max_length=64, min_length=1, title="State Id")
 
 
 class SubscriptionResponse(BaseModel):

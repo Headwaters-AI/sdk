@@ -15,6 +15,7 @@ output is the same on every machine.
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -83,7 +84,16 @@ def generate() -> str:
         lines.pop(0)
     while lines and not lines[0].strip():
         lines.pop(0)
-    return HEADER + "".join(lines)
+    return HEADER + root_defaults("".join(lines))
+
+
+def root_defaults(text: str) -> str:
+    """An optional field whose value has its own limits (`anyOf: [{string, maxLength}, null]`)
+    comes out as a RootModel wrapping the string, used as `Optional[Wrapper] = None`. The
+    generator also gives the wrapper's own `root` a `None` default, which contradicts its `str`
+    type (mypy refuses it) and is never used: the field is what may be left out, not the string
+    inside it. Make the wrapper's value required."""
+    return re.sub(r"(class \w+\(RootModel\[[^\]]+\]\):\n    root: [^\n=]+= Field\()None, ", r"\1..., ", text)
 
 
 def main() -> None:
