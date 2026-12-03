@@ -211,6 +211,42 @@ class CheckoutResponse(BaseModel):
     checkout_url: str = Field(..., title="Checkout Url")
 
 
+class ChoicesOptionsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    state_id: str = Field(..., description="The state to write into.")
+    into: str = Field(..., description="The premise these options are for.")
+    kind: Optional[Literal["or", "and"]] = Field(
+        "or",
+        description="or: alternatives, one settles it; and: sub-goals that must all hold.",
+    )
+    options: list[Option] = Field(..., max_length=32, min_length=1)
+    as_: Optional[str] = Field(
+        None, alias="as", description="The writer, which a claim names."
+    )
+
+
+class ChoicesRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    model: str = Field(..., title="Model")
+    state: Optional[Union[str, dict[str, Any], list[Any]]] = Field(None, title="State")
+    state_id: Optional[StateId] = Field(None, title="State Id")
+    instructions: Optional[Union[str, dict[str, Any], list[Any]]] = Field(
+        None, title="Instructions"
+    )
+    max_choices: Optional[int] = Field(8, ge=1, le=32, title="Max Choices")
+    hint: Optional[dict[str, Optional[Union[str, dict[str, Any], list[Any]]]]] = Field(
+        None, title="Hint"
+    )
+    depends_on: Optional[list[str]] = Field(None, title="Depends On")
+    into: Optional[Into] = Field(None, title="Into")
+    kind: Optional[str] = Field(None, title="Kind")
+    premise: Optional[Premise] = Field(None, title="Premise")
+
+
 class CompileDocumentEditRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1077,6 +1113,10 @@ class ImportRequest(BaseModel):
     medium: Optional[str] = Field(None, title="Medium")
 
 
+class Into(RootModel[str]):
+    root: str = Field(..., max_length=200, min_length=1, title="Into")
+
+
 class InvoiceItem(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1321,6 +1361,14 @@ class OpenAIScoreLevel(BaseModel):
     description: Optional[str] = Field(None, title="Description")
 
 
+class Option(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    name: str
+    description: Optional[str] = Field(None, max_length=4000)
+
+
 class PaymentMethodItem(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1348,6 +1396,10 @@ class PlanChangeResponse(BaseModel):
     plan: str = Field(..., title="Plan")
     previous_plan: str = Field(..., title="Previous Plan")
     status: str = Field(..., title="Status")
+
+
+class Premise(RootModel[str]):
+    root: str = Field(..., max_length=200, min_length=1, title="Premise")
 
 
 class PublishFaceRequest(BaseModel):
@@ -1572,6 +1624,10 @@ class StandardResponseRegisterResponse(BaseModel):
     data: Optional[RegisterResponse] = None
     error: Optional[Union[str, DetailedError]] = Field(None, title="Error")
     meta: Optional[dict[str, Any]] = Field(None, title="Meta")
+
+
+class StateId(RootModel[str]):
+    root: str = Field(..., max_length=64, min_length=1, title="State Id")
 
 
 class SubscriptionResponse(BaseModel):
