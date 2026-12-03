@@ -2103,8 +2103,8 @@ export interface paths {
         /**
          * Decisions
          * @description OpenAI's Decisions API: `input` and an array of `questions`, answered in OpenAI's format.
-         *     `model` is `@face:maestro-1/<decision model>` (a composite `(@a | @b):maestro-1/<dm>`
-         *     too, operators | & - ^; `@owner~face` for another account's face; `maestro-1-fast` for
+         *     `model` is `@<owner>~<face>:maestro-1/<decision model>` (a composite `(@you~a | @you~b):maestro-1/<dm>`
+         *     too, operators | & - ^; `maestro-1-fast` for
          *     the steering sooner, at 10x on the steering). No `cause` is returned. Jev's System One
          *     format is served at POST /v1/systemone.
          */
@@ -2127,9 +2127,9 @@ export interface paths {
         /**
          * Systemone
          * @description TypeSafe Jev's System One API: `state` and `questions` keyed by id, answered in Jev's
-         *     format. `model` is `@face:maestro-1/<decision model>` (a composite
-         *     `(@a | @b):maestro-1/<dm>` too, operators | & - ^; `@owner~face` for another account's
-         *     face; `maestro-1-fast` for the steering sooner, at 10x on the steering). No `cause` is
+         *     format. `model` is `@<owner>~<face>:maestro-1/<decision model>` (a composite
+         *     `(@you~a | @you~b):maestro-1/<dm>` too, operators | & - ^;
+         *     `maestro-1-fast` for the steering sooner, at 10x on the steering). No `cause` is
          *     returned. OpenAI's Decisions format is served at POST /v1/decisions.
          */
         post: operations["systemone_v1_systemone_post"];
@@ -2167,9 +2167,10 @@ export interface paths {
         put?: never;
         /**
          * Causes
+         * @deprecated
          * @description Refused, 422, nothing charged: the face's cause is never returned. To steer a
-         *     decision use POST /v1/decisions with `@face:maestro-1/<decision model>`; for the face's own
-         *     options, POST /v1/choices with `@face:maestro-1`.
+         *     decision use POST /v1/decisions with `@<owner>~<face>:maestro-1/<decision model>`; for the face's own
+         *     options, POST /v1/choices with `@<owner>~<face>:maestro-1`.
          */
         post: operations["causes_v1_causes_post"];
         delete?: never;
@@ -2246,12 +2247,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List States
+         * @deprecated
+         * @description The caller's own open, unexpired states, newest first, `limit` (1 to 100, default 20)
+         *     at a time, starting after the state `after` (an id from an earlier page; any other is a
+         *     422): {object: "list", data, first_id, last_id, has_more}. Each is the state as GET
+         *     /v1/states/{id} shows it.
+         */
+        get: operations["list_states_v1_conversations_get"];
         put?: never;
         /**
          * Create Conversation
          * @deprecated
-         * @description Open a state. `causes_visible` (default true) shows one face the other faces' causes. `items`
+         * @description Open a state. `name` (up to 128 characters) and `description` (up to 1024) are optional text for
+         *     finding the state again with `GET /v1/states?q=`; null or "" is none. `causes_visible` (default true) shows one face the other faces' causes. `items`
          *     (optional) are the first items: the client's messages and premise readings, each premise
          *     {key, value, description, status, depends_on, role, origin} as on `POST /v1/states/{id}/items`;
          *     `premises` is taken as there, with `items` or alone (both: items first, as one write). `version` is 23 (the default) or 22. Any other top-level field is refused with a 422 that names it.
@@ -2270,43 +2280,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List States
+         * @description The caller's own open, unexpired states, newest first, `limit` (1 to 100, default 20)
+         *     at a time, starting after the state `after` (an id from an earlier page; any other is a
+         *     422): {object: "list", data, first_id, last_id, has_more}. Each is the state as GET
+         *     /v1/states/{id} shows it.
+         */
+        get: operations["list_states_v1_states_get"];
         put?: never;
         /**
          * Create Conversation
-         * @description Open a state. `causes_visible` (default true) shows one face the other faces' causes. `items`
+         * @description Open a state. `name` (up to 128 characters) and `description` (up to 1024) are optional text for
+         *     finding the state again with `GET /v1/states?q=`; null or "" is none. `causes_visible` (default true) shows one face the other faces' causes. `items`
          *     (optional) are the first items: the client's messages and premise readings, each premise
          *     {key, value, description, status, depends_on, role, origin} as on `POST /v1/states/{id}/items`;
          *     `premises` is taken as there, with `items` or alone (both: items first, as one write). `version` is 23 (the default) or 22. Any other top-level field is refused with a 422 that names it.
          */
         post: operations["create_conversation_v1_states_post"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{conversation_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Conversation
-         * @deprecated
-         * @description The state. `version` is 23 (the default) or 22; it changes nothing here.
-         */
-        get: operations["get_conversation_v1_conversations__conversation_id__get"];
-        put?: never;
-        post?: never;
-        /**
-         * Close Conversation
-         * @deprecated
-         * @description Closes it: no more turns join it. Its items go with it when it expires.
-         */
-        delete: operations["close_conversation_v1_conversations__conversation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2331,6 +2323,37 @@ export interface paths {
          * @description Closes it: no more turns join it. Its items go with it when it expires.
          */
         delete: operations["close_conversation_v1_states__conversation_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Conversation
+         * @description Set a state's `name` (up to 128 characters) and/or `description` (up to 1024). A field
+         *     left out is unchanged; null or "" clears it. Returns the state.
+         */
+        patch: operations["update_conversation_v1_states__conversation_id__patch"];
+        trace?: never;
+    };
+    "/v1/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation
+         * @deprecated
+         * @description The state. `version` is 23 (the default) or 22; it changes nothing here.
+         */
+        get: operations["get_conversation_v1_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Close Conversation
+         * @deprecated
+         * @description Closes it: no more turns join it. Its items go with it when it expires.
+         */
+        delete: operations["close_conversation_v1_conversations__conversation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2545,6 +2568,8 @@ export interface paths {
          *     references follow. `await none` with a new `value` fills it. A test's run is an edit:
          *     `status` verified or invalidated, with `evidence`; the alternatives it ran on are recorded,
          *     and a later choice of another one leaves it open again. `note`: a message linked to it.
+         *     `op` (and, or) switches every child of the premise to that operator; `and` / `or` (a
+         *     parent's key) moves the premise under that parent, as a sub-goal or a candidate.
          */
         patch: operations["premise_edit_v1_states__conversation_id__premises_patch"];
         trace?: never;
@@ -5418,8 +5443,8 @@ export interface components {
         /**
          * DecisionsRequest
          * @description TypeSafe Jev's System One request, at POST /v1/systemone. `model` is
-         *     `@face:maestro-1/<decision model>` (a composite `(@a | @b):maestro-1/<dm>` too), a decision
-         *     model alone (jev-latest, clef, clef-flash), or `@face:maestro-1` (the face's cause alone,
+         *     `@<owner>~<face>:maestro-1/<decision model>` (a composite `(@you~a | @you~b):maestro-1/<dm>` too), a decision
+         *     model alone (jev-latest, clef, clef-flash), or `@<owner>~<face>:maestro-1` (the face's cause alone,
          *     no questions). With a face, `state` is the turn the face
          *     is responding to.
          */
@@ -5505,8 +5530,8 @@ export interface components {
         /**
          * OpenAIDecisionsRequest
          * @description OpenAI's Decisions request, at POST /v1/decisions. `model` is
-         *     `@face:maestro-1/<decision model>` (a composite `(@a | @b):maestro-1/<dm>` too), a decision
-         *     model alone, or `@face:maestro-1` (the face's cause alone, no questions). An image anywhere
+         *     `@<owner>~<face>:maestro-1/<decision model>` (a composite `(@you~a | @you~b):maestro-1/<dm>` too), a decision
+         *     model alone, or `@<owner>~<face>:maestro-1` (the face's cause alone, no questions). An image anywhere
          *     (`input_image` in `input`, in a question's `instructions` or in a tool's output) is refused
          *     with a 422 for now, on every decision model: it is never dropped.
          */
@@ -5541,6 +5566,90 @@ export interface components {
              * @default null
              */
             safety_identifier?: string | null;
+        };
+        /**
+         * ChoicesRequest
+         * @description `model` is the upstream model whose options these are: a face, or a composite of
+         *     faces, and the maestro that steers it, `@head~socrates:maestro-1` or
+         *     `(@head~socrates | @head~turing):maestro-1-fast` (operators | & - ^). After a `/`, only the decoder `choices`: on /v1/choices our model generates
+         *     the answer, and the reply's `model` echoes the string as sent. A call with no face
+         *     (`maestro-1`, `maestro-1-fast`, either with `/choices`) runs as `@seed` and echoes it. `view`, `version` and a bare face as `model` are removed (422).
+         */
+        ChoicesRequest: {
+            /** Model */
+            model: string;
+            /**
+             * State
+             * @default null
+             */
+            state?: string | {
+                [key: string]: unknown;
+            } | unknown[] | null;
+            /**
+             * State Id
+             * @default null
+             */
+            state_id?: string | null;
+            /**
+             * Instructions
+             * @default null
+             */
+            instructions?: string | {
+                [key: string]: unknown;
+            } | unknown[] | null;
+            /**
+             * Max Choices
+             * @default 8
+             */
+            max_choices?: number;
+            /**
+             * Hint
+             * @default null
+             */
+            hint?: {
+                [key: string]: string | {
+                    [key: string]: unknown;
+                } | unknown[] | null;
+            } | null;
+            /**
+             * Depends On
+             * @default null
+             */
+            depends_on?: string[] | null;
+            /**
+             * Into
+             * @default null
+             */
+            into?: string | null;
+            /**
+             * Kind
+             * @default null
+             */
+            kind?: string | null;
+            /**
+             * Premise
+             * @default null
+             */
+            premise?: string | null;
+        };
+        /** @description Options the caller already holds, written into a state under the premise `into` as its candidates or sub-goals. No face is called. */
+        ChoicesOptionsRequest: {
+            /** @description The state to write into. */
+            state_id: string;
+            /** @description The premise these options are for. */
+            into: string;
+            /**
+             * @description or: alternatives, one settles it; and: sub-goals that must all hold.
+             * @default or
+             * @enum {string}
+             */
+            kind?: "or" | "and";
+            options: {
+                name: string;
+                description?: string;
+            }[];
+            /** @description The writer, which a claim names. */
+            as?: string;
         };
     };
     responses: never;
@@ -9920,6 +10029,20 @@ export interface operations {
                     "application/json": components["schemas"]["OpenAIDecisionsResponse"];
                 };
             };
+            /** @description No credit to bill, or the API key is over its budget. Nothing was charged. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The face cannot answer yet: it has nothing compiled, it was compiled before the current version, or a formula leaves nothing from its faces. The message says which, and what to do. Nothing was charged. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9928,6 +10051,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Too many requests, or the plan's allowance is used up and paying past it is off. Nothing was charged. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before asking again, when it is known. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not available right now, for example while the face warms up, or a step failed. Asking again may work. If the decision model failed after the face had answered, the face's part is charged; nothing else is. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again, when it is known. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -9955,6 +10096,20 @@ export interface operations {
                     "application/json": components["schemas"]["SystemOneResponse"];
                 };
             };
+            /** @description No credit to bill, or the API key is over its budget. Nothing was charged. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The face cannot answer yet: it has nothing compiled, it was compiled before the current version, or a formula leaves nothing from its faces. The message says which, and what to do. Nothing was charged. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -9963,6 +10118,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Too many requests, or the plan's allowance is used up and paying past it is off. Nothing was charged. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before asking again, when it is known. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not available right now, for example while the face warms up, or a step failed. Asking again may work. If the decision model failed after the face had answered, the face's part is charged; nothing else is. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again, when it is known. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -9977,9 +10150,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ChoicesRequest"] | components["schemas"]["ChoicesOptionsRequest"];
             };
         };
         responses: {
@@ -9992,6 +10163,20 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description No credit to bill, or the API key is over its budget. Nothing was charged. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The face cannot answer yet: it has nothing compiled, it was compiled before the current version, or a formula leaves nothing from its faces. The message says which, and what to do. Nothing was charged. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -10000,6 +10185,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Too many requests, or the plan's allowance is used up and paying past it is off. Nothing was charged. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before asking again, when it is known. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not available right now, for example while the face warms up, or a step failed. Asking again may work. Nothing was charged. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again, when it is known. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10020,23 +10223,12 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
+            /** @description Always: /v1/causes is removed. Use /v1/decisions or /v1/choices. Nothing is charged. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
@@ -10176,6 +10368,41 @@ export interface operations {
             };
         };
     };
+    list_states_v1_conversations_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                after?: string | null;
+                q?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_conversation_v1_conversations_post: {
         parameters: {
             query?: never;
@@ -10213,6 +10440,41 @@ export interface operations {
             };
         };
     };
+    list_states_v1_states_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                after?: string | null;
+                q?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_conversation_v1_states_post: {
         parameters: {
             query?: never;
@@ -10223,6 +10485,113 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_v1_states__conversation_id__get: {
+        parameters: {
+            query?: {
+                version?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_conversation_v1_states__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_conversation_v1_states__conversation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
             content: {
                 "application/json": {
                     [key: string]: unknown;
@@ -10286,74 +10655,6 @@ export interface operations {
         };
     };
     close_conversation_v1_conversations__conversation_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_conversation_v1_states__conversation_id__get: {
-        parameters: {
-            query?: {
-                version?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                conversation_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    close_conversation_v1_states__conversation_id__delete: {
         parameters: {
             query?: never;
             header?: {
@@ -10746,6 +11047,33 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The premise key: plain text, 1 to 120 characters. */
+                    key: string;
+                    /** @description Its value: any JSON. */
+                    value: unknown;
+                    description?: string;
+                    /**
+                     * @description goal or test; none is a fact. `wanted` is accepted as an older name for goal.
+                     * @enum {string}
+                     */
+                    role?: "goal" | "test" | "wanted";
+                    /** @enum {string} */
+                    origin?: "human" | "agent" | "tool" | "web";
+                    /** @enum {string} */
+                    status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
+                    /** @description A parent's key: this premise is a sub-goal of it (the parent needs all its AND children). */
+                    and?: string;
+                    /** @description A parent's key: this premise is a candidate for it (one proved candidate settles it). */
+                    or?: string;
+                    /** @description The keys of the inputs it reads (support, not refinement). */
+                    on?: string[];
+                    /** @description What it waits on: human, environment, a test's key, or none. */
+                    await?: string;
+                    /** @description The human's words, stored once and linked. */
+                    said?: string;
+                    /** @description The writer, which a claim names. */
+                    as?: string;
+                } & {
                     [key: string]: unknown;
                 };
             };
@@ -10821,6 +11149,49 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The premise to change. */
+                    key: string;
+                    /** @description A new value: any JSON. A goal's new value sets its refinement back to incomplete. */
+                    value?: unknown;
+                    /** @description A new key: renames it; its edges, claims and messages follow. */
+                    to?: string;
+                    /** @enum {string} */
+                    status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
+                    description?: string;
+                    /** @description What it waits on: human, environment, a test's key, or none. */
+                    await?: string;
+                    /** @description A message linked to it. */
+                    note?: string;
+                    /** @description A test's run: a message linked to the test. */
+                    evidence?: string;
+                    /** @description With a test's status: the candidate it ran on. */
+                    tested?: string;
+                    /** @description Replaces its inputs. */
+                    on?: string[];
+                    /**
+                     * @description What the refine loop records: an AND premise marked incomplete is never proved.
+                     * @enum {string|null}
+                     */
+                    refinement?: "complete" | "incomplete" | null;
+                    /**
+                     * @description Which path set the refinement; without it, it was set by hand.
+                     * @enum {string}
+                     */
+                    refined_by?: "refine" | "choices";
+                    /** @description The human's words, stored once and linked. */
+                    said?: string;
+                    /** @description The writer, which a claim names. */
+                    as?: string;
+                    /**
+                     * @description Switches every child of this premise to that operator at once.
+                     * @enum {string}
+                     */
+                    op?: "and" | "or";
+                    /** @description A parent's key: moves this premise there, off whatever parent it had, as a sub-goal. */
+                    and?: string;
+                    /** @description A parent's key: moves this premise there, off whatever parent it had, as a candidate. */
+                    or?: string;
+                } & {
                     [key: string]: unknown;
                 };
             };
