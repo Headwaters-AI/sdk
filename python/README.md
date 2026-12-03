@@ -25,8 +25,8 @@ hw.states.premises.add(s.id, [
 proof = hw.states.proof(s.id)
 print(proof.text)
 
-opts = hw.maestro.choices(face="@head~growth-winters-f2", state_id=s.id, question="What to check first?")
-pick = hw.maestro.decide(face="@head~skeptical-engineer", state_id=s.id, options=opts.choices or [])
+opts = hw.maestro.choices(face="@seed~product-manager", state_id=s.id, question="What to check first?")
+pick = hw.maestro.decide(face="@seed~senior-software-engineer", state_id=s.id, options=opts.choices or [])
 print(pick.answers)
 
 hw.states.delete(s.id)
@@ -71,9 +71,9 @@ hw.states.release(s.id, key="the dinner is planned", agent="planner")
 hw.states.import_(s.id, premises={"budget": 120})
 hw.states.compact(s.id)
 
-hw.states.refine(s.id, "the dinner is planned", face="@home-cook")           # billed
-hw.states.choices(s.id, "the menu", face="@home-cook", rank=True)          # billed
-hw.states.rank(s.id, "the menu", face="@home-cook")                        # billed
+hw.states.refine(s.id, "the dinner is planned", face="@editor")           # billed
+hw.states.choices(s.id, "the menu", face="@editor", rank=True)          # billed
+hw.states.rank(s.id, "the menu", face="@editor")                        # billed
 
 for item in hw.states.items(s.id):
     print(item.id)
@@ -84,7 +84,7 @@ hw.states.delete(s.id)
 
 ```python
 try:
-    hw.states.refine(s.id, "the dinner is planned", face="@home-cook", recursive=True, max_calls=50)
+    hw.states.refine(s.id, "the dinner is planned", face="@editor", recursive=True, max_calls=50)
 except HeadwatersError as err:
     print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
 ```
@@ -96,7 +96,7 @@ Pass `session=` to the client to have state writes recorded under that session; 
 ## Maestro
 
 ```python
-hw.maestro.model("home-cook", owner="head", decoder="jev-latest")  # '@head~home-cook:maestro-1/jev-latest'
+hw.maestro.model("editor", owner="seed", decoder="jev-latest")  # '@seed~editor:maestro-1/jev-latest'
 hw.maestro.composite(["@alice", "@bob"])                          # '(@alice | @bob)'
 
 hw.maestro.choices(face="@alice", state="A colleague asks you to sign a grant you have not read.")
@@ -116,7 +116,7 @@ The chat endpoints take and return the formats you already use, and every keywor
 `model` is the face over the chat model that writes the answer: `@owner~face:maestro-1/<chat model>`, with the chat model from `hw.models.list(kind="chat")`.
 
 ```python
-model = hw.maestro.model("home-cook", owner="head", decoder=chat_model)
+model = hw.maestro.model("editor", owner="seed", decoder=chat_model)
 reply = hw.chat.completions.create(
     model=model,
     messages=[{"role": "user", "content": "What would you cook for six on a budget?"}],
@@ -140,7 +140,7 @@ for face in hw.faces.list(for_="pricing a SaaS plan", sort="fit"):   # `for` is 
     print(face.alias)
 page = hw.faces.list(limit=20).page()     # one page: data, has_more, next_cursor
 
-hw.faces.get("home-cook", owner="head")
+hw.faces.get("editor", owner="seed")
 hw.faces.create({"name": "Ada", "alias": "ada"})
 hw.faces.edit("ada", {"description": "A careful reviewer"})
 hw.faces.neighbors("ada", k=5)

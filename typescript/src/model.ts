@@ -39,8 +39,8 @@ export interface ModelParts {
 }
 
 /**
- * A model string from its parts: `model({owner: "head", face: "home-cook", decoder: "chat"})`
- * is `@head~home-cook:maestro-1/chat`.
+ * A model string from its parts: `model({owner: 'seed', face: "editor", decoder: "chat"})`
+ * is `@seed~editor:maestro-1/chat`.
  */
 export function model(parts: ModelParts): string {
   const face = parts.face.trim().replace(/^@/, '')
