@@ -1169,7 +1169,15 @@ class LoginRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
-    email: str = Field(..., title="Email")
+    login: Optional[str] = Field(
+        None, description="The account's email or username.", title="Login"
+    )
+    email: Optional[str] = Field(
+        None,
+        deprecated=True,
+        description="Deprecated alias of `login` (an email or a username). Send `login`.",
+        title="Email",
+    )
     password: str = Field(..., title="Password")
 
 
@@ -1445,7 +1453,7 @@ class RegisterEmailRequest(BaseModel):
     name: Optional[str] = Field(None, title="Name")
     email: str = Field(..., title="Email")
     password: str = Field(..., title="Password")
-    username: Optional[Username] = Field(None, title="Username")
+    username: str = Field(..., title="Username")
     source: Optional[str] = Field(None, title="Source")
 
 
@@ -1822,7 +1830,11 @@ class UpdateMeRequest(BaseModel):
         extra="allow",
     )
     current_password: str = Field(..., title="Current Password")
-    username: Optional[str] = Field(None, title="Username")
+    username: Optional[str] = Field(
+        None,
+        description="Ignored when it equals the current username; any other value is refused, a username can't be changed.",
+        title="Username",
+    )
     email: Optional[str] = Field(None, title="Email")
 
 
@@ -2059,10 +2071,6 @@ class UserPreferencesResponse(BaseModel):
     auto_style_thresholds: Optional[dict[str, int]] = Field(
         {}, title="Auto Style Thresholds"
     )
-
-
-class Username(RootModel[str]):
-    root: str = Field(..., max_length=32, title="Username")
 
 
 class UtteranceObject(BaseModel):

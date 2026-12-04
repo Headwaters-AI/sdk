@@ -117,7 +117,7 @@ export interface paths {
         head?: never;
         /**
          * Update Me
-         * @description Update the authenticated user's username and/or email. Requires current password.
+         * @description Update the authenticated user's email. Requires current password. A username can't be changed.
          */
         patch: operations["update_me_auth_me_patch"];
         trace?: never;
@@ -2333,6 +2333,34 @@ export interface paths {
         patch: operations["update_conversation_v1_states__conversation_id__patch"];
         trace?: never;
     };
+    "/v1/states/{conversation_id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork State
+         * @description Copy the caller's own state as it stood at an item into a new state:
+         *     `at` (an item id; without it, every item), `name` and `description` (optional; each
+         *     defaults to the original's, null or "" clears it). The copy holds the items up to and
+         *     including `at`, verbatim and in order and numbered again from the new state's own counter,
+         *     so its premises, statuses, decisions and choices read as they did there; it has the
+         *     original's `model` and `causes_visible`, a fresh expiry, and no claims. Returns the new
+         *     state, as GET /v1/states/{id} shows it, with `forked_from: {id, at}`. The original is
+         *     unchanged. 404 for a state that is not yours or has expired; 422 for an `at` that is not
+         *     one of its items. Mechanics in `core/services/state_fork.py`.
+         */
+        post: operations["fork_state_v1_states__conversation_id__fork_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/conversations/{conversation_id}": {
         parameters: {
             query?: never;
@@ -4201,8 +4229,17 @@ export interface components {
         };
         /** LoginRequest */
         LoginRequest: {
-            /** Email */
-            email: string;
+            /**
+             * Login
+             * @description The account's email or username.
+             */
+            login?: string | null;
+            /**
+             * Email
+             * @deprecated
+             * @description Deprecated alias of `login` (an email or a username). Send `login`.
+             */
+            email?: string | null;
             /** Password */
             password: string;
         };
@@ -4431,7 +4468,7 @@ export interface components {
             /** Password */
             password: string;
             /** Username */
-            username?: string | null;
+            username: string;
             /** Source */
             source?: string | null;
         };
@@ -4961,7 +4998,10 @@ export interface components {
         UpdateMeRequest: {
             /** Current Password */
             current_password: string;
-            /** Username */
+            /**
+             * Username
+             * @description Ignored when it equals the current username; any other value is refused, a username can't be changed.
+             */
             username?: string | null;
             /** Email */
             email?: string | null;
@@ -10592,6 +10632,45 @@ export interface operations {
             cookie?: never;
         };
         requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fork_state_v1_states__conversation_id__fork_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
             content: {
                 "application/json": {
                     [key: string]: unknown;
