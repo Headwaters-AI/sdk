@@ -54,7 +54,7 @@ class Core:
         timeout: Optional[float] = None,
         max_retries: Optional[int] = None,
         default_headers: Optional[Mapping[str, str]] = None,
-        session: Optional[str] = None,
+        agent: Optional[str] = None,
         http_client: Optional[httpx.Client] = None,
     ) -> None:
         key = (api_key or "").strip() or os.environ.get("HEADWATERS_API_KEY", "").strip()
@@ -66,7 +66,7 @@ class Core:
         self._root = strip_v1(self.base_url)
         self.timeout = DEFAULT_TIMEOUT if timeout is None else float(timeout)
         self.max_retries = DEFAULT_MAX_RETRIES if max_retries is None else int(max_retries)
-        self.session = (session or "").strip() or None
+        self.agent = (agent or "").strip() or None
         self._default_headers = dict(default_headers or {})
         self._own_http = http_client is None
         # a redirect would carry the body and headers to wherever it points, or turn a POST into a GET
@@ -94,8 +94,8 @@ class Core:
             put_header(h, "Accept", accept)
         if req.body is not UNSET and req.files is None:
             put_header(h, "Content-Type", "application/json")
-        if self.session and req.path.startswith("/v1/states"):
-            put_header(h, "X-Headwaters-Session", self.session)
+        if self.agent and req.path.startswith("/v1/states"):
+            put_header(h, "X-Headwaters-Agent", self.agent)
         return h
 
     def _timeout(self, req: Req) -> float:

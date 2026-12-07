@@ -61,7 +61,7 @@ DecisionAnswer = _g.OpenAIDecisionAnswer
 #: A JSON object whose fields this package does not fix.
 JSONObject = dict[str, Any]
 
-PremiseStatus = Literal["stated", "verified", "assumed", "unresolved", "invalidated"]
+PremiseStatus = Literal["stated", "verified", "assumed", "unresolved", "invalidated", "chosen", "pruned", "retracted"]
 ProofFormat = Literal["text", "json", "problog", "dot"]
 
 
@@ -98,6 +98,22 @@ class WeighParams(TypedDict, total=False):
 
 # ---- states (the schema leaves these bodies open) ---------------------------------------------
 
+class WeightedInput(TypedDict, total=False):
+    """An input a premise reads, weighted: a premise key, or a decision or choices option id
+    of the state."""
+
+    key: Required[str]
+    #: The input's weight, 0 to 1.
+    p: float
+    #: The decision id that set ``p``.
+    decision: str
+    #: Why the edge holds.
+    why: str
+
+
+#: An input a premise reads: a key, plain or weighted.
+PremiseOn = Union[str, WeightedInput]
+
 #: One premise to add: POST /v1/states/{id}/premises. A dict, since its keys
 #: ``and``, ``or``, ``as`` and ``await`` are Python keywords.
 PremiseInput = TypedDict(
@@ -116,14 +132,25 @@ PremiseInput = TypedDict(
         "and": str,
         # The parent it is a candidate for (OR).
         "or": str,
-        # The inputs it reads: premise keys.
-        "on": list[str],
+        # The inputs it reads (support, not refinement): keys, each plain or weighted.
+        "on": list[PremiseOn],
         # What it waits on: human, environment, a test's key, or none.
         "await": str,
         # The human's words it comes from, as they said them.
         "said": str,
         # Who writes: a write into a branch another has claimed is refused (409).
         "as": str,
+        # The weight of the edge from its parent, 0 to 1: under an ``and`` parent its
+        # importance, under an ``or`` parent its probability (the reply's ``warnings`` says
+        # when an ``or`` parent's children's ``p`` do not sum to 1).
+        "p": float,
+        # The decision id that set ``p``.
+        "decision": str,
+        # Why the edge holds.
+        "why": str,
+        # The resources working on it touches (a repo, a file): two that share one are not
+        # worked in parallel. None clears it.
+        "touches": Optional[list[str]],
     },
     total=False,
 )
@@ -145,10 +172,31 @@ PremiseEdit = TypedDict(
         "evidence": str,
         # A message linked to it.
         "note": str,
-        "on": list[str],
-        "refinement": Literal["complete", "incomplete"],
+        # Replaces its inputs.
+        "on": list[PremiseOn],
+        "refinement": Optional[Literal["complete", "incomplete"]],
+        # Which path set the refinement; without it, it was set by hand.
+        "refined_by": Literal["refine", "choices"],
         "said": str,
         "as": str,
+        # Switches every child of this premise to that operator at once.
+        "op": Literal["and", "or"],
+        # A parent's key: moves it there, as a sub-goal.
+        "and": str,
+        # A parent's key: moves it there, as a candidate.
+        "or": str,
+        # A new weight for the edge from its parent.
+        "p": float,
+        # The decision id that set ``p``.
+        "decision": str,
+        # Why the edge holds.
+        "why": str,
+        # goal or test; None (sent as null) makes it a fact.
+        "role": Optional[Literal["goal", "test"]],
+        # Who set it; None clears it.
+        "origin": Optional[Literal["human", "agent", "tool", "web"]],
+        # The resources working on it touches; None clears it.
+        "touches": Optional[list[str]],
     },
     total=False,
 )
@@ -173,6 +221,15 @@ class StateReply(_Open):
     premise: Optional[dict[str, Any]] = None
     claim: Optional[dict[str, Any]] = None
     released: Any = None
+    #: On a premise add or edit: every status the write moved (an invalidation spreads along
+    #: the edges), each ``{kind, key | id, from, to, because}``.
+    status_changes: Optional[list[dict[str, Any]]] = None
+    #: On a premise add or edit: what holds but looks wrong, such as an ``or`` parent's
+    #: children's ``p`` not summing to 1. Never a refusal.
+    warnings: Optional[list[str]] = None
+    #: On a premise add or edit: each earlier decision made while a value it changes held
+    #: another. Nothing is decided again.
+    decisions_made_under_old_values: Optional[list[dict[str, Any]]] = None
 
 
 class StateProof(_Open):

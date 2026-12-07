@@ -95,7 +95,7 @@ export class Maestro {
     const body: Record<string, unknown> = {
       model: maestroModel(params.face, {fast: params.fast, decoder: params.decoder ?? 'jev-latest'}),
       ...(params.input !== undefined ? {input: params.input} : {}),
-      ...(params.stateId !== undefined ? {conversation: params.stateId} : {}),
+      ...(params.stateId !== undefined ? {state_id: params.stateId} : {}),
       ...(questions.length ? {questions} : {}),
       ...(params.dependsOn !== undefined ? {depends_on: params.dependsOn} : {}),
       ...(params.weigh !== undefined ? {weigh: {kind: 'or', ...params.weigh}} : {}),

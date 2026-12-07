@@ -56,20 +56,22 @@ A state is the proof in progress your agent builds, kept on the server: goals, t
 A premise is a dict, because some of its keys (`and`, `or`, `as`, `await`) are Python keywords. Where a method takes one of those as an argument, it is spelled with a trailing underscore (`as_`).
 
 ```python
-s = hw.states.create()                                     # or goal="...", model="@owner~face", name="...", description="..."
+s = hw.states.create()                                     # or goal="...", model="@owner~face", name="...", description="...", causes_visible=False
 hw.states.premises.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
 hw.states.premises.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
+hw.states.premises.add(s.id, {"key": "the menu", "value": "What to cook", "and": "the dinner is planned"})
+hw.states.premises.add(s.id, {"key": "pasta", "or": "the menu", "p": 0.6, "why": "easy to make vegan", "on": ["the guests"]})
+hw.states.premises.add(s.id, {"key": "curry", "or": "the menu", "p": 0.4, "on": [{"key": "the guests", "p": 0.8}]})
 hw.states.premises.edit(s.id, {"key": "the guests", "status": "verified", "evidence": "confirmed by email"})
-hw.states.premises.delete(s.id, "the guests")
+hw.states.premises.edit(s.id, {"key": "the dinner is planned", "note": "Saturday works best"})
+hw.states.premises.delete(s.id, "curry")
 hw.states.premises.get(s.id, "the dinner is planned", depth=2)
 
 hw.states.proof(s.id)                                      # text; format="json" | "problog" | "dot"
 hw.states.synopsis(s.id)
-hw.states.note(s.id, key="the dinner is planned", text="Saturday works best")
 hw.states.claim(s.id, key="the dinner is planned", agent="planner", ttl_seconds=600)
 hw.states.release(s.id, key="the dinner is planned", agent="planner")
-hw.states.import_(s.id, premises={"budget": 120})
-hw.states.compact(s.id)
+hw.states.release_all(s.id, agent="planner")               # every claim the agent holds
 
 hw.states.update(s.id, name="Dinner party", description="Planning a dinner for six")   # "" clears one
 hw.states.list(q="dinner friday").page()                  # your states, newest first; q: every word, name first
@@ -80,7 +82,7 @@ hw.states.refine(s.id, "the dinner is planned", face="@seed~editor")           #
 hw.states.choices(s.id, "the menu", face="@seed~editor", rank=True)          # billed
 hw.states.rank(s.id, "the menu", face="@seed~editor")                        # billed
 
-for item in hw.states.items(s.id):
+for item in hw.states.items(s.id):                        # the history, read only
     print(item.id)
 hw.states.delete(s.id)
 ```
@@ -94,9 +96,11 @@ except HeadwatersError as err:
     print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
 ```
 
-A write answers a `StateReply` (`object="state.reply"`, `text`, ...), where `text` is the result and the proof's last line. A refusal (a key that exists, a branch another agent holds) is raised as a `HeadwatersError` whose `body` is the server's reply.
+A state is written only through its premises. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key, or `{"key", "p", "decision", "why"}`. In `premises.edit`, a field set to `None` is sent as null, which clears it (`role`, `origin`, `touches`).
 
-Pass `session=` to the client to have state writes recorded under that session; `hw.states.release_session(id)` releases every claim taken in it.
+A write answers a `StateReply` (`object="state.reply"`, `text`, ...), where `text` is the result and the proof's last line. A premise add or edit also answers `status_changes` (every status the write moved, an invalidation spreading along the edges), `decisions_made_under_old_values` (earlier decisions made while a value it changes held another; nothing is decided again) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds) is raised as a `HeadwatersError` whose `body` is the server's reply.
+
+Pass `agent=` to the client to name the agent writing: it goes on every state request as `X-Headwaters-Agent`, a claim records it, and `hw.states.release_all(id)` releases every claim it holds.
 
 ## Maestro
 
@@ -218,7 +222,7 @@ Headwaters(
     timeout=600.0,            # seconds; a held model call can take up to five minutes
     max_retries=2,            # network errors and 5xx
     default_headers={},       # sent with every request
-    session=None,             # the writer's session for state writes
+    agent=None,               # the agent writing to states
     http_client=None,         # your own httpx.Client (httpx.AsyncClient for AsyncHeadwaters)
 )
 ```

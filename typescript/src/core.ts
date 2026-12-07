@@ -45,10 +45,10 @@ export interface ClientOptions {
   /** Headers sent with every request. */
   defaultHeaders?: Record<string, string>
   /**
-   * The writer's session for state writes, sent as `X-Headwaters-Session`. Claims taken
-   * in a session can be released together with `states.releaseSession`.
+   * The agent writing to states, sent as `X-Headwaters-Agent` on state requests. A claim
+   * records it, and `states.releaseAll` releases every claim it holds.
    */
-  session?: string
+  agent?: string
 }
 
 export interface RequestOptions {
@@ -136,7 +136,7 @@ export class Core {
   readonly baseURL: string
   readonly timeout: number
   readonly maxRetries: number
-  readonly session?: string
+  readonly agent?: string
   /** Kept in a private field: never enumerable, never in JSON, never in an error. */
   readonly #apiKey: string
   readonly #fetch: Fetch
@@ -156,7 +156,7 @@ export class Core {
     this.#root = this.baseURL.replace(/\/v1$/, '')
     this.timeout = opts.timeout ?? DEFAULT_TIMEOUT_MS
     this.maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES
-    this.session = opts.session?.trim() || undefined
+    this.agent = opts.agent?.trim() || undefined
     const f = opts.fetch ?? (globalThis.fetch as Fetch | undefined)
     if (!f) throw new Error('No fetch: pass one as the fetch option.')
     this.#fetch = opts.fetch ?? ((input, init) => globalThis.fetch(input, init))
@@ -200,7 +200,7 @@ export class Core {
     putHeader(h, 'Authorization', `Bearer ${this.#apiKey}`)
     if (accept) putHeader(h, 'Accept', accept)
     if (req.body !== undefined && !req.form) putHeader(h, 'Content-Type', 'application/json')
-    if (this.session && req.path.startsWith('/v1/states')) putHeader(h, 'X-Headwaters-Session', this.session)
+    if (this.agent && req.path.startsWith('/v1/states')) putHeader(h, 'X-Headwaters-Agent', this.agent)
     return h
   }
 

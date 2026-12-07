@@ -58,7 +58,7 @@ def test_rank_weighs_the_premise_on_decisions(api: Api) -> None:
     r = run(hw.states.rank("fs_1", "the menu", face="home-cook"))
     assert api.sent[0].method == "POST"
     assert api.sent[0].path == "/v1/decisions"
-    assert api.sent[0].body == {"model": "@home-cook:maestro-1/jev-latest", "conversation": "fs_1", "weigh": {"premise": "the menu", "kind": "or"}}
+    assert api.sent[0].body == {"model": "@home-cook:maestro-1/jev-latest", "state_id": "fs_1", "weigh": {"premise": "the menu", "kind": "or"}}
     assert r.result[0] == 'Ranked: "a" (p 0.7), "b" (p 0.3).'
     assert r.calls == 1
 

@@ -6,6 +6,8 @@ fails on an ignore that is not needed, so each one proves a wrong call is caught
 
 from __future__ import annotations
 
+from typing import Any
+
 from headwaters_ai import AsyncHeadwaters, AsyncStream, CompileProgress, Headwaters, HeadwatersError, Stream
 from headwaters_ai.types import (
     ChatCompletion,
@@ -47,11 +49,14 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.states.premises.get(s.id, "the dinner is planned", depth=2)
     hw.states.proof(s.id, format="json")
     hw.states.synopsis(s.id)
-    hw.states.note(s.id, key="the dinner is planned", text="Saturday works best")
+    hw.states.premises.edit(s.id, {"key": "the dinner is planned", "note": "Saturday works best"})
+    w: StateReply = hw.states.premises.add(s.id, {"key": "d", "or": "goal", "p": 0.5, "decision": "dec_1", "why": "w", "on": ["a", {"key": "b", "p": 0.2}], "touches": ["repo"]})
+    moved: list[dict[str, Any]] | None = w.status_changes
+    warned: list[str] | None = w.warnings
+    hw.states.premises.edit(s.id, {"key": "d", "role": None, "origin": None, "touches": None})
     hw.states.claim(s.id, key="the dinner is planned", agent="planner", ttl_seconds=600)
     hw.states.release(s.id, key="the dinner is planned", agent="planner")
-    hw.states.import_(s.id, premises={"budget": 120})
-    hw.states.compact(s.id)
+    hw.states.release_all(s.id, agent="planner")
     r = hw.states.refine(s.id, "the dinner is planned", face="@editor")
     lines: list[str] = r.result
     hw.states.choices(s.id, "the menu", face="@editor", rank=True)

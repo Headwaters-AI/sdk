@@ -56,13 +56,14 @@ export type ApiKeyCreated = Schemas['CreateAPIKeyResponse']
 export type ApiKeyEditParams = Schemas['UpdateAPIKeyRequest']
 
 /**
- * The decisions request. The route also takes `conversation` (a state id),
+ * The decisions request. The route also takes `state_id` (a state's id),
  * `depends_on` and `weigh`, and needs no `input` in a state, which the published
  * schema does not say yet; they are added here.
  */
 export type DecisionsRequest = Omit<Schemas['OpenAIDecisionsRequest'], 'input'> & {
   input?: Schemas['OpenAIDecisionsRequest']['input']
-  conversation?: string
+  /** The state the decision reads and is recorded in. */
+  state_id?: string
   depends_on?: string[]
   weigh?: {premise: string; kind?: 'or'; as?: string}
   [field: string]: unknown
@@ -79,7 +80,13 @@ export type DecisionQuestion = Schemas['OpenAIDecisionQuestion']
 
 // ---- states (the schema leaves these bodies open) ---------------------------------------------
 
-export type PremiseStatus = 'stated' | 'verified' | 'assumed' | 'unresolved' | 'invalidated'
+export type PremiseStatus = 'stated' | 'verified' | 'assumed' | 'unresolved' | 'invalidated' | 'chosen' | 'pruned' | 'retracted'
+
+/**
+ * An input a premise reads: a premise key, or a decision or choices option id of the
+ * state; plain, or weighted.
+ */
+export type PremiseOn = string | {key: string; /** The input's weight, 0 to 1. */ p?: number; /** The decision id that set `p`. */ decision?: string; /** Why the edge holds. */ why?: string}
 
 /** One premise to add: POST /v1/states/{id}/premises. */
 export interface PremiseInput {
@@ -98,14 +105,26 @@ export interface PremiseInput {
   and?: string
   /** The parent it is a candidate for (OR). */
   or?: string
-  /** The inputs it reads: premise keys. */
-  on?: string[]
+  /** The inputs it reads (support, not refinement): keys, each plain or weighted. */
+  on?: PremiseOn[]
   /** What it waits on: human, environment, a test's key, or none. */
   await?: string
   /** The human's words it comes from, as they said them. */
   said?: string
   /** Who writes: a write into a branch another has claimed is refused (409). */
   as?: string
+  /**
+   * The weight of the edge from its parent, 0 to 1: under an `and` parent its importance,
+   * under an `or` parent its probability (the reply's `warnings` says when an `or`
+   * parent's children's `p` do not sum to 1).
+   */
+  p?: number
+  /** The decision id that set `p`. */
+  decision?: string
+  /** Why the edge holds. */
+  why?: string
+  /** The resources working on it touches (a repo, a file): two that share one are not worked in parallel. */
+  touches?: string[] | null
   [field: string]: unknown
 }
 
@@ -124,10 +143,45 @@ export interface PremiseEdit {
   evidence?: string
   /** A message linked to it. */
   note?: string
-  on?: string[]
-  refinement?: 'complete' | 'incomplete'
+  /** Replaces its inputs. */
+  on?: PremiseOn[]
+  refinement?: 'complete' | 'incomplete' | null
+  /** Which path set the refinement; without it, it was set by hand. */
+  refined_by?: 'refine' | 'choices'
   said?: string
   as?: string
+  /** Switches every child of this premise to that operator at once. */
+  op?: 'and' | 'or'
+  /** A parent's key: moves it there, as a sub-goal. */
+  and?: string
+  /** A parent's key: moves it there, as a candidate. */
+  or?: string
+  /** A new weight for the edge from its parent. */
+  p?: number
+  /** The decision id that set `p`. */
+  decision?: string
+  /** Why the edge holds. */
+  why?: string
+  /** goal or test; null makes it a fact. */
+  role?: 'goal' | 'test' | null
+  /** Who set it; null clears it. */
+  origin?: 'human' | 'agent' | 'tool' | 'web' | null
+  /** The resources working on it touches; null clears it. */
+  touches?: string[] | null
+  [field: string]: unknown
+}
+
+/** A status a premise write moved, beyond the premise itself. */
+export interface StatusChange {
+  kind: 'premise' | 'decision'
+  /** With kind premise: its key. */
+  key?: string
+  /** With kind decision: its id. */
+  id?: string
+  from: string
+  to: string
+  /** The input whose change moved it; null when the change is the writer's own. */
+  because: string | null
   [field: string]: unknown
 }
 
@@ -140,6 +194,12 @@ export interface StateReply {
   premise?: Record<string, unknown>
   claim?: Record<string, unknown>
   released?: unknown
+  /** On a premise add or edit: every status the write moved (an invalidation spreads along the edges). */
+  status_changes?: StatusChange[]
+  /** On a premise add or edit: what holds but looks wrong, such as an `or` parent's children's `p` not summing to 1. Never a refusal. */
+  warnings?: string[]
+  /** On a premise add or edit: each earlier decision made while a value it changes held another. Nothing is decided again. */
+  decisions_made_under_old_values?: Array<Record<string, unknown>>
   [field: string]: unknown
 }
 
@@ -221,17 +281,12 @@ export interface StateCreateParams {
   goal?: string | {key: string; value?: unknown; said?: string; description?: string}
   /** A face the state is for (`@face`); without it the state takes any face. */
   model?: string
+  /**
+   * With several faces in one state: each face's history also shows the causes behind the
+   * other faces' replies and decisions, labelled by face. false: each face reads only what
+   * the others said and decided. Default true.
+   */
   causes_visible?: boolean
-  items?: unknown[]
-  premises?: Array<Record<string, unknown>> | Record<string, unknown>
-  version?: string | number
-  [field: string]: unknown
-}
-
-export interface StateImportParams {
-  items?: unknown[]
-  premises?: Array<Record<string, unknown>> | Record<string, unknown>
-  version?: string | number
   [field: string]: unknown
 }
 

@@ -38,20 +38,22 @@ await hw.states.delete(s.id)
 A state is the proof in progress your agent builds, kept on the server: goals, their refinement, tests and claims. Every node is a premise, named by its key. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
 
 ```ts
-const s = await hw.states.create()                         // or {goal: '...'}, {model: '@owner~face'}, {name: '...', description: '...'}
+const s = await hw.states.create()                         // or {goal: '...'}, {model: '@owner~face'}, {name: '...', description: '...'}, {causes_visible: false}
 await hw.states.premises.add(s.id, {key: 'the dinner is planned', value: 'A dinner for six', role: 'goal'})
 await hw.states.premises.add(s.id, {key: 'the guests', value: 'Six, one vegan', and: 'the dinner is planned'})
+await hw.states.premises.add(s.id, {key: 'the menu', value: 'What to cook', and: 'the dinner is planned'})
+await hw.states.premises.add(s.id, {key: 'pasta', or: 'the menu', p: 0.6, why: 'easy to make vegan', on: ['the guests']})
+await hw.states.premises.add(s.id, {key: 'curry', or: 'the menu', p: 0.4, on: [{key: 'the guests', p: 0.8}]})
 await hw.states.premises.edit(s.id, {key: 'the guests', status: 'verified', evidence: 'confirmed by email'})
-await hw.states.premises.delete(s.id, 'the guests')
+await hw.states.premises.edit(s.id, {key: 'the dinner is planned', note: 'Saturday works best'})
+await hw.states.premises.delete(s.id, 'curry')
 await hw.states.premises.get(s.id, 'the dinner is planned', {depth: 2})
 
 await hw.states.proof(s.id)                                // text; {format: 'json' | 'problog' | 'dot'}
 await hw.states.synopsis(s.id)
-await hw.states.note(s.id, {key: 'the dinner is planned', text: 'Saturday works best'})
 await hw.states.claim(s.id, {key: 'the dinner is planned', agent: 'planner', ttl_seconds: 600})
 await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
-await hw.states.import(s.id, {premises: {budget: 120}})
-await hw.states.compact(s.id)
+await hw.states.releaseAll(s.id, {agent: 'planner'})       // every claim the agent holds
 
 await hw.states.update(s.id, {name: 'Dinner party', description: 'Planning a dinner for six'}) // null or "" clears one
 await hw.states.list({q: 'dinner friday'})                 // your states, newest first; q: every word, names first
@@ -61,7 +63,7 @@ await hw.states.refine(s.id, 'the dinner is planned', {face: '@seed~editor'})   
 await hw.states.choices(s.id, 'the menu', {face: '@seed~editor', rank: true})          // billed
 await hw.states.rank(s.id, 'the menu', {face: '@seed~editor'})                         // billed
 
-for await (const item of hw.states.items(s.id)) console.log(item.id)
+for await (const item of hw.states.items(s.id)) console.log(item.id)   // the history, read only
 await hw.states.delete(s.id)
 ```
 
@@ -76,9 +78,11 @@ try {
 }
 ```
 
-A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the proof's last line. A refusal (a key that exists, a branch another agent holds) is thrown as an `HwAPIError` whose `body` is the server's reply.
+A state is written only through its premises. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key, or `{key, p, decision, why}`.
 
-Pass `session` to the client to have state writes recorded under that session; `hw.states.releaseSession(id)` releases every claim taken in it.
+A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the proof's last line. A premise add or edit also answers `status_changes` (every status the write moved, an invalidation spreading along the edges), `decisions_made_under_old_values` (earlier decisions made while a value it changes held another; nothing is decided again) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds) is thrown as an `HwAPIError` whose `body` is the server's reply.
+
+Pass `agent` to the client to name the agent writing: it goes on every state request as `X-Headwaters-Agent`, a claim records it, and `hw.states.releaseAll(id)` releases every claim it holds.
 
 ## Maestro
 
@@ -197,7 +201,7 @@ new Headwaters({
   maxRetries: 2,          // network errors and 5xx
   fetch,                  // your own fetch
   defaultHeaders: {},     // sent with every request
-  session,                // the writer's session for state writes
+  agent,                  // the agent writing to states
 })
 ```
 

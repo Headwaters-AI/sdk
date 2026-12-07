@@ -23,7 +23,7 @@
 import {Core, RequestOptions, seg} from './core.js'
 import {HwAPIError} from './errors.js'
 
-const CONVERSATIONS_PATH = '/v1/states'
+const STATES_PATH = '/v1/states'
 
 // ---- the texts ---------------------------------------------------
 
@@ -270,7 +270,7 @@ export class Loop {
   }
 
   private state(route: string): string {
-    return `${CONVERSATIONS_PATH}/${seg(this.sid)}${route}`
+    return `${STATES_PATH}/${seg(this.sid)}${route}`
   }
 
   async send(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', p: string,
@@ -376,7 +376,7 @@ export class Loop {
 
   async decide(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string): Promise<Array<Record<string, unknown>>> {
     const d = await this.send('POST', '/v1/decisions', {body: {
-      model: model ?? `${this.face}:maestro-1/${this.decisionModel}`, conversation: this.sid, questions, depends_on: dependsOn}})
+      model: model ?? `${this.face}:maestro-1/${this.decisionModel}`, state_id: this.sid, questions, depends_on: dependsOn}})
     return (d.answers as Array<Record<string, unknown>>) ?? []
   }
 
@@ -458,7 +458,7 @@ export class Loop {
   /** The premises that best match `text`, by meaning: [[key, score]], best first. */
   async search(text: string, within?: string): Promise<Array<[string, number]>> {
     const d = within
-      ? await this.send('GET', this.state('/premise'), {params: {key: within, query: text, format: 'json'}})
+      ? await this.send('GET', this.state('/premises'), {params: {key: within, query: text, format: 'json'}})
       : await this.send('GET', this.state('/proof'), {params: {query: text, format: 'json'}})
     return ((d.matches as Array<{key: string; score: number}>) ?? []).map((m) => [m.key, m.score])
   }
@@ -471,7 +471,7 @@ export class Loop {
 
   async weigh(key: string): Promise<Map<string, number>> {
     const d = await this.send('POST', '/v1/decisions', {body: {model: `${this.face}:maestro-1/${this.decisionModel}`,
-      conversation: this.sid, weigh: {premise: key, kind: 'or', ...(this.as ? {as: this.as} : {})}}})
+      state_id: this.sid, weigh: {premise: key, kind: 'or', ...(this.as ? {as: this.as} : {})}}})
     const w = (d.weigh as {edges?: Array<{id: string; p: number}>; written?: boolean; reason?: string}) ?? {}
     if (!w.written) throw new HwAPIError(503, `the ranking was not written: ${w.reason ?? 'retry'}`)
     return new Map((w.edges ?? []).map((e) => [e.id, e.p]))
@@ -671,7 +671,7 @@ async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<s
         await L.edit(key, {note: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
         out.push(`"${c}" may no longer be needed, but other premises rest on it, so it stays (noted).`)
       } else {
-        await L.send('DELETE', `${CONVERSATIONS_PATH}/${seg(L.sid)}/premises`, {params: {key: c, ...(L.as ? {as: L.as} : {})}})
+        await L.send('DELETE', `${STATES_PATH}/${seg(L.sid)}/premises`, {params: {key: c, ...(L.as ? {as: L.as} : {})}})
         out.push(`Cut "${c}": "${key}" no longer needs it as it now reads (p ${round(1 - still[i])}).`)
       }
     }

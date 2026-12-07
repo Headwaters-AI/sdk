@@ -48,16 +48,25 @@ CASES = [
     Case("states.proof json", lambda hw: hw.states.proof(S, format="json", all=True, query="renewals"), "GET", f"/v1/states/{S}/proof", query={"format": "json", "all": "true", "query": "renewals"}),
     Case("states.synopsis", lambda hw: hw.states.synopsis(S, since="itm_1"), "GET", f"/v1/states/{S}/synopsis", query={"since": "itm_1"}),
     Case("states.items", lambda hw: hw.states.items(S).page(), "GET", f"/v1/states/{S}/items", query={"order": "asc", "limit": "100"}, reply={"data": [], "has_more": False}),
-    Case("states.import_", lambda hw: hw.states.import_(S, premises={"budget": 120}), "POST", f"/v1/states/{S}/items", body={"premises": {"budget": 120}}),
-    Case("states.compact", lambda hw: hw.states.compact(S, model="@alice"), "POST", f"/v1/states/{S}/compact", body={"model": "@alice"}),
-    Case("states.note", lambda hw: hw.states.note(S, key="goal", text="check the processor"), "POST", f"/v1/states/{S}/note", body={"key": "goal", "text": "check the processor"}, reply=REPLY),
+    Case("states.items desc", lambda hw: hw.states.items(S, order="desc", limit=5).page(), "GET", f"/v1/states/{S}/items", query={"order": "desc", "limit": "5"}, reply={"data": [], "has_more": False}),
     Case("states.claim", lambda hw: hw.states.claim(S, key="goal", agent="ada", ttl_seconds=60), "POST", f"/v1/states/{S}/claim", body={"key": "goal", "agent": "ada", "ttl_seconds": 60}, reply=REPLY),
     Case("states.release", lambda hw: hw.states.release(S, key="goal"), "POST", f"/v1/states/{S}/release", body={"key": "goal"}, reply=REPLY),
-    Case("states.release_session", lambda hw: hw.states.release_session(S, "sess-1"), "POST", f"/v1/states/{S}/release-session", body={"session": "sess-1"}, reply=REPLY),
+    Case("states.release_all", lambda hw: hw.states.release_all(S, agent="ada"), "POST", f"/v1/states/{S}/release-all", body={"agent": "ada"}, reply=REPLY),
+    Case("states.release_all, the header names the agent", lambda hw: hw.states.release_all(S), "POST", f"/v1/states/{S}/release-all", body={}, reply=REPLY),
     Case("premises.add", lambda hw: hw.states.premises.add(S, {"key": "renewals broke", "value": "after the move", "or": "goal", "on": None}), "POST", f"/v1/states/{S}/premises", body={"key": "renewals broke", "value": "after the move", "or": "goal"}, reply=REPLY),
+    Case(
+        "premises.add weighted",
+        lambda hw: hw.states.premises.add(S, {"key": "fish", "value": "grilled", "or": "the menu", "p": 0.6, "decision": "dec_1", "why": "they like fish", "on": ["budget", {"key": "opt_2", "p": 0.4}], "touches": ["kitchen"]}),
+        "POST",
+        f"/v1/states/{S}/premises",
+        body={"key": "fish", "value": "grilled", "or": "the menu", "p": 0.6, "decision": "dec_1", "why": "they like fish", "on": ["budget", {"key": "opt_2", "p": 0.4}], "touches": ["kitchen"]},
+        reply=REPLY,
+    ),
+    Case("premises.edit note", lambda hw: hw.states.premises.edit(S, {"key": "goal", "note": "check the processor"}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "note": "check the processor"}, reply=REPLY),
+    Case("premises.edit sends None as null", lambda hw: hw.states.premises.edit(S, {"key": "goal", "role": None, "origin": "human", "touches": None, "p": 0.5}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "role": None, "origin": "human", "touches": None, "p": 0.5}, reply=REPLY),
     Case("premises.edit", lambda hw: hw.states.premises.edit(S, {"key": "goal", "status": "verified", "evidence": "logs"}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "status": "verified", "evidence": "logs"}, reply=REPLY),
     Case("premises.delete", lambda hw: hw.states.premises.delete(S, "old key", as_="ada"), "DELETE", f"/v1/states/{S}/premises", query={"key": "old key", "as": "ada"}, no_body=True, reply=REPLY),
-    Case("premises.get", lambda hw: hw.states.premises.get(S, "goal", depth=2, up=True), "GET", f"/v1/states/{S}/premise", query={"key": "goal", "depth": "2", "up": "true"}),
+    Case("premises.get", lambda hw: hw.states.premises.get(S, "goal", depth=2, up=True), "GET", f"/v1/states/{S}/premises", query={"key": "goal", "depth": "2", "up": "true"}),
     # ---- maestro
     Case("maestro.choices in a state", lambda hw: hw.maestro.choices(face="@seed~product-manager", state_id=S, question="What to check first?"), "POST", "/v1/choices", body={"model": "@seed~product-manager:maestro-1", "state_id": S, "instructions": "What to check first?"}),
     Case("maestro.choices stateless", lambda hw: hw.maestro.choices(face="alice", state="A dinner for six", max_choices=3, fast=True), "POST", "/v1/choices", body={"model": "@alice:maestro-1-fast/choices", "state": "A dinner for six", "max_choices": 3}),
@@ -69,7 +78,7 @@ CASES = [
         "/v1/decisions",
         body={
             "model": "@seed~senior-software-engineer:maestro-1/jev-latest",
-            "conversation": S,
+            "state_id": S,
             "questions": [{"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
         },
         reply={"model": "m", "answers": [], "usage": {}},
@@ -81,7 +90,7 @@ CASES = [
         "/v1/decisions",
         body={"model": "@alice:maestro-1/clef", "input": "A grant due in an hour", "questions": [{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}]},
     ),
-    Case("maestro.decide weigh", lambda hw: hw.maestro.decide(face="@alice", state_id=S, weigh={"premise": "menu"}), "POST", "/v1/decisions", body={"model": "@alice:maestro-1/jev-latest", "conversation": S, "weigh": {"kind": "or", "premise": "menu"}}),
+    Case("maestro.decide weigh", lambda hw: hw.maestro.decide(face="@alice", state_id=S, weigh={"premise": "menu"}), "POST", "/v1/decisions", body={"model": "@alice:maestro-1/jev-latest", "state_id": S, "weigh": {"kind": "or", "premise": "menu"}}),
     # ---- chat
     Case(
         "chat.completions.create passes Headwaters-only fields",
@@ -250,12 +259,19 @@ def test_base_url_is_read_from_the_environment(api: Api, monkeypatch: pytest.Mon
     assert str(api.last.url) == "https://staging.example.test/v1/models"
 
 
-def test_the_session_goes_on_state_requests_only(api: Api) -> None:
-    hw = api.client([json_reply(REPLY)], session="sess-9")
+def test_the_agent_goes_on_state_requests_only(api: Api) -> None:
+    hw = api.client([json_reply(REPLY), json_reply({"data": []})], agent="ada-9")
     run(hw.states.premises.add(S, {"key": "a"}))
     run(hw.models.list())
-    assert api.sent[0].headers["x-headwaters-session"] == "sess-9"
-    assert "x-headwaters-session" not in api.sent[1].headers
+    assert api.sent[0].headers["x-headwaters-agent"] == "ada-9"
+    assert "x-headwaters-session" not in api.sent[0].headers
+    assert "x-headwaters-agent" not in api.sent[1].headers
+
+
+def test_release_all_defaults_to_the_client_agent(api: Api) -> None:
+    hw = api.client([json_reply(REPLY)], agent="ada-9")
+    run(hw.states.release_all(S))
+    assert api.sent[0].body == {"agent": "ada-9"}
 
 
 def test_default_headers_go_on_every_request_and_cannot_replace_the_key(api: Api) -> None:

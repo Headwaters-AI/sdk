@@ -134,7 +134,7 @@ def hw(rec: Recorder) -> Iterator[Headwaters]:
     client = Headwaters(
         api_key=KEY,
         base_url=BASE_URL,
-        session=f"sdk-py-smoke-{int(time.time())}",
+        agent=f"sdk-py-smoke-{int(time.time())}",
         http_client=httpx.Client(transport=Recording(rec), timeout=600),
     )
     yield client
@@ -205,10 +205,25 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
     assert "processor move broke renewals" in json.dumps(js.model_dump())
 
     hw.states.premises.edit(s.id, {"key": "processor move broke renewals", "description": "the card processor changed on Oct 1"})
-    hw.states.note(s.id, key="goal", text="started from the Python SDK smoke test")
+    noted = hw.states.premises.edit(s.id, {"key": "goal", "note": "started from the Python SDK smoke test"})
+    assert isinstance(noted.status_changes, list)
+    assert isinstance(noted.decisions_made_under_old_values, list)
+
+    # weighted edges: an or parent whose children's p do not sum to 1 is a warning, never a refusal
+    weighted = hw.states.premises.edit(s.id, {"key": "processor move broke renewals", "p": 0.7, "why": "the dates line up"})
+    LOG["weighted_warnings"] = weighted.warnings
+    assert weighted.warnings
+    hw.states.premises.edit(s.id, {"key": "pricing change scared renewals", "p": 0.3, "on": [{"key": "processor move broke renewals", "p": 0.5}], "touches": ["billing"]})
+    one = hw.states.premises.get(s.id, "goal")
+    assert "started from the Python SDK smoke test" in (one.text or "")
+
     claim = hw.states.claim(s.id, key="processor move broke renewals", agent="sdk-py-smoke", ttl_seconds=60)
     assert claim.object == "state.reply"
     hw.states.release(s.id, key="processor move broke renewals", agent="sdk-py-smoke")
+    hw.states.claim(s.id, key="processor move broke renewals", agent="sdk-py-smoke", ttl_seconds=60)
+    released = hw.states.release_all(s.id, agent="sdk-py-smoke")
+    LOG["release_all"] = released.released
+    assert released.object == "state.reply"
 
     opts = hw.maestro.choices(face=FACE_A, state_id=s.id, question="What to check first?", max_choices=3)
     LOG["choices"] = [o.model_dump() for o in opts.choices or []]
@@ -222,7 +237,7 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
     LOG["decision_ids"] = pick.decision_ids
     assert pick.answers
     sent = body_of(rec, "/v1/decisions")
-    assert sent["conversation"] == s.id and "input" not in sent
+    assert sent["state_id"] == s.id and "input" not in sent
     assert [c["value"] for c in sent["questions"][0]["choices"]] == [o.name for o in opts.choices or []]
 
     items = list(hw.states.items(s.id, limit=5))

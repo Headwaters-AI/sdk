@@ -57,7 +57,7 @@ describe('the state loops send what the CLI sends', () => {
     const r = await hw.states.rank('fs_1', 'the menu', {face: 'home-cook'})
     expect(sent[0].method).toBe('POST')
     expect(sent[0].path).toBe('/v1/decisions')
-    expect(sent[0].body).toEqual({model: '@home-cook:maestro-1/jev-latest', conversation: 'fs_1', weigh: {premise: 'the menu', kind: 'or'}})
+    expect(sent[0].body).toEqual({model: '@home-cook:maestro-1/jev-latest', state_id: 'fs_1', weigh: {premise: 'the menu', kind: 'or'}})
     expect(r.result[0]).toBe('Ranked: "a" (p 0.7), "b" (p 0.3).')
     expect(r.calls).toBe(1)
   })
@@ -119,7 +119,7 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; probability?: 
       if (url.searchParams.has('query')) return json({matches: []})
       return json({premises: [...P.values()]})
     }
-    if (method === 'GET' && url.pathname.endsWith('/premise')) return json({matches: []})
+    if (method === 'GET' && url.pathname.endsWith('/premises')) return json({matches: []})
     if (url.pathname === '/v1/choices') {
       if (body.into !== undefined) {
         const into = P.get(String(body.into)) as FakePremise
