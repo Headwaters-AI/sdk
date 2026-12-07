@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0
+
+**TypeScript (`@headwaters-ai/sdk`)**
+
+Faces take text only, and the account and face fields use face names throughout.
+
+Breaking:
+- Removed `faces.import`. A face's sources are text: upload a transcript or a document with `faces.upload`. Audio and video uploads are refused.
+- `faces.neighbors` no longer takes `component`.
+- `account.usage` filters with `face_id` and `face`, and groups by `face_id` (the default) or `face`. `model_iam_id` and `model_username` are gone from its parameters.
+- Faces and account preferences no longer have `default_model`: name the model in each request. API keys no longer take `scopes`.
+- Usage, models and rates show only what you are charged: `provider_cost_usd`, `markup_usd`, `markup_rate`, `prices_include_markup`, `markup_applies` and the markup fields on rates are gone.
+- Decision responses no longer list `cause` or `causes`.
+
+New and renamed in the types:
+- The balance has `account_id`. Closing an account reports `states_deleted`. Group members carry `face_id` and `face_ids`. Face tags live at `/v1/faces/{face_id}/tags`.
+
+**Python (`headwaters-ai`)**
+
+Faces take text only, and the account and face fields use face names throughout. Both the sync and async clients change.
+
+Breaking:
+- Removed `faces.import_`. A face's sources are text: upload a transcript or a document with `faces.upload`. Audio and video uploads are refused.
+- `faces.neighbors` no longer takes `component`, and `faces.upload` no longer takes `emails_per_thread` (use `per_thread`).
+- `account.usage` takes `face_id=` and `face=`, and groups by `face_id` (the default) or `face`. `model_iam_id=` and `model_username=` are gone.
+- Faces and account preferences no longer have `default_model`: name the model in each request. API keys no longer take `scopes`.
+- Usage, models and rates show only what you are charged: `provider_cost_usd`, `markup_usd`, `markup_rate`, `prices_include_markup`, `markup_applies` and the markup fields on rates are gone.
+- Decision responses no longer list `cause` or `causes`.
+
+New and renamed in the models:
+- The balance has `account_id`. Closing an account reports `states_deleted`. Group members carry `face_id` and `face_ids`. Face tags live at `/v1/faces/{face_id}/tags`.
+
 ## 0.2.0
 
 **TypeScript (`@headwaters-ai/sdk`)**
