@@ -18,11 +18,10 @@ import {Headwaters} from '@headwaters-ai/sdk'
 const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.headwaters.ai/v1
 
 const s = await hw.states.create({goal: 'Find why churn jumped in October'})
-await hw.states.premises.add(s.id, [
+await hw.states.items.add(s.id, [
   {key: 'processor move broke renewals', value: 'Renewals failed after the card processor changed', or: 'goal'},
 ])
-const proof = await hw.states.proof(s.id)
-console.log(proof.text)
+console.log(await hw.states.items.text(s.id))
 
 const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
 const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
@@ -35,21 +34,27 @@ await hw.states.delete(s.id)
 
 ## States
 
-A state is the proof in progress your agent builds, kept on the server: goals, their refinement, tests and claims. Every node is a premise, named by its key. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
+A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
 
 ```ts
-const s = await hw.states.create()                         // or {goal: '...'}, {model: '@owner~face'}, {name: '...', description: '...'}, {causes_visible: false}
-await hw.states.premises.add(s.id, {key: 'the dinner is planned', value: 'A dinner for six', role: 'goal'})
-await hw.states.premises.add(s.id, {key: 'the guests', value: 'Six, one vegan', and: 'the dinner is planned'})
-await hw.states.premises.add(s.id, {key: 'the menu', value: 'What to cook', and: 'the dinner is planned'})
-await hw.states.premises.add(s.id, {key: 'pasta', or: 'the menu', p: 0.6, why: 'easy to make vegan', on: ['the guests']})
-await hw.states.premises.add(s.id, {key: 'curry', or: 'the menu', p: 0.4, on: [{key: 'the guests', p: 0.8}]})
-await hw.states.premises.edit(s.id, {key: 'the guests', status: 'verified', evidence: 'confirmed by email'})
-await hw.states.premises.edit(s.id, {key: 'the dinner is planned', note: 'Saturday works best'})
-await hw.states.premises.delete(s.id, 'curry')
-await hw.states.premises.get(s.id, 'the dinner is planned', {depth: 2})
+const s = await hw.states.create()                         // or {goal: '...'}, {name: '...', description: '...'}
+await hw.states.items.add(s.id, {key: 'the dinner is planned', value: 'A dinner for six', role: 'goal'})
+await hw.states.items.add(s.id, [                          // up to 20 in one write, all or none
+  {key: 'the guests', value: 'Six, one vegan', and: 'the dinner is planned'},
+  {key: 'the menu', value: 'What to cook', and: 'the dinner is planned'},
+  {key: 'pasta', value: 'Pasta primavera', or: 'the menu', p: 0.6, why: 'easy to make vegan', on: ['the guests']},
+  {key: 'curry', value: 'A vegetable curry', or: 'the menu', p: 0.4, on: [{key: 'the guests', p: 0.8}]},
+])
+await hw.states.items.add(s.id, {type: 'message', role: 'assistant', content: 'Saturday works best', about: 'the dinner is planned'})
+await hw.states.items.add(s.id, {type: 'decision', question: 'Which dish?', options: ['pasta', 'curry'], chosen: 'pasta',
+  p: {pasta: 0.7, curry: 0.3}, depends_on: ['the guests']})
+await hw.states.items.edit(s.id, 'the guests', {status: 'verified', evidence: 'confirmed by email'})
+await hw.states.items.delete(s.id, 'curry')
 
-await hw.states.proof(s.id)                                // text; {format: 'json' | 'problog' | 'dot'}
+await hw.states.items.get(s.id)                            // text; {format: 'context' | 'json' | 'problog' | 'dot'}
+await hw.states.items.get(s.id, {key: 'the menu', depth: 1, format: 'json'})   // one branch; {up: true} for the path down to it
+await hw.states.items.text(s.id)                                              // the outline, for a person
+await hw.states.items.context(s.id, {key: 'the menu', up: true})              // what to send a model as the situation
 await hw.states.synopsis(s.id)
 await hw.states.claim(s.id, {key: 'the dinner is planned', agent: 'planner', ttl_seconds: 600})
 await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
@@ -58,12 +63,13 @@ await hw.states.releaseAll(s.id, {agent: 'planner'})       // every claim the ag
 await hw.states.update(s.id, {name: 'Dinner party', description: 'Planning a dinner for six'}) // null or "" clears one
 await hw.states.list({q: 'dinner friday'})                 // your states, newest first; q: every word, names first
 for await (const state of hw.states.list({limit: 20})) console.log(state.id, state.name)   // every state
+await hw.states.fork(s.id, {name: 'Dinner, plan B'})
 
 await hw.states.refine(s.id, 'the dinner is planned', {face: '@seed~editor'})           // billed
 await hw.states.choices(s.id, 'the menu', {face: '@seed~editor', rank: true})          // billed
 await hw.states.rank(s.id, 'the menu', {face: '@seed~editor'})                         // billed
 
-for await (const item of hw.states.items(s.id)) console.log(item.id)   // the history, read only
+for await (const h of hw.states.history(s.id)) console.log(h.id)   // every write, in order, read only
 await hw.states.delete(s.id)
 ```
 
@@ -78,9 +84,11 @@ try {
 }
 ```
 
-A state is written only through its premises. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key, or `{key, p, decision, why}`.
+An item is a `premise`, a `message` (`role` user for the human's words, assistant for the agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key or an id of the state, plain or `{key, p, decision, why}`. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision.
 
-A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the proof's last line. A premise add or edit also answers `status_changes` (every status the write moved, an invalidation spreading along the edges), `decisions_made_under_old_values` (earlier decisions made while a value it changes held another; nothing is decided again) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds) is thrown as an `HwAPIError` whose `body` is the server's reply.
+No model reads a state. `refine`, `choices` and `rank` read it as a model reads it (format context: each premise with what it says), send it to the face as the situation, and write back what comes of it: the premises, the notes, and each decision with what it depends on. A proposal whose key is already a premise elsewhere in the state is not written (a premise has one parent).
+
+A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the trees' last lines. An add also answers `items` (each item written, as `get` shows it), an edit `item`; both answer `status_changes` (every status the write moved, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is thrown as an `HwAPIError` whose `body` is the server's reply.
 
 Pass `agent` to the client to name the agent writing: it goes on every state request as `X-Headwaters-Agent`, a claim records it, and `hw.states.releaseAll(id)` releases every claim it holds.
 
@@ -99,6 +107,14 @@ await hw.maestro.decide({
 ```
 
 `face` is a face (`@alice`, `@owner~alice`), a composite, or a full model string. `decide` runs on `jev-latest` unless you name another `decoder`.
+
+The routes read no state. With `stateId`, the SDK reads the state as a model reads it (format context) and sends it as the situation, then writes the result back: `choices` as a choices item (`choices_item`, and an `id` on each option; with `premise` the face is shown the path down to that premise and nothing is written), `decide` as one decision item per answer (`decision_items`, each resting on `dependsOn`). `decide` with `rank: key` ranks an OR premise's candidates and writes each one's `p`.
+
+```ts
+const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
+await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? [], dependsOn: [opts.choices_item!]})
+await hw.maestro.decide({face: '@seed~editor', stateId: s.id, rank: 'the menu'})
+```
 
 ## Chat
 

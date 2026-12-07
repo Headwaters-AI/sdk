@@ -1,19 +1,20 @@
-import {Core, PagePromise, RequestOptions} from '../core.js'
+import {Core, PagePromise, RequestOptions, seg} from '../core.js'
 import {HwAPIError, RefineSpent} from '../errors.js'
 import {asFace} from '../model.js'
 import {Budget, Loop, rank, refine, refineTree, stripOptions, named} from '../refine.js'
 import type {
+  HistoryItem,
+  ItemInput,
+  ItemsQuery,
   PremiseEdit,
-  PremiseInput,
-  ProofFormat,
   StateCreateParams,
-  StateItem,
-  StateItemsPage,
+  StateForkParams,
+  StateHistoryPage,
+  StateItems,
   StateListPage,
   StateListParams,
   StateUpdateParams,
   StateObject,
-  StateProof,
   StateReply,
 } from '../types.js'
 
@@ -67,60 +68,74 @@ async function spending(L: Loop, steps: string[], run: () => Promise<string[]>, 
   return spent(result)
 }
 
-export class Premises {
+/** The items of a state: its trees of premises, and the messages, decisions and choices written to it. */
+export class Items {
   constructor(private readonly core: Core) {}
 
   /**
-   * Add a premise, or several in order (one request each, as `hwai state:add --jsonl`
-   * sends them). Refused with a 409 when the key exists. Free.
+   * Add one item, or several in one write (at most 20, in order, all or none: a later one may
+   * name an earlier one). An item is a `premise` (a key that exists is a 409), a `message`,
+   * a `decision` or a `choices` record; with no `type`, one with `content` and no `key` is a
+   * message, anything else a premise. Free.
    */
-  add(stateId: string, premise: PremiseInput, options?: RequestOptions): Promise<StateReply>
-  add(stateId: string, premises: PremiseInput[], options?: RequestOptions): Promise<StateReply[]>
-  async add(stateId: string, premise: PremiseInput | PremiseInput[], options?: RequestOptions): Promise<StateReply | StateReply[]> {
-    const path = this.core.statePath(stateId, '/premises')
-    if (!Array.isArray(premise)) return this.core.request<StateReply>({method: 'POST', path, body: compact(premise), options})
-    const out: StateReply[] = []
-    for (const p of premise) out.push(await this.core.request<StateReply>({method: 'POST', path, body: compact(p), options}))
-    return out
+  async add(stateId: string, item: ItemInput | ItemInput[], options?: RequestOptions): Promise<StateReply> {
+    const body = Array.isArray(item) ? {items: item.map((i) => compact(i as Record<string, unknown>))} : compact(item as Record<string, unknown>)
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/items'), body, options})
   }
 
   /**
-   * Change one premise: a new value, a status, a test's run, a note (`note`), its parent
-   * and the edge's weight (`p`, `decision`, `why`), its role, origin or `touches`. Refused
-   * with a 404 when it does not exist.
+   * Change one premise: a new value, a status, a test's run, its parent and the edge's weight
+   * (`p`, `decision`, `why`), its role, origin or `touches`. Only premises are edited; a 404
+   * when there is none with the key. A note is a message item: `add(id, {type: 'message', role:
+   * 'assistant', content, about: key})`.
    */
-  async edit(stateId: string, edit: PremiseEdit, options?: RequestOptions): Promise<StateReply> {
-    return this.core.request({method: 'PATCH', path: this.core.statePath(stateId, '/premises'), body: compact(edit), options})
+  async edit(stateId: string, key: string, edit: PremiseEdit, options?: RequestOptions): Promise<StateReply> {
+    return this.core.request({method: 'PATCH', path: this.core.statePath(stateId, `/items/${seg(key)}`), body: compact(edit), options})
   }
 
-  /** Remove a premise and its edges (its history keeps them). Nothing cascades. */
+  /** Remove a premise and its edges (the history keeps them). Nothing cascades. */
   async delete(stateId: string, key: string, params: {as?: string} = {}, options?: RequestOptions): Promise<StateReply> {
-    return this.core.request({method: 'DELETE', path: this.core.statePath(stateId, '/premises'), query: {key, as: params.as}, options})
+    return this.core.request({method: 'DELETE', path: this.core.statePath(stateId, `/items/${seg(key)}`), query: {as: params.as}, options})
   }
 
-  /** One premise, its branch and its messages. GET .../premises. */
-  get(
-    stateId: string,
-    key: string,
-    params: {depth?: number; up?: boolean; query?: string; all?: boolean; format?: ProofFormat} = {},
-    options?: RequestOptions,
-  ): Promise<StateProof> {
-    return this.core.request({method: 'GET', path: this.core.statePath(stateId, '/premises'), query: {key, ...params}, options})
+  /**
+   * Read the trees: as text by default (the outline, then what would prove it), or json
+   * (`data`: every item with its fields), problog or dot. `key` reads one branch (`depth`
+   * levels), or with `up` the path from its root down to it; `query` ranks premises by
+   * meaning; `all` includes pruned ones. Format context is the state as a model reads it:
+   * what to send it as the situation.
+   */
+  async get(stateId: string, params: ItemsQuery = {}, options?: RequestOptions): Promise<StateItems> {
+    return this.core.request({method: 'GET', path: this.core.statePath(stateId, '/items'), query: params as Record<string, never>, options})
+  }
+
+  /** The state as text, the outline a person reads (`get` with format text): whole, or one branch. */
+  async text(stateId: string, params: Omit<ItemsQuery, 'format'> = {}, options?: RequestOptions): Promise<string> {
+    return String((await this.get(stateId, {...params, format: 'text'}, options)).text ?? '')
+  }
+
+  /**
+   * The state as a model reads it (`get` with format context): each premise with its role,
+   * status and what it says, then the messages about them. What to send a model as the
+   * situation: whole, or one branch.
+   */
+  async context(stateId: string, params: Omit<ItemsQuery, 'format'> = {}, options?: RequestOptions): Promise<string> {
+    return String((await this.get(stateId, {...params, format: 'context'}, options)).text ?? '')
   }
 }
 
 /** States: the proof in progress an agent builds, kept on the server. */
 export class States {
-  readonly premises: Premises
+  readonly items: Items
 
   constructor(private readonly core: Core) {
-    this.premises = new Premises(core)
+    this.items = new Items(core)
   }
 
   /**
-   * Open a state. It takes `name`, `description`, `model` and `causes_visible`; premises
-   * are written with `premises.add`. With `goal`, its goal premise is added once it is
-   * made, and the reply to that write is on `goal` in the result.
+   * Open a state: a `name` and `description` to find it by. Its items are written with
+   * `items.add`. With `goal`, a goal premise is added once it is made (a string is its value,
+   * under the key "goal"), and the reply to that write is on `goal` in the result.
    */
   async create(params: StateCreateParams = {}, options?: RequestOptions): Promise<StateObject & {goal?: StateReply}> {
     const {goal, ...body} = params
@@ -128,7 +143,7 @@ export class States {
     if (!state || typeof state.id !== 'string') throw new HwAPIError(502, 'The server returned no state id.', {body: state})
     if (goal === undefined) return state
     const g = typeof goal === 'string' ? {key: 'goal', value: goal} : goal
-    const reply = await this.premises.add(state.id, {...g, role: 'goal'}, options)
+    const reply = await this.items.add(state.id, {type: 'premise', ...g, value: g.value ?? g.key, role: 'goal'}, options)
     return {...state, goal: reply}
   }
 
@@ -163,9 +178,12 @@ export class States {
     return this.core.request({method: 'DELETE', path: this.core.statePath(stateId), options})
   }
 
-  /** The whole proof: text by default, or json, problog or dot. `query` ranks premises by meaning. */
-  async proof(stateId: string, params: {format?: ProofFormat; query?: string; all?: boolean} = {}, options?: RequestOptions): Promise<StateProof> {
-    return this.core.request({method: 'GET', path: this.core.statePath(stateId, '/proof'), query: params, options})
+  /**
+   * A copy of the state, up to and including the history item `at` (default everything),
+   * with its own name and description (default the original's).
+   */
+  async fork(stateId: string, params: StateForkParams = {}, options?: RequestOptions): Promise<StateObject & Record<string, unknown>> {
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/fork'), body: compact(params as Record<string, unknown>), options})
   }
 
   /** What changed, in a few lines, since `since` (an item id) or from the start. */
@@ -174,17 +192,17 @@ export class States {
   }
 
   /**
-   * The state's items: its history, read only. Await it for one page, or iterate it with
+   * Every write to the state, in order: read only. Await it for one page, or iterate it with
    * `for await` for every item. Default order asc (oldest first), 100 a page.
    */
-  items(
+  history(
     stateId: string,
     params: {order?: 'asc' | 'desc'; limit?: number; after?: string} = {},
     options?: RequestOptions,
-  ): PagePromise<StateItemsPage, StateItem> {
+  ): PagePromise<StateHistoryPage, HistoryItem> {
     const query = {order: 'asc', limit: 100, ...params}
-    return new PagePromise<StateItemsPage, StateItem>(
-      (after) => this.core.request({method: 'GET', path: this.core.statePath(stateId, '/items'), query: after ? {...query, after} : query, options}),
+    return new PagePromise<StateHistoryPage, HistoryItem>(
+      (after) => this.core.request({method: 'GET', path: this.core.statePath(stateId, '/history'), query: after ? {...query, after} : query, options}),
       (page) => page?.data ?? [],
       (page) => (page?.has_more && page.last_id ? page.last_id : undefined),
     )
@@ -212,7 +230,9 @@ export class States {
   /**
    * Refine a premise with a face, as `hwai state:refine` does: a decision judges
    * what it needs (AND conditions, OR meanings, one test, or the human), and the
-   * loop writes one tier of children (`recursive` goes on down). Billed per call, and
+   * loop writes one tier of children (`recursive` goes on down). The face and the decisions
+   * read no state: each call is sent the state's text, and each decision is written back as a
+   * decision item with what it depends on. Billed per call, and
    * bounded by `maxCalls` (default 200) and `maxTokens`. A refusal part way leaves what
    * was written in the state, and is thrown as an HwAPIError whose `spent` says what was
    * done and spent until then. `options` (`signal`, `timeout`, `maxRetries`, `headers`)
@@ -275,9 +295,9 @@ export class States {
   }
 
   /**
-   * Rank an OR premise's candidates: a decision writes each one's p, which says
-   * which to try first, as `hwai state:decide` does. It never prunes. Billed, bounded and
-   * reported as `refine` is.
+   * Rank an OR premise's candidates: a decision over its path and branch, written back as a
+   * decision item, then each candidate's p on its edge, naming that item. The p says which to
+   * try first; it never prunes. Billed, bounded and reported as `refine` is.
    */
   async rank(stateId: string, key: string, opts: {face: string; as?: string} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
     const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, undefined, undefined, undefined, opts, options)

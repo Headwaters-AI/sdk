@@ -126,33 +126,46 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     expect(s.id).toMatch(/^fs_/)
     expect(s.goal?.object).toBe('state.reply')
 
-    const added = await hw.states.premises.add(s.id, [{key: 'processor move broke renewals', value: 'Renewals failed after the card processor changed', or: 'goal'}])
-    expect(added[0].object).toBe('state.reply')
-    await hw.states.premises.add(s.id, {key: 'pricing change scared renewals', value: 'The October price rise put people off renewing', or: 'goal'})
+    const added = await hw.states.items.add(s.id, [
+      {key: 'processor move broke renewals', value: 'Renewals failed after the card processor changed', or: 'goal'},
+      {key: 'pricing change scared renewals', value: 'The October price rise put people off renewing', or: 'goal'},
+    ])
+    expect(added.items?.map((i) => (i as {key?: string}).key)).toEqual(['processor move broke renewals', 'pricing change scared renewals'])
 
-    const dup = await hw.states.premises.add(s.id, {key: 'goal', value: 'again'}).catch((e) => e)
+    const dup = await hw.states.items.add(s.id, {key: 'goal', value: 'again'}).catch((e) => e)
     expect(dup).toBeInstanceOf(HwAPIError)
     expect(dup.status).toBe(409)
     log.duplicate_refusal = {status: dup.status, message: dup.message}
 
-    const proof = await hw.states.proof(s.id)
-    expect(proof.object).toBe('state.proof')
-    expect(proof.text).toContain('processor move broke renewals')
-    const json = await hw.states.proof(s.id, {format: 'json'})
-    expect(JSON.stringify(json)).toContain('processor move broke renewals')
+    // all or none: the second item's parent does not exist, so the first is not written either
+    const half = await hw.states.items.add(s.id, [{key: 'never written', value: 1, or: 'goal'}, {key: 'orphan', value: 1, and: 'no such premise'}]).catch((e) => e)
+    expect(half).toBeInstanceOf(HwAPIError)
+    log.batch_refusal = {status: half.status, message: half.message}
 
-    await hw.states.premises.edit(s.id, {key: 'processor move broke renewals', description: 'the card processor changed on Oct 1'})
-    const noted = await hw.states.premises.edit(s.id, {key: 'goal', note: 'started from the SDK smoke test'})
+    const text = await hw.states.items.get(s.id)
+    expect(text.object).toBe('state.items')
+    expect(text.text).toContain('processor move broke renewals')
+    expect(text.text).not.toContain('never written')
+    const json = await hw.states.items.get(s.id, {format: 'json'})
+    expect(json.object).toBe('list')
+    expect(json.data?.some((i) => i.type === 'premise' && i.key === 'processor move broke renewals')).toBe(true)
+
+    await hw.states.items.edit(s.id, 'processor move broke renewals', {description: 'the card processor changed on Oct 1'})
+    const noted = await hw.states.items.add(s.id, {type: 'message', role: 'assistant', content: 'started from the SDK smoke test', about: 'goal'})
     expect(Array.isArray(noted.status_changes)).toBe(true)
-    expect(Array.isArray(noted.decisions_made_under_old_values)).toBe(true)
+
+    // a key with a slash goes in the path, encoded
+    await hw.states.items.add(s.id, {key: 'renewals/annual', value: 'annual plans only', and: 'processor move broke renewals'})
+    const slashed = await hw.states.items.edit(s.id, 'renewals/annual', {status: 'verified', evidence: 'logs'})
+    expect(slashed.item?.key).toBe('renewals/annual')
 
     // weighted edges: an or parent whose children's p do not sum to 1 is a warning, never a refusal
-    const weighted = await hw.states.premises.edit(s.id, {key: 'processor move broke renewals', p: 0.7, why: 'the dates line up'})
+    const weighted = await hw.states.items.edit(s.id, 'processor move broke renewals', {p: 0.7, why: 'the dates line up'})
     log.weighted_warnings = weighted.warnings
     expect(weighted.warnings?.length ?? 0).toBeGreaterThan(0)
-    await hw.states.premises.edit(s.id, {key: 'pricing change scared renewals', p: 0.3, on: [{key: 'processor move broke renewals', p: 0.5}], touches: ['billing']})
-    const one = await hw.states.premises.get(s.id, 'goal')
-    expect(one.text).toContain('started from the SDK smoke test')
+    await hw.states.items.edit(s.id, 'pricing change scared renewals', {p: 0.3, on: [{key: 'processor move broke renewals', p: 0.5}], touches: ['billing']})
+    const branch = await hw.states.items.text(s.id, {key: 'goal', up: true})
+    expect(branch).toContain('started from the SDK smoke test')
 
     const claim = await hw.states.claim(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke', ttl_seconds: 60})
     expect(claim.object).toBe('state.reply')
@@ -165,22 +178,28 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     const opts = await hw.maestro.choices({face: FACE_A, stateId: s.id, question: 'What to check first?', maxChoices: 3})
     log.choices = opts.choices
     expect(opts.choices?.length ?? 0).toBeGreaterThan(0)
+    expect(opts.choices_item).toMatch(/^cho_/)
 
-    const pick = await hw.maestro.decide({face: FACE_B, stateId: s.id, options: opts.choices ?? []})
+    const pick = await hw.maestro.decide({face: FACE_B, stateId: s.id, options: opts.choices ?? [], dependsOn: [opts.choices_item as string]})
     log.decision = pick.answers
-    expect(Array.isArray(pick.answers)).toBe(true)
+    log.decision_items = pick.decision_items
+    expect(pick.decision_items?.[0]).toMatch(/^dec_/)
 
-    const items: unknown[] = []
-    for await (const it of hw.states.items(s.id, {limit: 5})) items.push(it)
-    log.items = items.length
-    expect(items.length).toBeGreaterThan(0)
+    const written = await hw.states.items.get(s.id, {format: 'json'})
+    expect(written.data?.some((i) => i.type === 'decision' && i.id === pick.decision_items?.[0])).toBe(true)
+    expect(written.data?.some((i) => i.type === 'choices' && i.id === opts.choices_item)).toBe(true)
+
+    const history: unknown[] = []
+    for await (const it of hw.states.history(s.id, {limit: 5})) history.push(it)
+    log.history = history.length
+    expect(history.length).toBeGreaterThan(0)
 
     const syn = await hw.states.synopsis(s.id)
     expect(syn).toBeTruthy()
 
-    await hw.states.premises.delete(s.id, 'pricing change scared renewals')
-    const after = await hw.states.proof(s.id)
-    expect(after.text).not.toContain('pricing change scared renewals')
+    await hw.states.items.delete(s.id, 'pricing change scared renewals')
+    const after = await hw.states.items.text(s.id)
+    expect(after).not.toContain('pricing change scared renewals')
   })
 
   it('streams one chat', async () => {
@@ -204,7 +223,7 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
   it('closes the state', async () => {
     expect(stateId).toBeDefined()
     await hw.states.delete(stateId as string)
-    const gone = await hw.states.premises.add(stateId as string, {key: 'after close', value: 'x'}).catch((e) => e)
+    const gone = await hw.states.items.add(stateId as string, {key: 'after close', value: 'x'}).catch((e) => e)
     log.after_close = gone instanceof HwAPIError ? {status: gone.status, message: gone.message} : gone
     stateId = undefined
   })

@@ -1,24 +1,24 @@
 from __future__ import annotations
 
-from typing import Any, Awaitable, Callable, Mapping, Optional, Sequence, Union, cast, overload
+from typing import Any, Awaitable, Callable, Mapping, Optional, Sequence, Union, cast
 
 from .._errors import HeadwatersError
 from .._model import as_face
-from .._shared import Req, RequestOptions, as_model, drop_none
+from .._shared import Req, RequestOptions, as_model, drop_none, seg
 from .._texts import DEFAULT_MAX_CALLS, named, strip_options
 from ..types import (
     GoalParams,
+    HistoryItem,
+    ItemInput,
+    ItemsFormat,
     PremiseEdit,
-    PremiseInput,
-    ProofFormat,
     RefineResult,
     RefineTree,
     StateDeleted,
-    StateItem,
-    StateItemsPage,
+    StateHistoryPage,
+    StateItems,
     StateListPage,
     StateObject,
-    StateProof,
     StateReply,
 )
 from ._core import AsyncCore, AsyncPager
@@ -54,68 +54,99 @@ def _obj(x: Any) -> dict[str, Any]:
     return x if isinstance(x, dict) else {}
 
 
-class AsyncPremises:
+class AsyncItems:
+    """The items of a state: its trees of premises, and the messages, decisions and choices
+    written to it."""
+
     def __init__(self, core: AsyncCore) -> None:
         self._core = core
-
-    @overload
-    async def add(self, state_id: str, premise: PremiseInput, *, options: Optional[RequestOptions] = None) -> StateReply: ...
-
-    @overload
-    async def add(
-        self, state_id: str, premise: Sequence[PremiseInput], *, options: Optional[RequestOptions] = None
-    ) -> list[StateReply]: ...
 
     async def add(
         self,
         state_id: str,
-        premise: Union[PremiseInput, Sequence[PremiseInput]],
+        item: Union[ItemInput, Sequence[ItemInput]],
         *,
         options: Optional[RequestOptions] = None,
-    ) -> Union[StateReply, list[StateReply]]:
-        """Add a premise, or several in order (one request each, as ``hwai state:add --jsonl``
-        sends them). Refused with a 409 when the key exists. Free."""
-        path = self._core.state_path(state_id, "/premises")
-        if isinstance(premise, Mapping):
-            return as_model(StateReply, await self._core.request(Req("POST", path, body=drop_none(premise), options=options)))
-        out = []
-        for p in premise:
-            out.append(as_model(StateReply, await self._core.request(Req("POST", path, body=drop_none(p), options=options))))
-        return out
+    ) -> StateReply:
+        """Add one item, or a list in one write (at most 20, in order, all or none: a later one
+        may name an earlier one). An item is a ``premise`` (a key that exists is a 409), a
+        ``message``, a ``decision`` or a ``choices`` record; with no ``type``, one with
+        ``content`` and no ``key`` is a message, anything else a premise. Free."""
+        path = self._core.state_path(state_id, "/items")
+        body: Any = drop_none(item) if isinstance(item, Mapping) else {"items": [drop_none(i) for i in item]}
+        return as_model(StateReply, await self._core.request(Req("POST", path, body=body, options=options)))
 
-    async def edit(self, state_id: str, edit: PremiseEdit, *, options: Optional[RequestOptions] = None) -> StateReply:
-        """Change one premise: a new value, a status, a test's run, a note (``note``), its
-        parent and the edge's weight (``p``, ``decision``, ``why``), its role, origin or
-        ``touches``. A field set to ``None`` is sent as null, which clears it (``role``,
-        ``origin``, ``touches``, ``refinement``). Refused with a 404 when it does not exist."""
-        data = await self._core.request(Req("PATCH", self._core.state_path(state_id, "/premises"), body=dict(edit), options=options))
-        return as_model(StateReply, data)
+    async def edit(
+        self, state_id: str, key: str, edit: PremiseEdit, *, options: Optional[RequestOptions] = None
+    ) -> StateReply:
+        """Change one premise: a new value, a status, a test's run, its parent and the edge's
+        weight (``p``, ``decision``, ``why``), its role, origin or ``touches``. A field set to
+        ``None`` is sent as null, which clears it. Only premises are edited; a 404 when there is
+        none with the key. A note is a message item: ``add(id, {"type": "message", "role":
+        "assistant", "content": ..., "about": key})``."""
+        path = self._core.state_path(state_id, f"/items/{seg(key)}")
+        return as_model(StateReply, await self._core.request(Req("PATCH", path, body=dict(edit), options=options)))
 
     async def delete(
         self, state_id: str, key: str, *, as_: Optional[str] = None, options: Optional[RequestOptions] = None
     ) -> StateReply:
-        """Remove a premise and its edges (its history keeps them). Nothing cascades.
+        """Remove a premise and its edges (the history keeps them). Nothing cascades.
         ``as_`` is sent as ``as``: who writes."""
-        data = await self._core.request(
-            Req("DELETE", self._core.state_path(state_id, "/premises"), query={"key": key, "as": as_}, options=options)
-        )
-        return as_model(StateReply, data)
+        path = self._core.state_path(state_id, f"/items/{seg(key)}")
+        return as_model(StateReply, await self._core.request(Req("DELETE", path, query={"as": as_}, options=options)))
 
     async def get(
         self,
         state_id: str,
-        key: str,
         *,
+        format: Optional[ItemsFormat] = None,
+        key: Optional[str] = None,
         depth: Optional[int] = None,
         up: Optional[bool] = None,
         query: Optional[str] = None,
         all: Optional[bool] = None,
-        format: Optional[ProofFormat] = None,
         options: Optional[RequestOptions] = None,
-    ) -> StateProof:
-        """One premise, its branch and its messages. GET .../premises."""
-        q = {"key": key, "depth": depth, "up": up, "query": query, "all": all, "format": format}
-        return as_model(StateProof, await self._core.request(Req("GET", self._core.state_path(state_id, "/premises"), query=q, options=options)))
+    ) -> StateItems:
+        """Read the trees: as text by default (the outline, then what would prove it), or json
+        (``data``: every item with its fields), problog or dot. ``key`` reads one branch
+        (``depth`` levels), or with ``up`` the path from its root down to it; ``query`` ranks
+        premises by meaning; ``all`` includes pruned ones. Format context is the state as a model
+        reads it: what to send it as the situation."""
+        q = {"format": format, "key": key, "depth": depth, "up": up, "query": query, "all": all}
+        return as_model(StateItems, await self._core.request(Req("GET", self._core.state_path(state_id, "/items"), query=q, options=options)))
+
+    async def text(
+        self,
+        state_id: str,
+        *,
+        key: Optional[str] = None,
+        depth: Optional[int] = None,
+        up: Optional[bool] = None,
+        query: Optional[str] = None,
+        all: Optional[bool] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> str:
+        """The state as text, the outline a person reads (``get`` with format text): whole, or
+        one branch."""
+        got = await self.get(state_id, format="text", key=key, depth=depth, up=up, query=query, all=all, options=options)
+        return got.text or ""
+
+    async def context(
+        self,
+        state_id: str,
+        *,
+        key: Optional[str] = None,
+        depth: Optional[int] = None,
+        up: Optional[bool] = None,
+        query: Optional[str] = None,
+        all: Optional[bool] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> str:
+        """The state as a model reads it (``get`` with format context): each premise with its
+        role, status and what it says, then the messages about them. What to send a model as
+        the situation: whole, or one branch."""
+        got = await self.get(state_id, format="context", key=key, depth=depth, up=up, query=query, all=all, options=options)
+        return got.text or ""
 
 
 class AsyncStates:
@@ -123,7 +154,7 @@ class AsyncStates:
 
     def __init__(self, core: AsyncCore) -> None:
         self._core = core
-        self.premises = AsyncPremises(core)
+        self.items = AsyncItems(core)
 
     async def create(
         self,
@@ -131,30 +162,24 @@ class AsyncStates:
         goal: Union[str, GoalParams, None] = None,
         name: Optional[str] = None,
         description: Optional[str] = None,
-        model: Optional[str] = None,
-        causes_visible: Optional[bool] = None,
         extra: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateObject:
-        """Open a state. With ``goal``, its goal premise is added once it is made, and the
-        reply to that write is on ``goal`` in the result. A string goal is its value, under
-        the key "goal"; a dict names the key. ``name`` (up to 128 characters) and ``description``
-        (up to 1024) let you find the state again with ``list(q=...)``. ``model`` is a face the state is for (``@face``);
-        without it the state takes any face. ``causes_visible`` (default true): with several
-        faces in one state, each face's history also shows the causes behind the other faces'
-        replies and decisions; false, only what they said and decided. Premises are written
-        with ``premises.add``."""
-        body = drop_none(
-            {"name": name, "description": description, "model": model, "causes_visible": causes_visible, **(extra or {})}
-        )
+        """Open a state: a ``name`` (up to 128 characters) and ``description`` (up to 1024) to
+        find it by with ``list(q=...)``. Its items are written with ``items.add``. With
+        ``goal``, a goal premise is added once it is made, and the reply to that write is on
+        ``goal`` in the result. A string goal is its value, under the key "goal"; a dict names
+        the key."""
+        body = drop_none({"name": name, "description": description, **(extra or {})})
         data = await self._core.request(Req("POST", "/v1/states", body=body, options=options))
         if not isinstance(data, dict) or not isinstance(data.get("id"), str):
             raise HeadwatersError(502, "The server returned no state id.", body=data)
         state = as_model(StateObject, data)
         if goal is None:
             return state
-        g: PremiseInput = {"key": "goal", "value": goal} if isinstance(goal, str) else cast(PremiseInput, dict(goal))
-        reply = await self.premises.add(state.id, {**g, "role": "goal"}, options=options)
+        g: dict[str, Any] = {"key": "goal", "value": goal} if isinstance(goal, str) else dict(cast(Mapping[str, Any], goal))
+        item = cast(ItemInput, {"type": "premise", **g, "value": g.get("value", g["key"]), "role": "goal"})
+        reply = await self.items.add(state.id, item, options=options)
         state.goal = reply
         return state
 
@@ -203,18 +228,19 @@ class AsyncStates:
         """Close the state: nothing more joins it. Its items go when it expires."""
         return as_model(StateDeleted, await self._core.request(Req("DELETE", self._core.state_path(state_id), options=options)))
 
-    async def proof(
+    async def fork(
         self,
         state_id: str,
         *,
-        format: Optional[ProofFormat] = None,
-        query: Optional[str] = None,
-        all: Optional[bool] = None,
+        at: Optional[str] = None,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
         options: Optional[RequestOptions] = None,
-    ) -> StateProof:
-        """The whole proof: text by default, or json, problog or dot. ``query`` ranks premises by meaning."""
-        q = {"format": format, "query": query, "all": all}
-        return as_model(StateProof, await self._core.request(Req("GET", self._core.state_path(state_id, "/proof"), query=q, options=options)))
+    ) -> StateObject:
+        """A copy of the state, up to and including the history item ``at`` (default
+        everything), with its own name and description (default the original's)."""
+        body = drop_none({"at": at, "name": name, "description": description})
+        return as_model(StateObject, await self._core.request(Req("POST", self._core.state_path(state_id, "/fork"), body=body, options=options)))
 
     async def synopsis(self, state_id: str, *, since: Optional[str] = None, options: Optional[RequestOptions] = None) -> dict[str, Any]:
         """What changed, in a few lines, since ``since`` (an item id) or from the start."""
@@ -222,7 +248,7 @@ class AsyncStates:
             await self._core.request(Req("GET", self._core.state_path(state_id, "/synopsis"), query={"since": since}, options=options))
         )
 
-    def items(
+    def history(
         self,
         state_id: str,
         *,
@@ -230,15 +256,15 @@ class AsyncStates:
         limit: int = 100,
         after: Optional[str] = None,
         options: Optional[RequestOptions] = None,
-    ) -> AsyncPager[StateItemsPage, StateItem]:
-        """The state's items: its history, read only. ``page()`` is one page; iterate it for
-        every item. Default order asc (oldest first), 100 a page."""
+    ) -> AsyncPager[StateHistoryPage, HistoryItem]:
+        """Every write to the state, in order: read only. ``page()`` is one page; iterate it
+        for every item. Default order asc (oldest first), 100 a page."""
         query: dict[str, Any] = {"order": order, "limit": limit, "after": after}
-        path = self._core.state_path(state_id, "/items")
+        path = self._core.state_path(state_id, "/history")
 
-        async def fetch(cursor: Optional[str]) -> StateItemsPage:
+        async def fetch(cursor: Optional[str]) -> StateHistoryPage:
             qq = {**query, "after": cursor} if cursor else query
-            return as_model(StateItemsPage, await self._core.request(Req("GET", path, query=qq, options=options)))
+            return as_model(StateHistoryPage, await self._core.request(Req("GET", path, query=qq, options=options)))
 
         return AsyncPager(
             fetch,
@@ -296,7 +322,9 @@ class AsyncStates:
     ) -> RefineResult:
         """Refine a premise with a face, as ``hwai state:refine`` does: a decision judges what
         it needs (AND conditions, OR meanings, one test, or the human), and the loop writes one
-        tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit).
+        tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit). The
+        face and the decisions read no state: each call is sent the state's text, and each
+        decision is written back as a decision item with what it depends on.
 
         Billed per call, and bounded: no model call is sent past ``max_calls`` (default 200;
         None for no limit), or once ``max_tokens`` (input and output together; default none)
@@ -392,9 +420,9 @@ class AsyncStates:
         max_tokens: Optional[int] = None,
         options: Optional[RequestOptions] = None,
     ) -> RefineResult:
-        """Rank an OR premise's candidates: a decision writes each one's p, which says which
-        to try first, as ``hwai state:decide`` does. It never prunes. Billed, bounded and
-        reported as ``refine`` is."""
+        """Rank an OR premise's candidates: a decision over its path and branch, written back as
+        a decision item, then each candidate's p on its edge, naming that item. The p says which
+        to try first; it never prunes. Billed, bounded and reported as ``refine`` is."""
         L = AsyncLoop(self._core, state_id, as_face(face), as_, max_calls=max_calls, max_tokens=max_tokens, options=options)
 
         async def go() -> list[str]:

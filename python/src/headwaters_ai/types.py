@@ -61,7 +61,8 @@ DecisionAnswer = _g.OpenAIDecisionAnswer
 JSONObject = dict[str, Any]
 
 PremiseStatus = Literal["stated", "verified", "assumed", "unresolved", "invalidated", "chosen", "pruned", "retracted"]
-ProofFormat = Literal["text", "json", "problog", "dot"]
+#: text: the outline, for a person. context: each premise with what it says, for a model.
+ItemsFormat = Literal["text", "context", "json", "problog", "dot"]
 
 
 class _Open(BaseModel):
@@ -69,30 +70,22 @@ class _Open(BaseModel):
 
 
 class WeighResult(_Open):
+    """With ``rank``: the candidates' weights as written, and the decision item that set them."""
+
     premise: Optional[str] = None
     kind: Optional[str] = None
-    edges: Optional[list[dict[str, Any]]] = None
     written: Optional[bool] = None
-    reason: Optional[str] = None
-    side_node: Optional[str] = None
     decision: Optional[str] = None
+    weights: Optional[dict[str, float]] = None
 
 
 class DecisionsResponse(_g.OpenAIDecisionsResponse):
-    """The decisions answer, with the fields the route sends that the published schema leaves out."""
+    """The decisions answer, with what ``maestro.decide`` adds when it writes back to a state."""
 
-    #: Each question's decision id (``dec_...``), to name in a depends_on.
-    decision_ids: Optional[dict[str, str]] = None
-    decisions_reopened: Optional[list[Any]] = None
+    #: With ``state_id``: the ids (``dec_...``) of the decision items written back, in question order.
+    decision_items: Optional[list[str]] = None
+    #: With ``rank``: the weights written.
     weigh: Optional[WeighResult] = None
-
-
-class WeighParams(TypedDict, total=False):
-    """In a state: weigh an OR premise's candidates, writing each one's p."""
-
-    premise: Required[str]
-    kind: Literal["or"]
-    # ``as``: who writes. A keyword in Python, so it is a key of the dict here.
 
 
 # ---- states (the schema leaves these bodies open) ---------------------------------------------
@@ -113,64 +106,127 @@ class WeightedInput(TypedDict, total=False):
 #: An input a premise reads: a key, plain or weighted.
 PremiseOn = Union[str, WeightedInput]
 
-#: One premise to add: POST /v1/states/{id}/premises. A dict, since its keys
-#: ``and``, ``or``, ``as`` and ``await`` are Python keywords.
-PremiseInput = TypedDict(
-    "PremiseInput",
+#: A premise to add (POST /v1/states/{id}/items): a node of a tree. One with no parent
+#: (``and`` / ``or``) is a root of its own. A dict, since its keys ``and``, ``or``, ``as`` and
+#: ``await`` are Python keywords.
+PremiseItemInput = TypedDict(
+    "PremiseItemInput",
     {
-        # Its key: plain text, 1 to 120 characters.
+        "type": Literal["premise"],
+        # Its key: plain text, 1 to 120 characters, unique in the state.
         "key": Required[str],
         # Its value: any JSON.
-        "value": Any,
+        "value": Required[Any],
         "description": str,
-        # goal or test. None: a fact, a leaf.
+        # goal or test. Left out: a fact.
         "role": Literal["goal", "test"],
         "status": PremiseStatus,
         "origin": Literal["human", "agent", "tool", "web"],
-        # The parent it is a sub-goal of (AND).
+        # Its parent's key, as a sub-goal (AND). A premise has one parent.
         "and": str,
-        # The parent it is a candidate for (OR).
+        # Its parent's key, as a candidate (OR). A premise has one parent.
         "or": str,
-        # The inputs it reads (support, not refinement): keys, each plain or weighted.
+        # The inputs it reads (support, not a parent): keys, each plain or weighted.
         "on": list[PremiseOn],
         # What it waits on: human, environment, a test's key, or none.
         "await": str,
-        # The human's words it comes from, as they said them.
+        # The human's words, stored once as a message and linked.
         "said": str,
         # Who writes: a write into a branch another has claimed is refused (409).
         "as": str,
         # The weight of the edge from its parent, 0 to 1: under an ``and`` parent its
-        # importance, under an ``or`` parent its probability (the reply's ``warnings`` says
-        # when an ``or`` parent's children's ``p`` do not sum to 1).
+        # importance, under an ``or`` parent its probability.
         "p": float,
-        # The decision id that set ``p``.
+        # The decision item that set ``p``.
         "decision": str,
         # Why the edge holds.
         "why": str,
-        # The resources working on it touches (a repo, a file): two that share one are not
-        # worked in parallel. None clears it.
+        # The resources working on it touches (a repo, a file).
         "touches": Optional[list[str]],
     },
     total=False,
 )
 
-#: A partial update of one premise: PATCH /v1/states/{id}/premises.
+
+class TextPart(TypedDict):
+    type: Literal["input_text", "output_text", "text"]
+    text: str
+
+
+#: A message: the human's words (``user``, the default) or the agent's note (``assistant``),
+#: linked to premises by ``about``.
+MessageItemInput = TypedDict(
+    "MessageItemInput",
+    {
+        "type": Required[Literal["message"]],
+        "role": Literal["user", "assistant"],
+        "content": Required[Union[str, list[TextPart]]],
+        # The premise keys it is about; it is shown with them.
+        "about": Union[str, list[str]],
+        "as": str,
+    },
+    total=False,
+)
+
+#: A decision the client made, written back. It gets a ``dec_...`` id.
+DecisionItemInput = TypedDict(
+    "DecisionItemInput",
+    {
+        "type": Required[Literal["decision"]],
+        "question": Required[str],
+        "options": Required[list[str]],
+        # The option chosen: one of ``options``. Stored as sent, never taken from ``p``.
+        "chosen": str,
+        # Each option's probability.
+        "p": dict[str, float],
+        # What it rests on: premise keys, decision, choices and option ids.
+        "depends_on": list[str],
+        "why": str,
+        "model": str,
+        "as": str,
+    },
+    total=False,
+)
+
+
+class ChoiceParam(TypedDict, total=False):
+    name: Required[str]
+    description: str
+
+
+#: Options the client was given, written back. It gets a ``cho_...`` id, each option an ``opt_...`` id.
+ChoicesItemInput = TypedDict(
+    "ChoicesItemInput",
+    {
+        "type": Required[Literal["choices"]],
+        "question": str,
+        "options": Required[list[Union[str, ChoiceParam]]],
+        "about": Union[str, list[str]],
+        "depends_on": list[str],
+        "model": str,
+        "as": str,
+    },
+    total=False,
+)
+
+#: One item to add: POST /v1/states/{id}/items.
+ItemInput = Union[PremiseItemInput, MessageItemInput, DecisionItemInput, ChoicesItemInput]
+
+#: A partial update of one premise: PATCH /v1/states/{id}/items/{key}. Only premises are edited.
+#: A field set to None is sent as null, which clears it.
 PremiseEdit = TypedDict(
     "PremiseEdit",
     {
-        "key": Required[str],
         "value": Any,
-        # A new key: references follow.
+        # A new key: its edges, claims and messages follow.
         "to": str,
         "status": PremiseStatus,
         "description": str,
         "await": str,
         # A test's run: the candidate it ran on.
         "tested": str,
-        # A test's run: what it found.
+        # A test's run: what it showed, a message linked to the test.
         "evidence": str,
-        # A message linked to it.
-        "note": str,
         # Replaces its inputs.
         "on": list[PremiseOn],
         "refinement": Optional[Literal["complete", "incomplete"]],
@@ -180,13 +236,13 @@ PremiseEdit = TypedDict(
         "as": str,
         # Switches every child of this premise to that operator at once.
         "op": Literal["and", "or"],
-        # A parent's key: moves it there, as a sub-goal.
+        # A parent's key: moves it there, off the parent it had, as a sub-goal.
         "and": str,
-        # A parent's key: moves it there, as a candidate.
+        # A parent's key: moves it there, off the parent it had, as a candidate.
         "or": str,
         # A new weight for the edge from its parent.
         "p": float,
-        # The decision id that set ``p``.
+        # The decision item that set ``p``.
         "decision": str,
         # Why the edge holds.
         "why": str,
@@ -210,34 +266,65 @@ class GoalParams(TypedDict, total=False):
     description: str
 
 
+class StateItem(_Open):
+    """An item of the state, as GET /items shows it: a ``premise`` (``key``, ``value``, ``op``,
+    ``children``, ``candidates``, ``next_to_try``, ...), a ``message`` (``role``, ``content``,
+    ``about``), a ``decision`` (``question``, ``options``, ``chosen``, ``p``, ``depends_on``,
+    ``status``) or a ``choices`` record (``question``, ``options`` with ids). Every field is
+    kept; those named here are the ones most read."""
+
+    type: str = ""
+    #: A message, decision or choices record's id; premises are named by ``key``.
+    id: Optional[str] = None
+    key: Optional[str] = None
+    value: Any = None
+    role: Optional[str] = None
+    status: Optional[str] = None
+    parent: Optional[str] = None
+    op: Optional[str] = None
+    children: Optional[list[str]] = None
+    candidates: Optional[list[str]] = None
+    next_to_try: Optional[str] = None
+    #: A premise's edge weight (a number), or a decision's p of each option (a dict).
+    p: Any = None
+    about: Optional[list[str]] = None
+    content: Any = None
+    question: Optional[str] = None
+    options: Any = None
+    chosen: Optional[str] = None
+    depends_on: Optional[list[str]] = None
+
+
 class StateReply(_Open):
-    """What a state write answers. ``text`` is the result and the proof's last line."""
+    """What a state write answers. ``text`` is the result and the trees' last lines."""
 
     object: str = "state.reply"
     result: Optional[str] = None
     text: str = ""
     summary: Optional[list[str]] = None
-    premise: Optional[dict[str, Any]] = None
+    #: On an add: each item written, as GET shows it, in order.
+    items: Optional[list[StateItem]] = None
+    #: On an edit: the premise as it is now.
+    item: Optional[StateItem] = None
     claim: Optional[dict[str, Any]] = None
     released: Any = None
-    #: On a premise add or edit: every status the write moved (an invalidation spreads along
-    #: the edges), each ``{kind, key | id, from, to, because}``.
+    #: On an add or edit: every status the write moved (an invalidation spreads along the
+    #: edges), each ``{kind, key | id, from, to, because}``.
     status_changes: Optional[list[dict[str, Any]]] = None
-    #: On a premise add or edit: what holds but looks wrong, such as an ``or`` parent's
-    #: children's ``p`` not summing to 1. Never a refusal.
+    #: On an add or edit: what holds but looks wrong, such as an ``or`` parent's children's
+    #: ``p`` not summing to 1. Never a refusal.
     warnings: Optional[list[str]] = None
-    #: On a premise add or edit: each earlier decision made while a value it changes held
-    #: another. Nothing is decided again.
-    decisions_made_under_old_values: Optional[list[dict[str, Any]]] = None
 
 
-class StateProof(_Open):
-    """A state's proof as text, ProbLog or dot. With format json, the raw fields instead."""
+class StateItems(_Open):
+    """The state's trees. As text (or context, problog, dot): ``text``. As json: ``data``, every item
+    with its fields, and ``summary``; with ``query``, ``matches`` too."""
 
     object: Optional[str] = None
     format: Optional[str] = None
     text: Optional[str] = None
-    premises: Optional[list[dict[str, Any]]] = None
+    data: Optional[list[StateItem]] = None
+    summary: Optional[list[str]] = None
     matches: Optional[list[dict[str, Any]]] = None
 
 
@@ -258,7 +345,9 @@ class StateDeleted(_Open):
     deleted: bool = False
 
 
-class StateItem(_Open):
+class HistoryItem(_Open):
+    """One write in the state's history."""
+
     id: str
     type: Optional[str] = None
 
@@ -273,32 +362,30 @@ class StateListPage(_Open):
     has_more: Optional[bool] = None
 
 
-class StateItemsPage(_Open):
+class StateHistoryPage(_Open):
     object: Optional[str] = None
-    data: list[StateItem] = []
+    data: list[HistoryItem] = []
     first_id: Optional[str] = None
     last_id: Optional[str] = None
     has_more: Optional[bool] = None
-    premises: Optional[dict[str, Any]] = None
 
 
 # ---- choices ----------------------------------------------------------------------------------
 
 
 class ChoiceOption(_Open):
-    #: With a state and a question: its id (``opt_...``), to name in a depends_on.
+    #: Written back to a state: its id (``opt_...``), for a premise's ``on`` or a decision's ``depends_on``.
     id: Optional[str] = None
     name: str
     description: str
-    premise: Optional[str] = None
 
 
 class ChoicesResponse(_Open):
     object: Optional[str] = None
     model: Optional[str] = None
     choices: Optional[list[ChoiceOption]] = None
+    #: Written back to a state: the choices item's id (``cho_...``).
     choices_item: Optional[str] = None
-    into: Optional[dict[str, Any]] = None
     question: Optional[str] = None
     alternatives: Optional[list[str]] = None
     warnings: Optional[list[str]] = None

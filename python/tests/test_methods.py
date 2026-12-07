@@ -37,52 +37,55 @@ class Case:
 CASES = [
     # ---- states
     Case("states.create", lambda hw: hw.states.create(), "POST", "/v1/states", body={}, reply={"id": S}),
-    Case("states.create with model", lambda hw: hw.states.create(model="@alice", causes_visible=False), "POST", "/v1/states", body={"model": "@alice", "causes_visible": False}, reply={"id": S}),
     Case("states.create with name", lambda hw: hw.states.create(name="Dinner", description="For six"), "POST", "/v1/states", body={"name": "Dinner", "description": "For six"}, reply={"id": S}),
     Case("states.update", lambda hw: hw.states.update(S, name="Lease", description=""), "PATCH", f"/v1/states/{S}", body={"name": "Lease", "description": ""}, reply={"id": S}),
     Case("states.list", lambda hw: hw.states.list().page(), "GET", "/v1/states", query={}, reply={"data": [], "has_more": False}),
     Case("states.list search", lambda hw: hw.states.list(q="dinner friday", limit=20).page(), "GET", "/v1/states", query={"q": "dinner friday", "limit": "20"}, reply={"data": [], "has_more": False}),
     Case("states.get", lambda hw: hw.states.get(S), "GET", f"/v1/states/{S}", reply={"id": S}),
     Case("states.delete", lambda hw: hw.states.delete(S), "DELETE", f"/v1/states/{S}", no_body=True),
-    Case("states.proof", lambda hw: hw.states.proof(S), "GET", f"/v1/states/{S}/proof", query={}),
-    Case("states.proof json", lambda hw: hw.states.proof(S, format="json", all=True, query="renewals"), "GET", f"/v1/states/{S}/proof", query={"format": "json", "all": "true", "query": "renewals"}),
     Case("states.synopsis", lambda hw: hw.states.synopsis(S, since="itm_1"), "GET", f"/v1/states/{S}/synopsis", query={"since": "itm_1"}),
-    Case("states.items", lambda hw: hw.states.items(S).page(), "GET", f"/v1/states/{S}/items", query={"order": "asc", "limit": "100"}, reply={"data": [], "has_more": False}),
-    Case("states.items desc", lambda hw: hw.states.items(S, order="desc", limit=5).page(), "GET", f"/v1/states/{S}/items", query={"order": "desc", "limit": "5"}, reply={"data": [], "has_more": False}),
+    Case("states.history", lambda hw: hw.states.history(S).page(), "GET", f"/v1/states/{S}/history", query={"order": "asc", "limit": "100"}, reply={"data": [], "has_more": False}),
+    Case("states.history desc", lambda hw: hw.states.history(S, order="desc", limit=5).page(), "GET", f"/v1/states/{S}/history", query={"order": "desc", "limit": "5"}, reply={"data": [], "has_more": False}),
+    Case("states.fork", lambda hw: hw.states.fork(S, at="itm_9", name="copy"), "POST", f"/v1/states/{S}/fork", body={"at": "itm_9", "name": "copy"}, reply={"id": "fs_2"}),
     Case("states.claim", lambda hw: hw.states.claim(S, key="goal", agent="ada", ttl_seconds=60), "POST", f"/v1/states/{S}/claim", body={"key": "goal", "agent": "ada", "ttl_seconds": 60}, reply=REPLY),
     Case("states.release", lambda hw: hw.states.release(S, key="goal"), "POST", f"/v1/states/{S}/release", body={"key": "goal"}, reply=REPLY),
     Case("states.release_all", lambda hw: hw.states.release_all(S, agent="ada"), "POST", f"/v1/states/{S}/release-all", body={"agent": "ada"}, reply=REPLY),
     Case("states.release_all, the header names the agent", lambda hw: hw.states.release_all(S), "POST", f"/v1/states/{S}/release-all", body={}, reply=REPLY),
-    Case("premises.add", lambda hw: hw.states.premises.add(S, {"key": "renewals broke", "value": "after the move", "or": "goal", "on": None}), "POST", f"/v1/states/{S}/premises", body={"key": "renewals broke", "value": "after the move", "or": "goal"}, reply=REPLY),
+    Case("items.add a premise", lambda hw: hw.states.items.add(S, {"key": "renewals broke", "value": "after the move", "or": "goal", "on": None}), "POST", f"/v1/states/{S}/items", body={"key": "renewals broke", "value": "after the move", "or": "goal"}, reply=REPLY),
     Case(
-        "premises.add weighted",
-        lambda hw: hw.states.premises.add(S, {"key": "fish", "value": "grilled", "or": "the menu", "p": 0.6, "decision": "dec_1", "why": "they like fish", "on": ["budget", {"key": "opt_2", "p": 0.4}], "touches": ["kitchen"]}),
+        "items.add a weighted premise",
+        lambda hw: hw.states.items.add(S, {"type": "premise", "key": "fish", "value": "grilled", "or": "the menu", "p": 0.6, "decision": "dec_1", "why": "they like fish", "on": ["budget", {"key": "opt_2", "p": 0.4}], "touches": ["kitchen"]}),
         "POST",
-        f"/v1/states/{S}/premises",
-        body={"key": "fish", "value": "grilled", "or": "the menu", "p": 0.6, "decision": "dec_1", "why": "they like fish", "on": ["budget", {"key": "opt_2", "p": 0.4}], "touches": ["kitchen"]},
+        f"/v1/states/{S}/items",
+        body={"type": "premise", "key": "fish", "value": "grilled", "or": "the menu", "p": 0.6, "decision": "dec_1", "why": "they like fish", "on": ["budget", {"key": "opt_2", "p": 0.4}], "touches": ["kitchen"]},
         reply=REPLY,
     ),
-    Case("premises.edit note", lambda hw: hw.states.premises.edit(S, {"key": "goal", "note": "check the processor"}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "note": "check the processor"}, reply=REPLY),
-    Case("premises.edit sends None as null", lambda hw: hw.states.premises.edit(S, {"key": "goal", "role": None, "origin": "human", "touches": None, "p": 0.5}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "role": None, "origin": "human", "touches": None, "p": 0.5}, reply=REPLY),
-    Case("premises.edit", lambda hw: hw.states.premises.edit(S, {"key": "goal", "status": "verified", "evidence": "logs"}), "PATCH", f"/v1/states/{S}/premises", body={"key": "goal", "status": "verified", "evidence": "logs"}, reply=REPLY),
-    Case("premises.delete", lambda hw: hw.states.premises.delete(S, "old key", as_="ada"), "DELETE", f"/v1/states/{S}/premises", query={"key": "old key", "as": "ada"}, no_body=True, reply=REPLY),
-    Case("premises.get", lambda hw: hw.states.premises.get(S, "goal", depth=2, up=True), "GET", f"/v1/states/{S}/premises", query={"key": "goal", "depth": "2", "up": "true"}),
+    Case("items.add a message", lambda hw: hw.states.items.add(S, {"type": "message", "role": "assistant", "content": "check the processor", "about": "goal"}), "POST", f"/v1/states/{S}/items", body={"type": "message", "role": "assistant", "content": "check the processor", "about": "goal"}, reply=REPLY),
+    Case(
+        "items.add a batch: a decision and a choices record",
+        lambda hw: hw.states.items.add(S, [
+            {"type": "decision", "question": "Which first?", "options": ["logs", "ask"], "chosen": "logs", "p": {"logs": 0.8, "ask": 0.2}, "depends_on": ["goal"]},
+            {"type": "choices", "question": "What to check?", "options": [{"name": "logs", "description": "read the logs"}, "ask support"], "about": "goal"},
+        ]),
+        "POST",
+        f"/v1/states/{S}/items",
+        body={"items": [
+            {"type": "decision", "question": "Which first?", "options": ["logs", "ask"], "chosen": "logs", "p": {"logs": 0.8, "ask": 0.2}, "depends_on": ["goal"]},
+            {"type": "choices", "question": "What to check?", "options": [{"name": "logs", "description": "read the logs"}, "ask support"], "about": "goal"},
+        ]},
+        reply=REPLY,
+    ),
+    Case("items.edit, the key in the path", lambda hw: hw.states.items.edit(S, "a/b c", {"status": "verified", "evidence": "logs"}), "PATCH", f"/v1/states/{S}/items/a/b c", body={"status": "verified", "evidence": "logs"}, reply=REPLY),
+    Case("items.edit sends None as null", lambda hw: hw.states.items.edit(S, "goal", {"role": None, "origin": "human", "touches": None, "p": 0.5}), "PATCH", f"/v1/states/{S}/items/goal", body={"role": None, "origin": "human", "touches": None, "p": 0.5}, reply=REPLY),
+    Case("items.delete", lambda hw: hw.states.items.delete(S, "old key", as_="ada"), "DELETE", f"/v1/states/{S}/items/old key", query={"as": "ada"}, no_body=True, reply=REPLY),
+    Case("items.get", lambda hw: hw.states.items.get(S), "GET", f"/v1/states/{S}/items", query={}),
+    Case("items.get a branch as json", lambda hw: hw.states.items.get(S, key="goal", depth=2, format="json", all=True), "GET", f"/v1/states/{S}/items", query={"format": "json", "key": "goal", "depth": "2", "all": "true"}),
+    Case("items.get a search", lambda hw: hw.states.items.get(S, query="renewals", up=True, key="goal"), "GET", f"/v1/states/{S}/items", query={"key": "goal", "up": "true", "query": "renewals"}),
+    Case("items.context", lambda hw: hw.states.items.context(S, key="goal", depth=1), "GET", f"/v1/states/{S}/items", query={"format": "context", "key": "goal", "depth": "1"}, reply={"text": "t"}),
+    Case("items.text", lambda hw: hw.states.items.text(S, key="goal", up=True), "GET", f"/v1/states/{S}/items", query={"format": "text", "key": "goal", "up": "true"}, reply={"text": "t"}),
     # ---- maestro
-    Case("maestro.choices in a state", lambda hw: hw.maestro.choices(face="@seed~product-manager", state_id=S, question="What to check first?"), "POST", "/v1/choices", body={"model": "@seed~product-manager:maestro-1", "state_id": S, "instructions": "What to check first?"}),
     Case("maestro.choices stateless", lambda hw: hw.maestro.choices(face="alice", state="A dinner for six", max_choices=3, fast=True), "POST", "/v1/choices", body={"model": "@alice:maestro-1-fast/choices", "state": "A dinner for six", "max_choices": 3}),
     Case("maestro.choices full model", lambda hw: hw.maestro.choices(face="@alice:maestro-1/choices", state="x"), "POST", "/v1/choices", body={"model": "@alice:maestro-1/choices", "state": "x"}),
-    Case(
-        "maestro.decide with options",
-        lambda hw: hw.maestro.decide(face="@seed~senior-software-engineer", state_id=S, options=[{"name": "logs", "description": "read the logs"}, ChoiceOption(name="ask", description="ask support")]),
-        "POST",
-        "/v1/decisions",
-        body={
-            "model": "@seed~senior-software-engineer:maestro-1/jev-latest",
-            "state_id": S,
-            "questions": [{"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
-        },
-        reply={"model": "m", "answers": [], "usage": {}},
-    ),
     Case(
         "maestro.decide stateless",
         lambda hw: hw.maestro.decide(face="@alice", decoder="clef", input="A grant due in an hour", questions=[{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}]),
@@ -90,7 +93,6 @@ CASES = [
         "/v1/decisions",
         body={"model": "@alice:maestro-1/clef", "input": "A grant due in an hour", "questions": [{"type": "predicate", "name": "signs", "instructions": "Does the speaker sign?"}]},
     ),
-    Case("maestro.decide weigh", lambda hw: hw.maestro.decide(face="@alice", state_id=S, weigh={"premise": "menu"}), "POST", "/v1/decisions", body={"model": "@alice:maestro-1/jev-latest", "state_id": S, "weigh": {"kind": "or", "premise": "menu"}}),
     # ---- chat
     Case(
         "chat.completions.create passes Headwaters-only fields",
@@ -176,26 +178,97 @@ def test_create_with_a_goal_adds_the_goal_premise(api: Api) -> None:
     s = run(hw.states.create(goal="Find why churn jumped in October"))
     assert s.id == S
     assert s.goal is not None and s.goal.text == "ok"
-    assert [f"{x.method} {x.path}" for x in api.sent] == ["POST /v1/states", f"POST /v1/states/{S}/premises"]
+    assert [f"{x.method} {x.path}" for x in api.sent] == ["POST /v1/states", f"POST /v1/states/{S}/items"]
     assert api.sent[0].body == {}
-    assert api.sent[1].body == {"key": "goal", "value": "Find why churn jumped in October", "role": "goal"}
+    assert api.sent[1].body == {"type": "premise", "key": "goal", "value": "Find why churn jumped in October", "role": "goal"}
 
 
-def test_premises_add_with_a_list_sends_one_request_each_in_order(api: Api) -> None:
+def test_a_key_goes_in_the_path_encoded(api: Api) -> None:
     hw = api.client([json_reply(REPLY)])
-    out = run(hw.states.premises.add(S, [{"key": "a", "or": "goal"}, {"key": "b", "and": "goal"}]))
-    assert len(out) == 2
-    assert [x.body for x in api.sent] == [{"key": "a", "or": "goal"}, {"key": "b", "and": "goal"}]
+    run(hw.states.items.edit(S, "a/b c", {"status": "verified"}))
+    assert api.sent[0].url.raw_path.decode() == f"/v1/states/{S}/items/a%2Fb%20c"
 
 
-def test_items_page_with_after_until_has_more_is_false(api: Api) -> None:
+def test_maestro_choices_in_a_state_sends_its_text_then_writes_the_options_back(api: Api) -> None:
+    hw = api.client(
+        [
+            json_reply({"object": "state.items", "text": "1 goal"}),
+            json_reply({"choices": [{"name": "logs", "description": "read the logs"}]}),
+            json_reply({"object": "state.reply", "items": [{"type": "choices", "id": "cho_1", "options": [{"id": "opt_1"}]}]}),
+        ]
+    )
+    r = run(hw.maestro.choices(face="@seed~product-manager", state_id=S, question="What to check first?", as_="ada"))
+    s = api.sent
+    assert s[0].path == f"/v1/states/{S}/items" and s[0].query == {"format": "context"}
+    assert s[1].body == {"model": "@seed~product-manager:maestro-1", "state": "1 goal", "instructions": "What to check first?"}
+    assert s[2].body == {"type": "choices", "model": "@seed~product-manager:maestro-1", "options": [{"name": "logs", "description": "read the logs"}], "question": "What to check first?", "as": "ada"}
+    assert r.choices_item == "cho_1" and r.choices[0].id == "opt_1"
+
+
+def test_maestro_choices_for_a_premise_shows_the_path_down_and_writes_nothing(api: Api) -> None:
+    hw = api.client([json_reply({"text": "1 goal"}), json_reply({"choices": [{"name": "x", "description": "y"}]})])
+    run(hw.maestro.choices(face="@a", state_id=S, premise="goal"))
+    assert len(api.sent) == 2
+    assert api.sent[0].query == {"format": "context", "key": "goal", "up": "true"}
+
+
+def test_maestro_decide_in_a_state_sends_its_text_and_writes_each_answer_back(api: Api) -> None:
+    hw = api.client(
+        [
+            json_reply({"text": "1 goal"}),
+            json_reply({"model": "m", "answers": [{"name": "pick", "type": "choice", "choice": "logs", "probabilities": [{"value": "logs", "probability": 0.8}, {"value": "ask", "probability": 0.2}]}], "usage": {}}),
+            json_reply({"object": "state.reply", "items": [{"type": "decision", "id": "dec_1"}]}),
+        ]
+    )
+    r = run(
+        hw.maestro.decide(
+            face="@seed~senior-software-engineer",
+            state_id=S,
+            depends_on=["goal"],
+            options=[{"name": "logs", "description": "read the logs"}, ChoiceOption(name="ask", description="ask support")],
+        )
+    )
+    s = api.sent
+    assert s[1].body == {
+        "model": "@seed~senior-software-engineer:maestro-1/jev-latest",
+        "input": "1 goal",
+        "questions": [{"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
+    }
+    assert s[2].body == {"items": [{"type": "decision", "question": "Which of these would you pick?", "options": ["logs", "ask"], "chosen": "logs",
+                                    "p": {"logs": 0.8, "ask": 0.2}, "model": "@seed~senior-software-engineer:maestro-1/jev-latest", "depends_on": ["goal"]}]}
+    assert r.decision_items == ["dec_1"]
+
+
+def test_maestro_decide_rank_writes_the_ranking_back_and_each_p(api: Api) -> None:
+    hw = api.client(
+        [
+            json_reply({"data": [{"type": "premise", "key": "menu", "op": "or", "candidates": ["a", "b"]}, {"type": "premise", "key": "a"}, {"type": "premise", "key": "b"}]}),
+            json_reply({"text": "up"}),
+            json_reply({"text": "branch"}),
+            json_reply({"model": "m", "answers": [{"name": "rank", "type": "choice", "choice": "b", "probabilities": [{"value": "a", "probability": 0.4}, {"value": "b", "probability": 0.6}]}], "usage": {}}),
+            json_reply({"items": [{"type": "decision", "id": "dec_7"}]}),
+            json_reply(REPLY),
+            json_reply(REPLY),
+        ]
+    )
+    r = run(hw.maestro.decide(face="@alice", state_id=S, rank="menu"))
+    s = api.sent
+    assert s[3].body["input"] == "up\n\nbranch"
+    assert [(x.method, x.path, x.body) for x in s[5:]] == [
+        ("PATCH", f"/v1/states/{S}/items/a", {"p": 0.4, "decision": "dec_7"}),
+        ("PATCH", f"/v1/states/{S}/items/b", {"p": 0.6, "decision": "dec_7"}),
+    ]
+    assert r.weigh is not None and r.weigh.weights == {"a": 0.4, "b": 0.6} and r.weigh.decision == "dec_7"
+
+
+def test_history_pages_with_after_until_has_more_is_false(api: Api) -> None:
     hw = api.client(
         [
             json_reply({"data": [{"id": "i1"}, {"id": "i2"}], "has_more": True, "last_id": "i2"}),
             json_reply({"data": [{"id": "i3"}], "has_more": False, "last_id": "i3"}),
         ]
     )
-    assert [i.id for i in collect(hw.states.items(S))] == ["i1", "i2", "i3"]
+    assert [i.id for i in collect(hw.states.history(S))] == ["i1", "i2", "i3"]
     assert api.sent[1].query == {"order": "asc", "limit": "100", "after": "i2"}
 
 
@@ -261,7 +334,7 @@ def test_base_url_is_read_from_the_environment(api: Api, monkeypatch: pytest.Mon
 
 def test_the_agent_goes_on_state_requests_only(api: Api) -> None:
     hw = api.client([json_reply(REPLY), json_reply({"data": []})], agent="ada-9")
-    run(hw.states.premises.add(S, {"key": "a"}))
+    run(hw.states.items.add(S, {"key": "a", "value": 1}))
     run(hw.models.list())
     assert api.sent[0].headers["x-headwaters-agent"] == "ada-9"
     assert "x-headwaters-session" not in api.sent[0].headers

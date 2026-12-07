@@ -1,15 +1,16 @@
 /**
  * Lifted from the CLI's (hwai) refine loop (state:refine, state:choices and state:decide), with
- * its texts and order unchanged. A fixed loop of billed calls to
- * /v1/choices and /v1/decisions, writing into the state through its CRUD routes. /v1/states
- * itself calls no model.
+ * its texts and order unchanged. A fixed loop of billed calls to /v1/choices and /v1/decisions,
+ * which read no state: the loop reads the state as a model reads it (GET /v1/states/{id}/items,
+ * format context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
+ * the decisions it made, each with what it depends on). /v1/states itself calls no model.
  *
  * The loop (keep its order and texts as they are unless a change is measured):
  *   what it needs: a decision judges whether the premise needs AND (conditions that must all
  *       hold), OR (its meanings), a single test, or the human;
  *   AND the face proposes the conditions (shown the premise, not its children); a proposal is
  *       kept only if it passes BOTH judges, necessity and the gate (predicates on clef); then
- *       the server's duplicate matcher writes what was kept; the gap check proposes what the
+ *       what was kept is written, less what matches a child already there by key or text; the gap check proposes what the
  *       listed conditions leave out, judged the same way, at most 3 rounds; each new sub-goal
  *       that only the human can settle awaits them, with a question for them;
  *   OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
@@ -102,18 +103,17 @@ export function named(question: string): string {
   return `${question}\n${NAME_LINE}`
 }
 
-/** Is a proposal the same condition as a premise elsewhere in the state? */
-export const SAME = 'Is "{a}" the same condition as "{b}"?'
-
 export const AT = 0.5
 /** No clear winner among the candidates: the top p below this, or a lead under CLEAR_MARGIN. */
 export const CLEAR_P = 0.6
 export const CLEAR_MARGIN = 0.2
-/** The duplicate matcher's bar (choices.SIMILAR_AT), for "Reads:" names and a repeated test. */
+/** The search's bar for a match: a "Reads:" name, a repeated test. */
 export const SIMILAR_AT = 0.85
 export const DECISION_MODEL = 'jev-latest'
 export const CONDITION_MODEL = 'clef'
 const MAX_PREDICATES = 10
+/** The most items one POST .../items writes (all or none). */
+const MAX_BATCH = 20
 /** The most model calls one refine, choices or rank may send, unless the caller says otherwise. */
 export const DEFAULT_MAX_CALLS = 200
 
@@ -233,8 +233,46 @@ export function clearWinner(probs: Map<string, number>): string | undefined {
 export type Premise = {
   key: string; number: string | null; value: unknown; role: string | null; origin: string | null;
   status: string; truth: string; op: string | null; children: string[]; on: string[];
-  refinement: string | null; await: string | null
-  messages?: Array<{kind: string | null; author: string}>
+  refinement: string | null; await: string | null; candidates?: string[] | null; next_to_try?: string | null
+  /** The messages about it (message items whose `about` names it). */
+  messages?: Array<{role: string; author: string}>
+}
+
+/** An answered /v1/decisions question as a `decision` item to write back: its options, the
+ * one chosen and each one's p (as the MCP server writes them). Undefined for an answer with none. */
+export function writtenBack(q: Record<string, unknown>, ans: Record<string, unknown>): Record<string, unknown> | undefined {
+  let options: string[]
+  let p: Map<string, number>
+  let chosen: string | undefined
+  const probs = (x: unknown, name: string) => new Map(((x as Array<Record<string, unknown>>) ?? [])
+    .filter((e) => typeof e?.probability === 'number').map((e) => [String(e[name]), e.probability as number]))
+  if (q.type === 'choice') {
+    options = ((q.choices as Array<{value: string}>) ?? []).map((c) => String(c.value))
+    p = probs(ans.probabilities, 'value')
+    chosen = typeof ans.choice === 'string' ? ans.choice : undefined
+  } else if (q.type === 'predicate') {
+    const x = probability(ans.probability)
+    if (x === undefined) return undefined
+    options = ['true', 'false']
+    p = new Map([['true', x], ['false', Math.round((1 - x) * 1e6) / 1e6]])
+    chosen = x >= 0.5 ? 'true' : 'false'
+  } else if (q.type === 'score') {
+    options = ((q.levels as Array<{label: string}>) ?? []).map((l) => String(l.label))
+    p = probs(ans.probabilities, 'label')
+    chosen = byP(p)[0]
+  } else {
+    return undefined
+  }
+  const kept = [...p.entries()].filter(([k]) => options.includes(k))
+  if (options.length === 0 || kept.length === 0) return undefined
+  return {type: 'decision', question: instructionsOf(q), options,
+    ...(chosen !== undefined && options.includes(chosen) ? {chosen} : {}), p: Object.fromEntries(kept)}
+}
+
+function instructionsOf(q: Record<string, unknown>): string {
+  const i = q.instructions
+  const t = Array.isArray(i) ? i.map((x) => (x && typeof x === 'object' ? String((x as {text?: unknown}).text ?? '') : String(x))).join(' ') : i
+  return String(t || q.name || 'the decision')
 }
 
 /** Every call the loop makes, and what it wrote; `log` gets one line per step. */
@@ -273,6 +311,15 @@ export class Loop {
     return `${STATES_PATH}/${seg(this.sid)}${route}`
   }
 
+  /** .../items/{key}, the key encoded: a key may hold a `/`. */
+  item(key: string): string {
+    return this.state(`/items/${seg(key)}`)
+  }
+
+  private by(): Record<string, string> {
+    return this.as ? {as: this.as} : {}
+  }
+
   async send(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', p: string,
     opts: {body?: Record<string, unknown>; params?: Record<string, string>} = {}): Promise<Record<string, unknown>> {
     const model = p === '/v1/choices' || p === '/v1/decisions'
@@ -291,18 +338,43 @@ export class Loop {
 
   /** Every premise, by key: a Map, so a key like "constructor" is only ever a premise's. */
   async premises(): Promise<Map<string, Premise>> {
-    const d = await this.send('GET', this.state('/proof'), {params: {format: 'json', all: 'true'}})
+    const d = await this.send('GET', this.state('/items'), {params: {format: 'json', all: 'true'}})
     const out = new Map<string, Premise>()
-    for (const p of (d.premises as Premise[]) ?? []) out.set(p.key, p)
+    const data = (d.data as Array<Record<string, unknown>>) ?? []
+    for (const p of data) if (p.type === 'premise') out.set(String(p.key), {...(p as unknown as Premise), messages: []})
+    for (const m of data) {
+      if (m.type !== 'message') continue
+      for (const k of (m.about as string[]) ?? []) out.get(k)?.messages?.push({role: String(m.role ?? ''), author: String(m.author ?? '')})
+    }
     return out
   }
 
-  /** The face's options for `key`, its children hidden from it (`premise`), or with `see` the
-   * state shown whole around `key` (the gap check must see what is already listed). */
+  /** The state as a model reads it (GET .../items, format context: each premise with what it
+   * says): whole, one premise's branch, or with `up` the path from its root down to it and the
+   * messages about it. */
+  async text(key?: string, params: {up?: boolean; depth?: number} = {}): Promise<string> {
+    const q: Record<string, string> = {format: 'context'}
+    if (key !== undefined) {
+      q.key = key
+      if (params.up) q.up = 'true'
+      else if (params.depth !== undefined) q.depth = String(params.depth)
+    }
+    const d = await this.send('GET', this.state('/items'), {params: q})
+    return String(d.text ?? '')
+  }
+
+  /** The situation a model call about `key` is shown: the path from its root down to it, then
+   * its branch. Without a key, the whole state. */
+  async situation(key?: string): Promise<string> {
+    if (key === undefined) return this.text()
+    return [await this.text(key, {up: true}), await this.text(key)].filter(Boolean).join('\n\n')
+  }
+
+  /** The face's options for `key`: shown the path down to it, never its children; or with
+   * `see` its branch too (the gap check must see what is already listed). */
   async propose(key: string, question: string | undefined, max?: number, see = false): Promise<Option[]> {
-    const body: Record<string, unknown> = {model: `${this.face}:maestro-1`, state_id: this.sid}
-    if (see) body.depends_on = [key]
-    else body.premise = key
+    const body: Record<string, unknown> = {model: `${this.face}:maestro-1`,
+      state: see ? await this.situation(key) : await this.text(key, {up: true})}
     if (question) body.instructions = question
     if (max) body.max_choices = max
     const d = await this.send('POST', '/v1/choices', {body})
@@ -311,73 +383,70 @@ export class Loop {
 
   /** The face's own question for `key` (no question asked). */
   async ownQuestion(key: string): Promise<string> {
-    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state_id: this.sid, premise: key}})
+    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state: await this.text(key, {up: true})}})
     return String(d.question ?? '')
   }
 
+  /** The options as premises under `into`, in batches (POST .../items, all or none). An option
+   * whose key or text is a child's already there is matched, not written; one whose key is a
+   * premise elsewhere is refused, since a premise has one parent (as the MCP server writes them). */
   async write(into: string, kind: 'and' | 'or', options: Option[]): Promise<{new: string[]; matched: string[]}> {
     if (options.length === 0) return {new: [], matched: []}
-    // an option that says what another says, or what a child already there says, is that one
-    // under another name: it is matched, not written (the server's check reads the name too, so
-    // a short name of its own would let a copy through)
     const P = await this.premises()
+    const kids = P.get(into)?.children ?? []
     const said = new Map<string, string>()
-    for (const c of P.get(into)?.children ?? []) if (P.get(c)) said.set(norm(String(P.get(c)!.value ?? '')).replace(/[.\s]+$/, ''), c)
+    for (const c of kids) if (P.get(c)) said.set(norm(String(P.get(c)!.value ?? '')).replace(/[.\s]+$/, ''), c)
+    const matched: string[] = []
     const send: Option[] = []
-    const copies: string[] = []
     for (const o of options) {
       const t = norm(o.description ?? '').replace(/[.\s]+$/, '')
-      const was = t ? said.get(t) : undefined
-      if (was !== undefined) { copies.push(was); continue }
+      const was = kids.includes(o.name) ? o.name : t ? said.get(t) : undefined
+      if (was !== undefined) { if (!matched.includes(was)) matched.push(was); continue }
+      if (P.has(o.name) || send.some((x) => x.name === o.name)) {
+        this.log(`"${o.name}" already exists elsewhere in the state, and was not written under "${into}": a premise has one parent.`)
+        continue
+      }
       if (t) said.set(t, o.name)
       send.push(o)
     }
-    if (send.length === 0) return {new: [], matched: copies}
-    const out = await this.sameElsewhere(into, send, P)
-    const d = await this.send('POST', '/v1/choices', {body: {state_id: this.sid, into, kind, options: out, ...(this.as ? {as: this.as} : {})}})
-    for (const k of (d.linked as string[]) ?? []) {
-      const p = this.sameP.get(k)
-      this.log(`"${k}" already exists; linked it under "${into}"${p === undefined ? '' : ` (the same condition, p ${round(p)})`}.`)
+    const written: string[] = []
+    for (let i = 0; i < send.length; i += MAX_BATCH) {
+      const items = send.slice(i, i + MAX_BATCH).map((o) => ({type: 'premise', key: o.name, value: o.description || o.name,
+        [kind]: into, status: kind === 'or' ? 'assumed' : 'unresolved', ...this.by()}))
+      await this.send('POST', this.state('/items'), {body: {items}})
+      written.push(...items.map((x) => x.key))
     }
-    for (const r of (d.refused as Array<{key: string; why: string}>) ?? []) this.log(`"${r.key}" already exists, and was not linked under "${into}": ${r.why}.`)
-    return {new: (d.new as string[]) ?? [], matched: [...copies, ...((d.matched as string[]) ?? [])]}
+    return {new: written, matched}
   }
 
-  /** The p of each same-condition decision that turned an option into a link, by the key linked. */
-  sameP = new Map<string, number>()
-
-  /** State-wide duplicates: an option near a premise outside the target's
-   * children (the state search, at SIMILAR_AT) goes to a billed decision, "is it the same
-   * condition?", on clef; on a yes the option is sent as that premise's exact text, which the
-   * server links under the target instead of writing a copy. Among siblings the server's own
-   * matcher decides, as before. */
-  async sameElsewhere(into: string, options: Option[], P: Map<string, Premise>): Promise<Option[]> {
-    const siblings = new Set(P.get(into)?.children ?? [])
-    const above = new Set<string>([into])
-    const todo = [into]
-    while (todo.length) {
-      const x = todo.pop() as string
-      for (const [k, p] of P.entries()) if (p.children.includes(x) && !above.has(k)) { above.add(k); todo.push(k) }
-    }
-    const out: Option[] = []
-    for (const o of options) {
-      const hits = (await this.search(`${o.name}: ${o.description}`))
-        .filter(([k, s]) => s >= SIMILAR_AT && !siblings.has(k) && !above.has(k) && P.get(k))
-      let same: string | undefined
-      for (const [k] of hits.slice(0, 3)) {
-        const [p] = await this.predicates([fill(SAME, {a: `${o.name}: ${o.description}`, b: `${k}: ${String(P.get(k)!.value ?? '')}`})],
-          [into, k], `${this.face}:maestro-1/${this.conditionModel}`)
-        if (p >= AT) { same = k; this.sameP.set(k, p); break }
-      }
-      out.push(same ? {name: same, description: String(P.get(same)!.value ?? '')} : o)
-    }
-    return out
-  }
-
+  /** A decision over the state's text around `dependsOn[0]`; each answer is written back as a
+   * `decision` item that depends on `dependsOn`. */
   async decide(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string): Promise<Array<Record<string, unknown>>> {
-    const d = await this.send('POST', '/v1/decisions', {body: {
-      model: model ?? `${this.face}:maestro-1/${this.decisionModel}`, state_id: this.sid, questions, depends_on: dependsOn}})
-    return (d.answers as Array<Record<string, unknown>>) ?? []
+    return (await this.decided(questions, dependsOn, model)).answers
+  }
+
+  /** decide, with the ids of the decision items written back, by question name. */
+  async decided(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string, situation?: string)
+    : Promise<{answers: Array<Record<string, unknown>>; ids: Map<string, string>; items: Map<string, Record<string, unknown>>; response: Record<string, unknown>}> {
+    const m = model ?? `${this.face}:maestro-1/${this.decisionModel}`
+    const input = situation ?? await this.situation(dependsOn[0])
+    const d = await this.send('POST', '/v1/decisions', {body: {model: m, input, questions}})
+    const answers = (d.answers as Array<Record<string, unknown>>) ?? []
+    const byName = new Map(questions.map((q) => [String(q.name), q]))
+    const back: Array<[string, Record<string, unknown>]> = []
+    for (const a of answers) {
+      const q = byName.get(String(a.name))
+      const it = q && a.type !== 'refusal' ? writtenBack(q, a) : undefined
+      if (it) back.push([String(a.name), {...it, model: m, ...(dependsOn.length ? {depends_on: dependsOn} : {}), ...this.by()}])
+    }
+    const ids = new Map<string, string>()
+    for (let i = 0; i < back.length; i += MAX_BATCH) {
+      const part = back.slice(i, i + MAX_BATCH)
+      const got = await this.send('POST', this.state('/items'), {body: {items: part.map(([, it]) => it)}})
+      const written = (got.items as Array<{id?: string}>) ?? []
+      part.forEach(([name], j) => { if (written[j]?.id) ids.set(name, written[j].id as string) })
+    }
+    return {answers, ids, items: new Map(back), response: d}
   }
 
   async predicates(texts: string[], dependsOn: string[], model?: string): Promise<number[]> {
@@ -435,8 +504,8 @@ export class Loop {
   async question(key: string, also: string[] = []): Promise<string> {
     const q = fill(AWAIT_QUESTION, {P: key, who: WHO})
     const deps = [key, ...also]
-    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state_id: this.sid,
-      depends_on: deps, instructions: q, max_choices: AWAIT_MAX}})
+    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state: await this.situation(key),
+      instructions: q, max_choices: AWAIT_MAX}})
     const opts = ((d.choices as Option[]) ?? [])
     if (opts.length === 0) throw new HwAPIError(503, `the face proposed no question about "${key}"; retry`)
     let best = opts[0]
@@ -447,19 +516,26 @@ export class Loop {
     return asked(best)
   }
 
+  /** Change a premise (PATCH .../items/{key}). A `note` is a message item about it. */
   async edit(key: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return this.send('PATCH', this.state('/premises'), {body: {key, ...body, ...(this.as ? {as: this.as} : {})}})
+    const {note, ...rest} = body
+    let out: Record<string, unknown> = {}
+    if (Object.keys(rest).length) out = await this.send('PATCH', this.item(key), {body: {...rest, ...this.by()}})
+    if (typeof note === 'string' && note) {
+      const about = typeof rest.to === 'string' ? rest.to : key
+      const got = await this.send('POST', this.state('/items'), {body: {type: 'message', role: 'assistant', content: note, about, ...this.by()}})
+      if (!Object.keys(out).length) out = got
+    }
+    return out
   }
 
   async add(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return this.send('POST', this.state('/premises'), {body: {...body, ...(this.as ? {as: this.as} : {})}})
+    return this.send('POST', this.state('/items'), {body: {type: 'premise', ...body, ...this.by()}})
   }
 
   /** The premises that best match `text`, by meaning: [[key, score]], best first. */
   async search(text: string, within?: string): Promise<Array<[string, number]>> {
-    const d = within
-      ? await this.send('GET', this.state('/premises'), {params: {key: within, query: text, format: 'json'}})
-      : await this.send('GET', this.state('/proof'), {params: {query: text, format: 'json'}})
+    const d = await this.send('GET', this.state('/items'), {params: {query: text, format: 'json', ...(within ? {key: within} : {})}})
     return ((d.matches as Array<{key: string; score: number}>) ?? []).map((m) => [m.key, m.score])
   }
 
@@ -469,12 +545,30 @@ export class Loop {
     return q
   }
 
-  async weigh(key: string): Promise<Map<string, number>> {
-    const d = await this.send('POST', '/v1/decisions', {body: {model: `${this.face}:maestro-1/${this.decisionModel}`,
-      state_id: this.sid, weigh: {premise: key, kind: 'or', ...(this.as ? {as: this.as} : {})}}})
-    const w = (d.weigh as {edges?: Array<{id: string; p: number}>; written?: boolean; reason?: string}) ?? {}
-    if (!w.written) throw new HwAPIError(503, `the ranking was not written: ${w.reason ?? 'retry'}`)
-    return new Map((w.edges ?? []).map((e) => [e.id, e.p]))
+  /** Rank an OR premise's candidates: a decision over its path and branch, written back as a
+   * decision item, then each candidate's p on its edge, naming that item (as the MCP server's
+   * maestro_decide does). -> the p written, by candidate. */
+  async weigh(key: string, model?: string): Promise<{weights: Map<string, number>; decision?: string; response: Record<string, unknown>}> {
+    const branch = await this.send('GET', this.state('/items'), {params: {key, depth: '1', format: 'json'}})
+    const rows = new Map(((branch.data as Array<Record<string, unknown>>) ?? []).filter((d) => d.type === 'premise').map((d) => [String(d.key), d]))
+    const me = rows.get(key)
+    if (!me) throw new HwAPIError(404, `no premise "${key}" in this state`)
+    const cands = (me.candidates as string[] | null) ?? []
+    if (me.op !== 'or' || cands.length < 2) throw new HwAPIError(422, `"${key}" has no candidates to rank: rank an OR premise with two or more`)
+    const question = {type: 'choice', name: 'rank', instructions: `Which candidate for "${key}" should be tried first?`,
+      choices: cands.map((c) => ({value: c, description: String(rows.get(c)?.value ?? c).slice(0, 2000)}))}
+    const got = await this.decided([question], [key], model)
+    const item = got.items.get('rank')
+    if (!item) throw new HwAPIError(503, 'the ranking was not written: the decision model gave no probabilities; retry')
+    const decision = got.ids.get('rank')
+    const weights = new Map<string, number>()
+    for (const c of cands) {
+      const p = (item.p as Record<string, number>)[c]
+      if (typeof p !== 'number') continue
+      await this.send('PATCH', this.item(c), {body: {p, ...(decision ? {decision} : {}), ...this.by()}})
+      weights.set(c, p)
+    }
+    return {weights, decision, response: got.response}
   }
 }
 
@@ -580,7 +674,7 @@ async function refineOr(L: Loop, key: string): Promise<string[]> {
  * `awaitOnTie` (refine's meanings, where which meaning is meant is the human's to say), no clear winner
  * makes the premise await the human. */
 export async function rank(L: Loop, key: string, awaitOnTie = false): Promise<string[]> {
-  const probs = await L.weigh(key)
+  const probs = (await L.weigh(key)).weights
   const order = byP(probs)
   const out = [`Ranked: ${order.map((k) => `"${k}" (p ${round(probs.get(k)!)})`).join(', ')}.`]
   if (awaitOnTie && !clearWinner(probs)) {
@@ -660,7 +754,7 @@ async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<s
   const now = String(P.get(key)!.value ?? '')
   // only what the agent wrote is cut: never a test, the human's word or what they said, or a
   // sub-goal that has its own refinement
-  const human = (c: string) => P.get(c)!.origin === 'human' || (P.get(c)!.messages ?? []).some((m) => m.author === 'human')
+  const human = (c: string) => P.get(c)!.origin === 'human' || (P.get(c)!.messages ?? []).some((m) => m.author === 'human' || m.role === 'user')
   const kids = P.get(key)!.children.filter((c) => P.get(c) && P.get(c)!.role !== 'test' && !human(c) && P.get(c)!.children.length === 0)
   if (kids.length) {
     const still = await L.predicates(kids.map((c) => fill(RECHECK, {P: key, new: now, k: c, v: String(P.get(c)!.value ?? '')})), [key, ...kids])
@@ -671,7 +765,7 @@ async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<s
         await L.edit(key, {note: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
         out.push(`"${c}" may no longer be needed, but other premises rest on it, so it stays (noted).`)
       } else {
-        await L.send('DELETE', `${STATES_PATH}/${seg(L.sid)}/premises`, {params: {key: c, ...(L.as ? {as: L.as} : {})}})
+        await L.send('DELETE', L.item(c), {params: L.as ? {as: L.as} : {}})
         out.push(`Cut "${c}": "${key}" no longer needs it as it now reads (p ${round(1 - still[i])}).`)
       }
     }
@@ -726,7 +820,7 @@ export async function refineTree(L: Loop, root: string, depth: number, log: (lin
       if (!n) continue
       if (n.await) { awaits.add(key); continue }
       if (n.op === 'or') {
-        const c = (n as Premise & {next_to_try?: string | null}).next_to_try
+        const c = n.next_to_try
         if (c) next.push(c)
       } else if (n.op === 'and') {
         next.push(...n.children.filter((c) => {

@@ -38,7 +38,7 @@ const projects = {
     pkg: {name: 'esm-consumer', private: true, type: 'module'},
     files: {
       'index.js': `import {Headwaters, HwAPIError, VERSION} from '@headwaters-ai/sdk'\nimport def from '@headwaters-ai/sdk'\nif (def !== Headwaters) throw new Error('default export')\n${mockCall}\nconsole.log('esm ok', VERSION, process.version)\n`,
-      'caller.ts': `import {Headwaters, type StateReply} from '@headwaters-ai/sdk'\nconst hw = new Headwaters({apiKey: 'x'})\nexport async function f(): Promise<StateReply> {\n  const s = await hw.states.create({goal: 'g'})\n  return hw.states.premises.add(s.id, {key: 'k', or: 'goal'})\n}\n`,
+      'caller.ts': `import {Headwaters, type StateReply} from '@headwaters-ai/sdk'\nconst hw = new Headwaters({apiKey: 'x'})\nexport async function f(): Promise<StateReply> {\n  const s = await hw.states.create({goal: 'g'})\n  return hw.states.items.add(s.id, {key: 'k', value: 'v', or: 'goal'})\n}\n`,
       'tsconfig.json': JSON.stringify({compilerOptions: {strict: true, module: 'NodeNext', moduleResolution: 'NodeNext', target: 'ES2022', noEmit: true, types: ['node'], typeRoots: [path.dirname(typesNode)]}, include: ['caller.ts']}),
     },
   },
@@ -46,7 +46,7 @@ const projects = {
     pkg: {name: 'cjs-consumer', private: true, type: 'commonjs'},
     files: {
       'index.js': `const {Headwaters, HwAPIError, VERSION} = require('@headwaters-ai/sdk')\n;(async () => {\n${mockCall}\nconsole.log('cjs ok', VERSION, process.version)\n})().catch((e) => { console.error(e); process.exit(1) })\n`,
-      'caller.ts': `import {Headwaters, StateReply} from '@headwaters-ai/sdk'\nconst hw = new Headwaters({apiKey: 'x'})\nexport async function f(): Promise<StateReply> {\n  const s = await hw.states.create({goal: 'g'})\n  return hw.states.premises.add(s.id, {key: 'k', or: 'goal'})\n}\n`,
+      'caller.ts': `import {Headwaters, StateReply} from '@headwaters-ai/sdk'\nconst hw = new Headwaters({apiKey: 'x'})\nexport async function f(): Promise<StateReply> {\n  const s = await hw.states.create({goal: 'g'})\n  return hw.states.items.add(s.id, {key: 'k', value: 'v', or: 'goal'})\n}\n`,
       'tsconfig.json': JSON.stringify({compilerOptions: {strict: true, module: 'NodeNext', moduleResolution: 'NodeNext', target: 'ES2022', noEmit: true, types: ['node'], typeRoots: [path.dirname(typesNode)]}, include: ['caller.ts']}),
     },
   },

@@ -338,7 +338,7 @@ export interface paths {
         };
         /**
          * Preview Close Own Account
-         * @description What closing your account would destroy. Changes nothing.
+         * @description What closing your account would destroy, and what it keeps. Changes nothing.
          */
         get: operations["preview_close_own_account_v1_account_close_get"];
         put?: never;
@@ -2227,40 +2227,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/conversations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Conversations (deprecated alias)
-         * @deprecated
-         * @description The caller's own open, unexpired states, newest first, `limit` (1 to 100, default 20)
-         *     at a time, starting after the state `after` (an id from an earlier page; any other is a
-         *     422): {object: "list", data, first_id, last_id, has_more}. Each is the state as GET
-         *     /v1/states/{id} shows it.
-         */
-        get: operations["list_states_v1_conversations_get"];
-        put?: never;
-        /**
-         * Create Conversation (deprecated alias)
-         * @deprecated
-         * @description Open a state. `model` (a face: `@<owner>~<face>` or a composite) is optional: without
-         *     it the state takes any face. `name` (up to 128 characters) and `description` (up to 1024)
-         *     are optional text for finding the state again with `GET /v1/states?q=`; null or "" is
-         *     none. `causes_visible`: see the field. A state is written with POST
-         *     /v1/states/{state_id}/premises. Any other top-level field is refused with a 422 that
-         *     names it.
-         */
-        post: operations["create_conversation_v1_conversations_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/states": {
         parameters: {
             query?: never;
@@ -2273,20 +2239,18 @@ export interface paths {
          * @description The caller's own open, unexpired states, newest first, `limit` (1 to 100, default 20)
          *     at a time, starting after the state `after` (an id from an earlier page; any other is a
          *     422): {object: "list", data, first_id, last_id, has_more}. Each is the state as GET
-         *     /v1/states/{id} shows it.
+         *     /v1/states/{state_id} shows it.
          */
         get: operations["list_states_v1_states_get"];
         put?: never;
         /**
          * Create State
-         * @description Open a state. `model` (a face: `@<owner>~<face>` or a composite) is optional: without
-         *     it the state takes any face. `name` (up to 128 characters) and `description` (up to 1024)
-         *     are optional text for finding the state again with `GET /v1/states?q=`; null or "" is
-         *     none. `causes_visible`: see the field. A state is written with POST
-         *     /v1/states/{state_id}/premises. Any other top-level field is refused with a 422 that
+         * @description Open a state. `name` (up to 128 characters) and `description` (up to 1024) are optional
+         *     text for finding it again with `GET /v1/states?q=`; null or "" is none. Its items are
+         *     written with POST /v1/states/{state_id}/items. Any other field is refused with a 422 that
          *     names it.
          */
-        post: operations["create_conversation_v1_states_post"];
+        post: operations["create_state_v1_states_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2302,9 +2266,9 @@ export interface paths {
         };
         /**
          * Get State
-         * @description The state: its face, name, description, item count and expiry.
+         * @description The state: its name, description, status and expiry.
          */
-        get: operations["get_conversation_v1_states__state_id__get"];
+        get: operations["get_state_v1_states__state_id__get"];
         put?: never;
         post?: never;
         /**
@@ -2312,7 +2276,7 @@ export interface paths {
          * @description Close the state: a closed state takes no more writes. Its items are deleted when it
          *     expires.
          */
-        delete: operations["close_conversation_v1_states__state_id__delete"];
+        delete: operations["close_state_v1_states__state_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -2320,7 +2284,7 @@ export interface paths {
          * @description Set a state's `name` (up to 128 characters) and/or `description` (up to 1024). A field
          *     left out is unchanged; null or "" clears it. Returns the state.
          */
-        patch: operations["update_conversation_v1_states__state_id__patch"];
+        patch: operations["update_state_v1_states__state_id__patch"];
         trace?: never;
     };
     "/v1/states/{state_id}/fork": {
@@ -2334,15 +2298,15 @@ export interface paths {
         put?: never;
         /**
          * Fork State
-         * @description Copy the caller's own state as it stood at an item into a new state:
-         *     `at` (an item id; without it, every item), `name` and `description` (optional; each
-         *     defaults to the original's, null or "" clears it). The copy holds the items up to and
-         *     including `at`, verbatim and in order and numbered again from the new state's own counter,
-         *     so its premises, statuses, decisions and choices read as they did there; it has the
-         *     original's `model` and `causes_visible`, a fresh expiry, and no claims. Returns the new
-         *     state, as GET /v1/states/{id} shows it, with `forked_from: {id, at}`. The original is
+         * @description Copy the caller's own state as it stood at a history item into a new state:
+         *     `at` (an id from GET /v1/states/{state_id}/history; without it, everything), `name` and
+         *     `description` (optional; each defaults to the original's, null or "" clears it). The copy
+         *     holds the history up to and including `at`, verbatim and in order and numbered again from
+         *     the new state's own counter, so its items read as they did there; it has a fresh expiry
+         *     and no claims. Returns the new state, as GET /v1/states/{state_id} shows it, with
+         *     `forked_from: {id, at}` and `copied` (how many history items it holds). The original is
          *     unchanged. 404 for a state that is not yours or has expired; 422 for an `at` that is not
-         *     one of its items.
+         *     in its history.
          */
         post: operations["fork_state_v1_states__state_id__fork_post"];
         delete?: never;
@@ -2351,7 +2315,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/conversations/{state_id}": {
+    "/v1/states/{state_id}/history": {
         parameters: {
             query?: never;
             header?: never;
@@ -2359,66 +2323,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Conversation (deprecated alias)
-         * @deprecated
-         * @description The state: its face, name, description, item count and expiry.
+         * Get State History
+         * @description Every write to the state in order, read-only: each premise reading, rename, deletion,
+         *     claim, decision, choices item and message, `limit` (1 to 100, default 20) at a time,
+         *     `order` `desc` (newest first, the default) or `asc`, starting after the history item
+         *     `after`; `first_id`, `last_id` and `has_more` say where the page sits. Every page ends
+         *     with the premises in force now (`premises`), each key's latest reading.
          */
-        get: operations["get_conversation_v1_conversations__state_id__get"];
-        put?: never;
-        post?: never;
-        /**
-         * Close Conversation (deprecated alias)
-         * @deprecated
-         * @description Close the state: a closed state takes no more writes. Its items are deleted when it
-         *     expires.
-         */
-        delete: operations["close_conversation_v1_conversations__state_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/conversations/{state_id}/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Conversation Items (deprecated alias)
-         * @deprecated
-         * @description A state's history in order: premises, decisions with their choice and status, messages
-         *     and each face's reply, `limit` (1 to 100, default 20) at a time, `order` `desc` (newest
-         *     first, the default) or `asc`, starting after the item `after`; `first_id`, `last_id` and
-         *     `has_more` say where the page sits. Every page ends with the premises in force now, each
-         *     key's latest reading.
-         */
-        get: operations["list_items_v1_conversations__state_id__items_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/states/{state_id}/items": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List State Items
-         * @description A state's history in order: premises, decisions with their choice and status, messages
-         *     and each face's reply, `limit` (1 to 100, default 20) at a time, `order` `desc` (newest
-         *     first, the default) or `asc`, starting after the item `after`; `first_id`, `last_id` and
-         *     `has_more` say where the page sits. Every page ends with the premises in force now, each
-         *     key's latest reading.
-         */
-        get: operations["list_items_v1_states__state_id__items_get"];
+        get: operations["state_history_v1_states__state_id__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2438,11 +2350,11 @@ export interface paths {
          * Get State Synopsis
          * @description What to do next in the state: `next` (the first goal premise not achieved whose
          *     goal premises under it all are), `frontier` (what blocks it, each with its action: test,
-         *     decide, ask, expand or reopen, ordered by path weight), `changed` (the items written after
-         *     `since`, an item id), `outline` (the support tree under each goal premise) and `text`
-         *     (next, frontier and changed in under 1,500 characters). A goal premise the agent set
-         *     invalidated is never `next` and nothing under it is offered as work; the outline still
-         *     shows it.
+         *     decide, ask, expand or reopen, ordered by path weight), `changed` (the history items
+         *     written after `since`, a history item id), `outline` (the support tree under each goal
+         *     premise) and `text` (next, frontier and changed in under 1,500 characters). A goal premise
+         *     the agent set invalidated is never `next` and nothing under it is offered as work; the
+         *     outline still shows it.
          */
         get: operations["state_synopsis_v1_states__state_id__synopsis_get"];
         put?: never;
@@ -2453,7 +2365,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/states/{state_id}/premises": {
+    "/v1/states/{state_id}/items": {
         parameters: {
             query?: never;
             header?: never;
@@ -2461,48 +2373,66 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Premise
-         * @description One premise and its branch (`depth` levels, default all), or with `up` the
-         *     path from its root down to it; then every message linked to it in full (what the human
-         *     said, notes, evidence). `query`: a search limited to that branch.
+         * Get Items
+         * @description The state's trees. `format` text (the default, for a person: the outline, one line per
+         *     premise, numbered, [x] proved, [ ] open, [-] refuted, then the last line: proved or open,
+         *     the weakest link and what would prove it), context (for a model: each premise with its
+         *     role, status, truth and operator, what it says and what it means, then the messages linked
+         *     to it), json (every item with its fields: {object: "list", data, summary}), problog or
+         *     dot. `key`: one premise and its branch (`depth` levels,
+         *     default all), or with `up` the path from its root down to it, then every message linked
+         *     to it. `query`: the premises that best match it, by meaning (within the branch when `key`
+         *     is given). `all`: pruned alternatives too. `context` is what a client sends to
+         *     /v1/decisions, /v1/choices or a chat model as the situation.
          */
-        get: operations["premise_get_v1_states__state_id__premises_get"];
+        get: operations["get_items_v1_states__state_id__items_get"];
         put?: never;
         /**
-         * Add Premise
-         * @description Add a premise to the state; a key that exists is a 409. `and` or `or`: the parent it
-         *     refines, as a sub-goal or an alternative; a premise has one operator, so an OR child under
-         *     an AND premise (or the reverse) is a 422. `on`: the inputs it reads. `role` goal or test;
-         *     none is a fact. `await`: human, environment, a test's key or none. `said`: the human's
-         *     words, stored once and linked. `as`: the writer, which a claim names. `p`, `decision` and
-         *     `why` weigh the edge from its parent; an `on` input may be weighted the same way. The
-         *     reply's `status_changes` lists every status the write moved: an invalidated premise
-         *     invalidates what rests on it (every `and` parent, an `or` parent when all its children
-         *     are), and setting it valid again restores them.
+         * Add Items
+         * @description Add an item to the state, or several as {"items": [...]} (1 to 20, written in order and
+         *     all or none: a later item may name an earlier one). Each has a `type`: `premise` (a node
+         *     of the proof; a key that exists is a 409), `message` (the usual message shape: `role` user or
+         *     assistant, `content`, linked to premises by `about`), `decision` (one the client made,
+         *     written back: `question`, `options`, `chosen`, `p`, `depends_on`, `why`, `model`) or
+         *     `choices` (options the client was given, written back; each option gets an id).
          */
-        post: operations["premise_add_v1_states__state_id__premises_post"];
+        post: operations["add_items_v1_states__state_id__items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/states/{state_id}/items/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
         /**
-         * Delete Premise
-         * @description Delete a premise: it and its edges are removed (its history keeps them); no status
-         *     changes, nothing cascades.
+         * Delete Item
+         * @description Delete a premise: it and its edges are removed (the history keeps them); no status
+         *     changes, nothing cascades. `as`: the writer, for a branch it claimed.
          */
-        delete: operations["premise_delete_v1_states__state_id__premises_delete"];
+        delete: operations["delete_item_v1_states__state_id__items__key__delete"];
         options?: never;
         head?: never;
         /**
-         * Edit Premise
-         * @description Change a premise: a partial update of `key` (404 when it does not exist). The reply's
-         *     `decisions_made_under_old_values` lists every earlier decision made while a value it
-         *     changes held another; nothing is decided again. `to` renames it;
-         *     references follow. `await none` with a new `value` fills it. A test's run is an edit:
-         *     `status` verified or invalidated, with `evidence`; the alternatives it ran on are recorded,
-         *     and a later choice of another one leaves it open again. `note`: a message linked to it.
-         *     `op` (and, or) switches every child of the premise to that operator; `and` / `or` (a
-         *     parent's key) moves the premise under that parent, as a sub-goal or a candidate. `p`,
-         *     `decision` and `why` weigh the edge from its parent. The reply's `status_changes` lists
-         *     every status the write moved, as on add.
+         * Edit Item
+         * @description Change a premise: a partial update (404 when no premise has the key; messages,
+         *     decisions and choices are records, never edited). `to` renames it; its edges, claims and
+         *     messages follow. `await none` with a new `value` fills it. A test's run is an edit:
+         *     `status` verified or invalidated, with `evidence`; the candidate it ran on is `tested`.
+         *     `and` / `or` (a parent's key) moves the premise under that parent, off the one it had: a
+         *     premise has one parent. `op` (and, or) switches every child of the premise to that
+         *     operator. `p`, `decision` and `why` weigh the edge from its parent. Returns `item` (the
+         *     premise as GET shows it) and `status_changes`, as on add.
          */
-        patch: operations["premise_edit_v1_states__state_id__premises_patch"];
+        patch: operations["edit_item_v1_states__state_id__items__key__patch"];
         trace?: never;
     };
     "/v1/states/{state_id}/claim": {
@@ -2569,74 +2499,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/states/{state_id}/release-session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Release All Claims (deprecated alias)
-         * @deprecated
-         * @description Deprecated: POST /v1/states/{state_id}/release-all. Releases every claim taken with
-         *     `session` (default: the X-Headwaters-Agent header) as the writer.
-         */
-        post: operations["release_session_v1_states__state_id__release_session_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/states/{state_id}/proof": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Proof
-         * @description The state's whole proof. `format` text (the outline: one line per premise, numbered,
-         *     [x] proved, [ ] open, [-] refuted, and the last line: proved or open, the weakest link and
-         *     what would prove it), json (the raw fields), problog or dot. `all`: pruned alternatives
-         *     too. `query`: the premises that best match it, by meaning.
-         */
-        get: operations["state_get_v1_states__state_id__proof_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/states/{state_id}/premise": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Premise (deprecated alias)
-         * @deprecated
-         * @description One premise and its branch (`depth` levels, default all), or with `up` the
-         *     path from its root down to it; then every message linked to it in full (what the human
-         *     said, notes, evidence). `query`: a search limited to that branch.
-         */
-        get: operations["premise_get_v1_states__state_id__premise_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2687,7 +2549,10 @@ export interface components {
             would_free: {
                 [key: string]: unknown;
             };
-            /** Retained */
+            /**
+             * Retained
+             * @description What closing keeps, because billing and tax records must outlive the account: usage_records (what was used and charged), payments (credit bought), credit_balance (the balance at close) and subscription_history.
+             */
             retained: unknown[];
         };
         /** AccountCloseResult */
@@ -2710,7 +2575,10 @@ export interface components {
             released: {
                 [key: string]: unknown;
             };
-            /** Retained */
+            /**
+             * Retained
+             * @description What closing keeps, because billing and tax records must outlive the account: usage_records (what was used and charged), payments (credit bought), credit_balance (the balance at close) and subscription_history.
+             */
             retained: unknown[];
             /** Archived At */
             archived_at: string;
@@ -5427,11 +5295,6 @@ export interface components {
                 [key: string]: unknown;
             } | unknown[] | null;
             /**
-             * State Id
-             * @default null
-             */
-            state_id?: string | null;
-            /**
              * Instructions
              * @default null
              */
@@ -5452,45 +5315,6 @@ export interface components {
                     [key: string]: unknown;
                 } | unknown[] | null;
             } | null;
-            /**
-             * Depends On
-             * @default null
-             */
-            depends_on?: string[] | null;
-            /**
-             * Into
-             * @default null
-             */
-            into?: string | null;
-            /**
-             * Kind
-             * @default null
-             */
-            kind?: string | null;
-            /**
-             * Premise
-             * @default null
-             */
-            premise?: string | null;
-        };
-        /** @description Options the caller already holds, written into a state under the premise `into` as its candidates or sub-goals. No face is called. */
-        ChoicesOptionsRequest: {
-            /** @description The state to write into. */
-            state_id: string;
-            /** @description The premise these options are for. */
-            into: string;
-            /**
-             * @description or: alternatives, one settles it; and: sub-goals that must all hold.
-             * @default or
-             * @enum {string}
-             */
-            kind?: "or" | "and";
-            options: {
-                name: string;
-                description?: string;
-            }[];
-            /** @description The writer, which a claim names. */
-            as?: string;
         };
     };
     responses: never;
@@ -10105,7 +9929,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChoicesRequest"] | components["schemas"]["ChoicesOptionsRequest"];
+                "application/json": components["schemas"]["ChoicesRequest"];
             };
         };
         responses: {
@@ -10161,85 +9985,6 @@ export interface operations {
             };
         };
     };
-    list_states_v1_conversations_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                after?: string | null;
-                q?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_conversation_v1_conversations_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    /** @description The face the state is with, as `@<owner>~<face>` or a composite; without it, the state takes any face. */
-                    model?: string;
-                    /** @description With several faces in one state: the server keeps the cause behind each face's replies and decisions, and adds the other faces' causes, labelled by face, to the next face's history. false: each face reads only what the others said and decided. Causes are never returned. Default true. */
-                    causes_visible?: boolean;
-                    /** @description A name for finding the state again; null or "" is none. */
-                    name?: string | null;
-                    /** @description What the state is about, searched with its name; null or "" is none. */
-                    description?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_states_v1_states_get: {
         parameters: {
             query?: {
@@ -10275,7 +10020,7 @@ export interface operations {
             };
         };
     };
-    create_conversation_v1_states_post: {
+    create_state_v1_states_post: {
         parameters: {
             query?: never;
             header?: {
@@ -10287,10 +10032,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    /** @description The face the state is with, as `@<owner>~<face>` or a composite; without it, the state takes any face. */
-                    model?: string;
-                    /** @description With several faces in one state: the server keeps the cause behind each face's replies and decisions, and adds the other faces' causes, labelled by face, to the next face's history. false: each face reads only what the others said and decided. Causes are never returned. Default true. */
-                    causes_visible?: boolean;
                     /** @description A name for finding the state again; null or "" is none. */
                     name?: string | null;
                     /** @description What the state is about, searched with its name; null or "" is none. */
@@ -10319,7 +10060,7 @@ export interface operations {
             };
         };
     };
-    get_conversation_v1_states__state_id__get: {
+    get_state_v1_states__state_id__get: {
         parameters: {
             query?: never;
             header?: {
@@ -10352,7 +10093,7 @@ export interface operations {
             };
         };
     };
-    close_conversation_v1_states__state_id__delete: {
+    close_state_v1_states__state_id__delete: {
         parameters: {
             query?: never;
             header?: {
@@ -10385,7 +10126,7 @@ export interface operations {
             };
         };
     };
-    update_conversation_v1_states__state_id__patch: {
+    update_state_v1_states__state_id__patch: {
         parameters: {
             query?: never;
             header?: {
@@ -10441,7 +10182,7 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": {
-                    /** @description The item to copy up to and including (an item id); without it, every item. */
+                    /** @description The history item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. */
                     at?: string;
                     /** @description The copy's name; defaults to the original's. */
                     name?: string | null;
@@ -10471,110 +10212,7 @@ export interface operations {
             };
         };
     };
-    get_conversation_v1_conversations__state_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                state_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    close_conversation_v1_conversations__state_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                state_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_items_v1_conversations__state_id__items_get: {
-        parameters: {
-            query?: {
-                after?: string | null;
-                limit?: number;
-                order?: string;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                state_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_items_v1_states__state_id__items_get: {
+    state_history_v1_states__state_id__history_get: {
         parameters: {
             query?: {
                 after?: string | null;
@@ -10646,10 +10284,10 @@ export interface operations {
             };
         };
     };
-    premise_get_v1_states__state_id__premises_get: {
+    get_items_v1_states__state_id__items_get: {
         parameters: {
-            query: {
-                key: string;
+            query?: {
+                key?: string | null;
                 depth?: number | null;
                 up?: boolean;
                 query?: string | null;
@@ -10686,7 +10324,7 @@ export interface operations {
             };
         };
     };
-    premise_add_v1_states__state_id__premises_post: {
+    add_items_v1_states__state_id__items_post: {
         parameters: {
             query?: never;
             header?: {
@@ -10699,18 +10337,23 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @description The premise key: plain text, 1 to 120 characters. */
+                "application/json": ({
+                    /**
+                     * @description Left out: a premise, unless the item has `content` and no `key` (a message).
+                     * @constant
+                     */
+                    type?: "premise";
+                    /** @description The premise key: plain text, 1 to 120 characters, unique in the state. */
                     key: string;
                     /** @description Its value: any JSON. */
                     value: unknown;
                     /** @description What it means, in plain words. */
                     description?: string;
                     /**
-                     * @description goal or test; none is a fact. `wanted` is accepted as an older name for goal.
+                     * @description goal or test; left out, a fact.
                      * @enum {string}
                      */
-                    role?: "goal" | "test" | "wanted";
+                    role?: "goal" | "test";
                     /**
                      * @description Who set it: human, agent, tool or web.
                      * @enum {string}
@@ -10721,37 +10364,209 @@ export interface operations {
                      * @enum {string}
                      */
                     status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
-                    /** @description A parent's key: this premise is a sub-goal of it (the parent needs all its AND children). */
+                    /** @description Its parent's key: this premise is a sub-goal of it (the parent needs all its AND children). A premise has one parent. */
                     and?: string;
-                    /** @description A parent's key: this premise is a candidate for it (one proved candidate settles it). */
+                    /** @description Its parent's key: this premise is a candidate for it (one proved candidate settles it). A premise has one parent. */
                     or?: string;
-                    /** @description The inputs it reads (support, not refinement): keys, each plain or weighted. */
+                    /** @description The inputs it reads (support, not a parent): keys, each plain or weighted. */
                     on?: (string | {
-                        /** @description An input: a premise key, or a decision or choices option id of this state. */
+                        /** @description An input: a premise key, or a decision, choices or option id of this state. */
                         key: string;
                         /** @description The input's weight, 0 to 1. */
                         p?: number;
-                        /** @description The decision id that set `p`. */
+                        /** @description The id of the decision item that set `p`. */
                         decision?: string;
                         /** @description Why the edge holds. */
                         why?: string;
                     })[];
                     /** @description What it waits on: human, environment, a test's key, or none. */
                     await?: string;
-                    /** @description The human's words, stored once and linked. */
+                    /** @description The human's words, stored once as a message and linked. */
                     said?: string;
                     /** @description The writer, which a claim names. */
                     as?: string;
                     /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
                     p?: number;
-                    /** @description The decision id that set `p`. */
+                    /** @description The id of the decision item that set `p`. */
                     decision?: string;
                     /** @description Why the edge holds. */
                     why?: string;
                     /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
                     touches?: string[] | null;
-                } & {
-                    [key: string]: unknown;
+                } | {
+                    /** @constant */
+                    type: "message";
+                    /**
+                     * @description user: the human's words; assistant: the agent's note.
+                     * @default user
+                     * @enum {string}
+                     */
+                    role?: "user" | "assistant";
+                    /** @description The message: text, or a list of text parts. */
+                    content: string | {
+                        /** @enum {string} */
+                        type: "input_text" | "output_text" | "text";
+                        text: string;
+                    }[];
+                    /** @description The premise keys it is about; it is shown with them. */
+                    about?: string | string[];
+                    /** @description The writer, which a claim names. */
+                    as?: string;
+                } | {
+                    /** @constant */
+                    type: "decision";
+                    /** @description What was decided. */
+                    question: string;
+                    /** @description The options it chose among. */
+                    options: string[];
+                    /** @description The option chosen: one of `options`. */
+                    chosen?: string;
+                    /** @description Each option's probability. */
+                    p?: {
+                        [key: string]: number;
+                    };
+                    /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
+                    depends_on?: string[];
+                    /** @description Why, in plain words. */
+                    why?: string;
+                    /** @description What decided it, e.g. the model string sent to /v1/decisions. */
+                    model?: string;
+                    /** @description The writer, which a claim names. */
+                    as?: string;
+                } | {
+                    /** @constant */
+                    type: "choices";
+                    /** @description The question the options answer. */
+                    question?: string;
+                    /** @description The options, each `{name, description}` or text. Each gets an id a premise's `on` or a decision's `depends_on` may name. */
+                    options: (string | {
+                        name: string;
+                        description?: string;
+                    })[];
+                    /** @description The premise keys the options are for. */
+                    about?: string | string[];
+                    /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
+                    depends_on?: string[];
+                    /** @description What proposed them, e.g. the model string sent to /v1/choices. */
+                    model?: string;
+                    /** @description The writer, which a claim names. */
+                    as?: string;
+                }) | {
+                    items: ({
+                        /**
+                         * @description Left out: a premise, unless the item has `content` and no `key` (a message).
+                         * @constant
+                         */
+                        type?: "premise";
+                        /** @description The premise key: plain text, 1 to 120 characters, unique in the state. */
+                        key: string;
+                        /** @description Its value: any JSON. */
+                        value: unknown;
+                        /** @description What it means, in plain words. */
+                        description?: string;
+                        /**
+                         * @description goal or test; left out, a fact.
+                         * @enum {string}
+                         */
+                        role?: "goal" | "test";
+                        /**
+                         * @description Who set it: human, agent, tool or web.
+                         * @enum {string}
+                         */
+                        origin?: "human" | "agent" | "tool" | "web";
+                        /**
+                         * @description Its status: a test's run sets verified or invalidated.
+                         * @enum {string}
+                         */
+                        status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
+                        /** @description Its parent's key: this premise is a sub-goal of it (the parent needs all its AND children). A premise has one parent. */
+                        and?: string;
+                        /** @description Its parent's key: this premise is a candidate for it (one proved candidate settles it). A premise has one parent. */
+                        or?: string;
+                        /** @description The inputs it reads (support, not a parent): keys, each plain or weighted. */
+                        on?: (string | {
+                            /** @description An input: a premise key, or a decision, choices or option id of this state. */
+                            key: string;
+                            /** @description The input's weight, 0 to 1. */
+                            p?: number;
+                            /** @description The id of the decision item that set `p`. */
+                            decision?: string;
+                            /** @description Why the edge holds. */
+                            why?: string;
+                        })[];
+                        /** @description What it waits on: human, environment, a test's key, or none. */
+                        await?: string;
+                        /** @description The human's words, stored once as a message and linked. */
+                        said?: string;
+                        /** @description The writer, which a claim names. */
+                        as?: string;
+                        /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
+                        p?: number;
+                        /** @description The id of the decision item that set `p`. */
+                        decision?: string;
+                        /** @description Why the edge holds. */
+                        why?: string;
+                        /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
+                        touches?: string[] | null;
+                    } | {
+                        /** @constant */
+                        type: "message";
+                        /**
+                         * @description user: the human's words; assistant: the agent's note.
+                         * @default user
+                         * @enum {string}
+                         */
+                        role?: "user" | "assistant";
+                        /** @description The message: text, or a list of text parts. */
+                        content: string | {
+                            /** @enum {string} */
+                            type: "input_text" | "output_text" | "text";
+                            text: string;
+                        }[];
+                        /** @description The premise keys it is about; it is shown with them. */
+                        about?: string | string[];
+                        /** @description The writer, which a claim names. */
+                        as?: string;
+                    } | {
+                        /** @constant */
+                        type: "decision";
+                        /** @description What was decided. */
+                        question: string;
+                        /** @description The options it chose among. */
+                        options: string[];
+                        /** @description The option chosen: one of `options`. */
+                        chosen?: string;
+                        /** @description Each option's probability. */
+                        p?: {
+                            [key: string]: number;
+                        };
+                        /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
+                        depends_on?: string[];
+                        /** @description Why, in plain words. */
+                        why?: string;
+                        /** @description What decided it, e.g. the model string sent to /v1/decisions. */
+                        model?: string;
+                        /** @description The writer, which a claim names. */
+                        as?: string;
+                    } | {
+                        /** @constant */
+                        type: "choices";
+                        /** @description The question the options answer. */
+                        question?: string;
+                        /** @description The options, each `{name, description}` or text. Each gets an id a premise's `on` or a decision's `depends_on` may name. */
+                        options: (string | {
+                            name: string;
+                            description?: string;
+                        })[];
+                        /** @description The premise keys the options are for. */
+                        about?: string | string[];
+                        /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
+                        depends_on?: string[];
+                        /** @description What proposed them, e.g. the model string sent to /v1/choices. */
+                        model?: string;
+                        /** @description The writer, which a claim names. */
+                        as?: string;
+                    })[];
                 };
             };
         };
@@ -10776,10 +10591,9 @@ export interface operations {
             };
         };
     };
-    premise_delete_v1_states__state_id__premises_delete: {
+    delete_item_v1_states__state_id__items__key__delete: {
         parameters: {
-            query: {
-                key: string;
+            query?: {
                 as?: string | null;
             };
             header?: {
@@ -10787,6 +10601,7 @@ export interface operations {
             };
             path: {
                 state_id: string;
+                key: string;
             };
             cookie?: never;
         };
@@ -10812,7 +10627,7 @@ export interface operations {
             };
         };
     };
-    premise_edit_v1_states__state_id__premises_patch: {
+    edit_item_v1_states__state_id__items__key__patch: {
         parameters: {
             query?: never;
             header?: {
@@ -10820,14 +10635,13 @@ export interface operations {
             };
             path: {
                 state_id: string;
+                key: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description The premise to change. */
-                    key: string;
                     /** @description A new value: any JSON. A goal's new value sets its refinement back to incomplete. */
                     value?: unknown;
                     /** @description A new key: renames it; its edges, claims and messages follow. */
@@ -10841,25 +10655,23 @@ export interface operations {
                     description?: string;
                     /** @description What it waits on: human, environment, a test's key, or none. */
                     await?: string;
-                    /** @description A message linked to it. */
-                    note?: string;
-                    /** @description A test's run: a message linked to the test. */
+                    /** @description A test's run: what it showed, a message linked to the test. */
                     evidence?: string;
                     /** @description With a test's status: the candidate it ran on. */
                     tested?: string;
                     /** @description Replaces its inputs. */
                     on?: (string | {
-                        /** @description An input: a premise key, or a decision or choices option id of this state. */
+                        /** @description An input: a premise key, or a decision, choices or option id of this state. */
                         key: string;
                         /** @description The input's weight, 0 to 1. */
                         p?: number;
-                        /** @description The decision id that set `p`. */
+                        /** @description The id of the decision item that set `p`. */
                         decision?: string;
                         /** @description Why the edge holds. */
                         why?: string;
                     })[];
                     /**
-                     * @description What the refine loop records: an AND premise marked incomplete is never proved.
+                     * @description Whether its children are enough: an AND premise marked incomplete is never proved.
                      * @enum {string|null}
                      */
                     refinement?: "complete" | "incomplete" | null;
@@ -10868,7 +10680,7 @@ export interface operations {
                      * @enum {string}
                      */
                     refined_by?: "refine" | "choices";
-                    /** @description The human's words, stored once and linked. */
+                    /** @description The human's words, stored once as a message and linked. */
                     said?: string;
                     /** @description The writer, which a claim names. */
                     as?: string;
@@ -10877,13 +10689,13 @@ export interface operations {
                      * @enum {string}
                      */
                     op?: "and" | "or";
-                    /** @description A parent's key: moves this premise there, off whatever parent it had, as a sub-goal. */
+                    /** @description A parent's key: moves this premise there, off the parent it had, as a sub-goal. */
                     and?: string;
-                    /** @description A parent's key: moves this premise there, off whatever parent it had, as a candidate. */
+                    /** @description A parent's key: moves this premise there, off the parent it had, as a candidate. */
                     or?: string;
                     /** @description A new weight for the edge from its parent (the one `and` / `or` names, or the one it has). */
                     p?: number;
-                    /** @description The decision id that set `p`. */
+                    /** @description The id of the decision item that set `p`. */
                     decision?: string;
                     /** @description Why the edge holds. */
                     why?: string;
@@ -11026,7 +10838,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
                     /** @description The agent whose claims are released (default: the X-Headwaters-Agent header). */
@@ -11036,122 +10848,6 @@ export interface operations {
                 };
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    release_session_v1_states__state_id__release_session_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                state_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    state_get_v1_states__state_id__proof_get: {
-        parameters: {
-            query?: {
-                query?: string | null;
-                all?: boolean;
-                format?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                state_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    premise_get_v1_states__state_id__premise_get: {
-        parameters: {
-            query: {
-                key: string;
-                depth?: number | null;
-                up?: boolean;
-                query?: string | null;
-                all?: boolean;
-                format?: string | null;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                state_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

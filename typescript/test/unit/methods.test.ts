@@ -23,53 +23,56 @@ const S = 'fs_abc'
 const cases: Case[] = [
   // ---- states
   {name: 'states.create', call: (hw) => hw.states.create(), method: 'POST', path: '/v1/states', body: {}, replies: [json({id: S})]},
-  {name: 'states.create with model', call: (hw) => hw.states.create({model: '@alice', causes_visible: false}), method: 'POST', path: '/v1/states', body: {model: '@alice', causes_visible: false}, replies: [json({id: S})]},
-  {name: 'states.create with name', call: (hw) => hw.states.create({name: 'Dinner', description: 'For six'}), method: 'POST', path: '/v1/states', body: {name: 'Dinner', description: 'For six'}, replies: [json({id: S})]},
   {name: 'states.update', call: (hw) => hw.states.update(S, {name: 'Lease', description: null}), method: 'PATCH', path: `/v1/states/${S}`, body: {name: 'Lease', description: null}},
   {name: 'states.update skips what is not given', call: (hw) => hw.states.update(S, {name: ''}), method: 'PATCH', path: `/v1/states/${S}`, body: {name: ''}},
   {name: 'states.list', call: (hw) => hw.states.list().then((p) => p), method: 'GET', path: '/v1/states', query: {}, replies: [json({data: [], has_more: false})]},
   {name: 'states.list search', call: (hw) => hw.states.list({q: 'dinner friday', limit: 20}).then((p) => p), method: 'GET', path: '/v1/states', query: {q: 'dinner friday', limit: '20'}, replies: [json({data: [], has_more: false})]},
   {name: 'states.get', call: (hw) => hw.states.get(S), method: 'GET', path: `/v1/states/${S}`},
   {name: 'states.delete', call: (hw) => hw.states.delete(S), method: 'DELETE', path: `/v1/states/${S}`, body: undefined},
-  {name: 'states.proof', call: (hw) => hw.states.proof(S), method: 'GET', path: `/v1/states/${S}/proof`, query: {}},
-  {name: 'states.proof json', call: (hw) => hw.states.proof(S, {format: 'json', all: true, query: 'renewals'}), method: 'GET', path: `/v1/states/${S}/proof`, query: {format: 'json', all: 'true', query: 'renewals'}},
   {name: 'states.synopsis', call: (hw) => hw.states.synopsis(S, {since: 'itm_1'}), method: 'GET', path: `/v1/states/${S}/synopsis`, query: {since: 'itm_1'}},
-  {name: 'states.items', call: (hw) => hw.states.items(S).then((p) => p), method: 'GET', path: `/v1/states/${S}/items`, query: {order: 'asc', limit: '100'}, replies: [json({data: [], has_more: false})]},
-  {name: 'states.items desc', call: (hw) => hw.states.items(S, {order: 'desc', limit: 5}).then((p) => p), method: 'GET', path: `/v1/states/${S}/items`, query: {order: 'desc', limit: '5'}, replies: [json({data: [], has_more: false})]},
+  {name: 'states.history', call: (hw) => hw.states.history(S).then((p) => p), method: 'GET', path: `/v1/states/${S}/history`, query: {order: 'asc', limit: '100'}, replies: [json({data: [], has_more: false})]},
+  {name: 'states.history desc', call: (hw) => hw.states.history(S, {order: 'desc', limit: 5}).then((p) => p), method: 'GET', path: `/v1/states/${S}/history`, query: {order: 'desc', limit: '5'}, replies: [json({data: [], has_more: false})]},
+  {name: 'states.fork', call: (hw) => hw.states.fork(S, {at: 'itm_9', name: 'copy'}), method: 'POST', path: `/v1/states/${S}/fork`, body: {at: 'itm_9', name: 'copy'}},
   {name: 'states.claim', call: (hw) => hw.states.claim(S, {key: 'goal', agent: 'ada', ttl_seconds: 60}), method: 'POST', path: `/v1/states/${S}/claim`, body: {key: 'goal', agent: 'ada', ttl_seconds: 60}, replies: [json(reply)]},
   {name: 'states.release', call: (hw) => hw.states.release(S, {key: 'goal'}), method: 'POST', path: `/v1/states/${S}/release`, body: {key: 'goal'}, replies: [json(reply)]},
   {name: 'states.releaseAll', call: (hw) => hw.states.releaseAll(S, {agent: 'ada'}), method: 'POST', path: `/v1/states/${S}/release-all`, body: {agent: 'ada'}, replies: [json(reply)]},
   {name: 'states.releaseAll, the header names the agent', call: (hw) => hw.states.releaseAll(S), method: 'POST', path: `/v1/states/${S}/release-all`, body: {}, replies: [json(reply)]},
-  {name: 'premises.add', call: (hw) => hw.states.premises.add(S, {key: 'renewals broke', value: 'after the move', or: 'goal', on: undefined}), method: 'POST', path: `/v1/states/${S}/premises`, body: {key: 'renewals broke', value: 'after the move', or: 'goal'}, replies: [json(reply)]},
+  {name: 'items.add a premise', call: (hw) => hw.states.items.add(S, {key: 'renewals broke', value: 'after the move', or: 'goal', on: undefined}), method: 'POST', path: `/v1/states/${S}/items`, body: {key: 'renewals broke', value: 'after the move', or: 'goal'}, replies: [json(reply)]},
   {
-    name: 'premises.add weighted',
-    call: (hw) => hw.states.premises.add(S, {key: 'fish', value: 'grilled', or: 'the menu', p: 0.6, decision: 'dec_1', why: 'they like fish', on: ['budget', {key: 'opt_2', p: 0.4}], touches: ['kitchen']}),
+    name: 'items.add a weighted premise',
+    call: (hw) => hw.states.items.add(S, {type: 'premise', key: 'fish', value: 'grilled', or: 'the menu', p: 0.6, decision: 'dec_1', why: 'they like fish', on: ['budget', {key: 'opt_2', p: 0.4}], touches: ['kitchen']}),
     method: 'POST',
-    path: `/v1/states/${S}/premises`,
-    body: {key: 'fish', value: 'grilled', or: 'the menu', p: 0.6, decision: 'dec_1', why: 'they like fish', on: ['budget', {key: 'opt_2', p: 0.4}], touches: ['kitchen']},
+    path: `/v1/states/${S}/items`,
+    body: {type: 'premise', key: 'fish', value: 'grilled', or: 'the menu', p: 0.6, decision: 'dec_1', why: 'they like fish', on: ['budget', {key: 'opt_2', p: 0.4}], touches: ['kitchen']},
     replies: [json(reply)],
   },
-  {name: 'premises.edit note', call: (hw) => hw.states.premises.edit(S, {key: 'goal', note: 'check the processor'}), method: 'PATCH', path: `/v1/states/${S}/premises`, body: {key: 'goal', note: 'check the processor'}, replies: [json(reply)]},
-  {name: 'premises.edit role, origin, touches', call: (hw) => hw.states.premises.edit(S, {key: 'goal', role: null, origin: 'human', touches: null, p: 0.5}), method: 'PATCH', path: `/v1/states/${S}/premises`, body: {key: 'goal', role: null, origin: 'human', touches: null, p: 0.5}, replies: [json(reply)]},
-  {name: 'premises.edit', call: (hw) => hw.states.premises.edit(S, {key: 'goal', status: 'verified', evidence: 'logs'}), method: 'PATCH', path: `/v1/states/${S}/premises`, body: {key: 'goal', status: 'verified', evidence: 'logs'}, replies: [json(reply)]},
-  {name: 'premises.delete', call: (hw) => hw.states.premises.delete(S, 'old key', {as: 'ada'}), method: 'DELETE', path: `/v1/states/${S}/premises`, query: {key: 'old key', as: 'ada'}, body: undefined, replies: [json(reply)]},
-  {name: 'premises.get', call: (hw) => hw.states.premises.get(S, 'goal', {depth: 2, up: true}), method: 'GET', path: `/v1/states/${S}/premises`, query: {key: 'goal', depth: '2', up: 'true'}},
+  {name: 'items.add a message', call: (hw) => hw.states.items.add(S, {type: 'message', role: 'assistant', content: 'check the processor', about: 'goal'}), method: 'POST', path: `/v1/states/${S}/items`, body: {type: 'message', role: 'assistant', content: 'check the processor', about: 'goal'}, replies: [json(reply)]},
+  {
+    name: 'items.add a batch: a decision and a choices record',
+    call: (hw) => hw.states.items.add(S, [
+      {type: 'decision', question: 'Which first?', options: ['logs', 'ask'], chosen: 'logs', p: {logs: 0.8, ask: 0.2}, depends_on: ['goal']},
+      {type: 'choices', question: 'What to check?', options: [{name: 'logs', description: 'read the logs'}, 'ask support'], about: 'goal'},
+    ]),
+    method: 'POST',
+    path: `/v1/states/${S}/items`,
+    body: {items: [
+      {type: 'decision', question: 'Which first?', options: ['logs', 'ask'], chosen: 'logs', p: {logs: 0.8, ask: 0.2}, depends_on: ['goal']},
+      {type: 'choices', question: 'What to check?', options: [{name: 'logs', description: 'read the logs'}, 'ask support'], about: 'goal'},
+    ]},
+    replies: [json(reply)],
+  },
+  {name: 'items.edit, the key in the path', call: (hw) => hw.states.items.edit(S, 'a/b c', {status: 'verified', evidence: 'logs'}), method: 'PATCH', path: `/v1/states/${S}/items/a%2Fb%20c`, body: {status: 'verified', evidence: 'logs'}, replies: [json(reply)]},
+  {name: 'items.edit role, origin, touches', call: (hw) => hw.states.items.edit(S, 'goal', {role: null, origin: 'human', touches: null, p: 0.5}), method: 'PATCH', path: `/v1/states/${S}/items/goal`, body: {role: null, origin: 'human', touches: null, p: 0.5}, replies: [json(reply)]},
+  {name: 'items.delete', call: (hw) => hw.states.items.delete(S, 'old key', {as: 'ada'}), method: 'DELETE', path: `/v1/states/${S}/items/old%20key`, query: {as: 'ada'}, body: undefined, replies: [json(reply)]},
+  {name: 'items.get', call: (hw) => hw.states.items.get(S), method: 'GET', path: `/v1/states/${S}/items`, query: {}},
+  {name: 'items.get a branch as json', call: (hw) => hw.states.items.get(S, {key: 'goal', depth: 2, format: 'json', all: true}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', depth: '2', format: 'json', all: 'true'}},
+  {name: 'items.get a search', call: (hw) => hw.states.items.get(S, {query: 'renewals', up: true, key: 'goal'}), method: 'GET', path: `/v1/states/${S}/items`, query: {query: 'renewals', up: 'true', key: 'goal'}},
+  {name: 'items.context', call: (hw) => hw.states.items.context(S, {key: 'goal', depth: 1}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', depth: '1', format: 'context'}, replies: [json({text: 't'})]},
+  {name: 'items.text', call: (hw) => hw.states.items.text(S, {key: 'goal', up: true}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', up: 'true', format: 'text'}, replies: [json({text: 't'})]},
 
   // ---- maestro
-  {name: 'maestro.choices in a state', call: (hw) => hw.maestro.choices({face: '@seed~product-manager', stateId: S, question: 'What to check first?'}), method: 'POST', path: '/v1/choices', body: {model: '@seed~product-manager:maestro-1', state_id: S, instructions: 'What to check first?'}},
   {name: 'maestro.choices stateless', call: (hw) => hw.maestro.choices({face: 'alice', state: 'A dinner for six', maxChoices: 3, fast: true}), method: 'POST', path: '/v1/choices', body: {model: '@alice:maestro-1-fast/choices', state: 'A dinner for six', max_choices: 3}},
   {name: 'maestro.choices full model', call: (hw) => hw.maestro.choices({face: '@alice:maestro-1/choices', state: 'x'}), method: 'POST', path: '/v1/choices', body: {model: '@alice:maestro-1/choices', state: 'x'}},
-  {
-    name: 'maestro.decide with options',
-    call: (hw) => hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: S, options: [{name: 'logs', description: 'read the logs'}, {name: 'ask', description: 'ask support'}]}),
-    method: 'POST',
-    path: '/v1/decisions',
-    body: {
-      model: '@seed~senior-software-engineer:maestro-1/jev-latest',
-      state_id: S,
-      questions: [{type: 'choice', name: 'pick', instructions: 'Which of these would you pick?', choices: [{value: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]}],
-    },
-  },
   {
     name: 'maestro.decide stateless',
     call: (hw) => hw.maestro.decide({face: '@alice', decoder: 'clef', input: 'A grant due in an hour', questions: [{type: 'predicate', name: 'signs', instructions: 'Does the speaker sign?'}]}),
@@ -77,7 +80,6 @@ const cases: Case[] = [
     path: '/v1/decisions',
     body: {model: '@alice:maestro-1/clef', input: 'A grant due in an hour', questions: [{type: 'predicate', name: 'signs', instructions: 'Does the speaker sign?'}]},
   },
-  {name: 'maestro.decide weigh', call: (hw) => hw.maestro.decide({face: '@alice', stateId: S, weigh: {premise: 'menu'}}), method: 'POST', path: '/v1/decisions', body: {model: '@alice:maestro-1/jev-latest', state_id: S, weigh: {kind: 'or', premise: 'menu'}}},
 
   // ---- chat
   {
@@ -164,25 +166,72 @@ describe('requests that take more than one call', () => {
     const s = await hw.states.create({goal: 'Find why churn jumped in October'})
     expect(s.id).toBe(S)
     expect(s.goal?.text).toBe('ok')
-    expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /v1/states', `POST /v1/states/${S}/premises`])
+    expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /v1/states', `POST /v1/states/${S}/items`])
     expect(sent[0].body).toEqual({})
-    expect(sent[1].body).toEqual({key: 'goal', value: 'Find why churn jumped in October', role: 'goal'})
+    expect(sent[1].body).toEqual({type: 'premise', key: 'goal', value: 'Find why churn jumped in October', role: 'goal'})
   })
 
-  it('premises.add with a list sends one request each, in order', async () => {
-    const {hw, sent} = mock([json(reply)])
-    const out = await hw.states.premises.add(S, [{key: 'a', or: 'goal'}, {key: 'b', and: 'goal'}])
-    expect(out).toHaveLength(2)
-    expect(sent.map((x) => x.body)).toEqual([{key: 'a', or: 'goal'}, {key: 'b', and: 'goal'}])
+  it('maestro.choices in a state sends the state as text, then writes the options back as a choices item', async () => {
+    const {hw, sent} = mock([
+      json({object: 'state.items', text: '1 goal'}),
+      json({choices: [{name: 'logs', description: 'read the logs'}]}),
+      json({object: 'state.reply', items: [{type: 'choices', id: 'cho_1', options: [{id: 'opt_1'}]}]}),
+    ])
+    const r = await hw.maestro.choices({face: '@seed~product-manager', stateId: S, question: 'What to check first?', as: 'ada'})
+    expect(sent[0]).toMatchObject({method: 'GET', path: `/v1/states/${S}/items`})
+    expect(sent[0].query).toEqual({format: 'context'})
+    expect(sent[1].body).toEqual({model: '@seed~product-manager:maestro-1', state: '1 goal', instructions: 'What to check first?'})
+    expect(sent[2].body).toEqual({type: 'choices', model: '@seed~product-manager:maestro-1', options: [{name: 'logs', description: 'read the logs'}], question: 'What to check first?', as: 'ada'})
+    expect(r.choices_item).toBe('cho_1')
+    expect(r.choices?.[0].id).toBe('opt_1')
   })
 
-  it('states.items pages with after = last_id until has_more is false', async () => {
+  it('maestro.choices for a premise shows the path down to it, and writes nothing', async () => {
+    const {hw, sent} = mock([json({text: '1 goal'}), json({choices: [{name: 'x', description: 'y'}]})])
+    await hw.maestro.choices({face: '@a', stateId: S, premise: 'goal'})
+    expect(sent).toHaveLength(2)
+    expect(sent[0].query).toEqual({format: 'context', key: 'goal', up: 'true'})
+  })
+
+  it('maestro.decide in a state sends the state as input and writes each answer back as a decision item', async () => {
+    const {hw, sent} = mock([
+      json({text: '1 goal'}),
+      json({model: 'm', answers: [{name: 'pick', type: 'choice', choice: 'logs', probabilities: [{value: 'logs', probability: 0.8}, {value: 'ask', probability: 0.2}]}], usage: {}}),
+      json({object: 'state.reply', items: [{type: 'decision', id: 'dec_1'}]}),
+    ])
+    const r = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: S, dependsOn: ['goal'],
+      options: [{name: 'logs', description: 'read the logs'}, {name: 'ask', description: 'ask support'}]})
+    expect(sent[1].body).toEqual({
+      model: '@seed~senior-software-engineer:maestro-1/jev-latest',
+      input: '1 goal',
+      questions: [{type: 'choice', name: 'pick', instructions: 'Which of these would you pick?', choices: [{value: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]}],
+    })
+    expect(sent[2].body).toEqual({items: [{type: 'decision', question: 'Which of these would you pick?', options: ['logs', 'ask'], chosen: 'logs',
+      p: {logs: 0.8, ask: 0.2}, model: '@seed~senior-software-engineer:maestro-1/jev-latest', depends_on: ['goal']}]})
+    expect(r.decision_items).toEqual(['dec_1'])
+  })
+
+  it('maestro.decide rank writes the ranking back and each p, naming it', async () => {
+    const {hw, sent} = mock([
+      json({data: [{type: 'premise', key: 'menu', op: 'or', candidates: ['a', 'b']}, {type: 'premise', key: 'a'}, {type: 'premise', key: 'b'}]}),
+      json({text: 'up'}), json({text: 'branch'}),
+      json({answers: [{name: 'rank', type: 'choice', choice: 'b', probabilities: [{value: 'a', probability: 0.4}, {value: 'b', probability: 0.6}]}]}),
+      json({items: [{type: 'decision', id: 'dec_7'}]}), json(reply), json(reply),
+    ])
+    const r = await hw.maestro.decide({face: '@alice', stateId: S, rank: 'menu'})
+    expect(sent[3].body).toMatchObject({model: '@alice:maestro-1/jev-latest', input: 'up\n\nbranch'})
+    expect(sent.slice(5).map((x) => [x.method, x.path, x.body])).toEqual([
+      ['PATCH', `/v1/states/${S}/items/a`, {p: 0.4, decision: 'dec_7'}], ['PATCH', `/v1/states/${S}/items/b`, {p: 0.6, decision: 'dec_7'}]])
+    expect(r.weigh).toEqual({premise: 'menu', kind: 'or', written: true, decision: 'dec_7', weights: {a: 0.4, b: 0.6}})
+  })
+
+  it('states.history pages with after = last_id until has_more is false', async () => {
     const {hw, sent} = mock([
       json({data: [{id: 'i1'}, {id: 'i2'}], has_more: true, last_id: 'i2'}),
       json({data: [{id: 'i3'}], has_more: false, last_id: 'i3'}),
     ])
     const ids: string[] = []
-    for await (const it of hw.states.items(S)) ids.push(it.id)
+    for await (const it of hw.states.history(S)) ids.push(it.id)
     expect(ids).toEqual(['i1', 'i2', 'i3'])
     expect(sent[1].query).toEqual({order: 'asc', limit: '100', after: 'i2'})
   })
@@ -230,7 +279,7 @@ describe('requests that take more than one call', () => {
 
   it('the agent goes on state requests as X-Headwaters-Agent, and nowhere else', async () => {
     const {hw, sent} = mock([json(reply), json(reply)], {agent: 'ada-9'})
-    await hw.states.premises.add(S, {key: 'a'})
+    await hw.states.items.add(S, {key: 'a', value: 1})
     await hw.models.list()
     expect(sent[0].headers['X-Headwaters-Agent']).toBe('ada-9')
     expect(sent[0].headers['X-Headwaters-Session']).toBeUndefined()
@@ -252,7 +301,7 @@ describe('requests that take more than one call', () => {
 
   it('header names are merged whatever their case: each is sent once, the key and the JSON type win', async () => {
     const {hw, sent} = mock([json({})], {defaultHeaders: {authorization: 'Bearer other', 'content-type': 'text/plain', accept: 'text/html', 'x-trace': 'd'}})
-    await hw.states.premises.add('s1', {key: 'a'}, {headers: {'X-TRACE': 'r', AUTHORIZATION: 'Bearer third'}})
+    await hw.states.items.add('s1', {key: 'a', value: 1}, {headers: {'X-TRACE': 'r', AUTHORIZATION: 'Bearer third'}})
     const w = sent[0].wire
     // a Headers built from what was sent joins two values of one name with a comma: one value each here
     expect(w.get('authorization')).toBe(`Bearer ${KEY}`)

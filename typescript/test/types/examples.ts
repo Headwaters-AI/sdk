@@ -1,18 +1,18 @@
 // The issue's examples, compiled under tsc --strict. Never run: types only.
 import {Headwaters, HwAPIError} from '../../src/index.js'
-import type {ChatCompletion, ChatCompletionChunk, Face, StateReply, Stream} from '../../src/index.js'
+import type {ChatCompletion, ChatCompletionChunk, Face, StateItem, StateReply, Stream} from '../../src/index.js'
 
 async function example(): Promise<void> {
   const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.headwaters.ai/v1
 
   const s = await hw.states.create({goal: 'Find why churn jumped in October'})
-  await hw.states.premises.add(s.id, [{key: 'processor move broke renewals', or: 'goal'}])
+  await hw.states.items.add(s.id, [{key: 'processor move broke renewals', value: 'renewals failed', or: 'goal'}])
   const named = await hw.states.update(s.id, {name: 'Churn in October', description: 'Why renewals fell'})
   const found = await hw.states.list({q: 'churn october'})
   const firstName: string | null | undefined = found.data[0]?.name
   for await (const st of hw.states.list()) void st.id
   void named, firstName
-  const proof = await hw.states.proof(s.id)
+  const proof = await hw.states.items.get(s.id)
   const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
   const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
   const reply = await hw.chat.completions.create({model: '@seed~editor:maestro-1/chat', messages: [{role: 'user', content: 'Dinner for six?'}]})
@@ -29,9 +29,22 @@ async function example(): Promise<void> {
     void piece
   }
 
-  // single and list forms of premises.add
-  const one: StateReply = await hw.states.premises.add(s.id, {key: 'a', and: 'goal'})
-  const many: StateReply[] = await hw.states.premises.add(s.id, [{key: 'b'}, {key: 'c'}])
+  // one item, or a batch, each a premise, message, decision or choices record
+  const one: StateReply = await hw.states.items.add(s.id, {key: 'a', value: 'x', and: 'goal'})
+  const many: StateReply = await hw.states.items.add(s.id, [{key: 'b', value: 1}, {type: 'message', content: 'a note', about: 'b'},
+    {type: 'decision', question: 'q', options: ['x', 'y'], chosen: 'x', p: {x: 0.9, y: 0.1}, depends_on: ['b']},
+    {type: 'choices', options: ['x', {name: 'y', description: 'why'}]}])
+  const json = await hw.states.items.get(s.id, {format: 'json', key: 'goal', depth: 1})
+  for (const it of json.data ?? []) {
+    const item: StateItem = it
+    if (item.type === 'premise') void item.children
+    else if (item.type === 'decision') void item.chosen
+  }
+  const branch: string = await hw.states.items.text(s.id, {key: 'goal', up: true})
+  const situation: string = await hw.states.items.context(s.id, {key: 'goal', depth: 1})
+  void situation
+  for await (const h of hw.states.history(s.id)) void h.id
+  void branch
   void one, many
 
   // pagination: awaited for a page, iterated for every item
@@ -87,24 +100,28 @@ async function example(): Promise<void> {
   await live.abort()
 
   // weighted edges, a note, and what a premise write reports
-  const w = await hw.states.premises.add(s.id, {key: 'd', or: 'goal', p: 0.5, decision: 'dec_1', why: 'w', on: ['a', {key: 'b', p: 0.2}], touches: ['repo']})
+  const w = await hw.states.items.add(s.id, {key: 'd', value: 'v', or: 'goal', p: 0.5, decision: 'dec_1', why: 'w', on: ['a', {key: 'b', p: 0.2}], touches: ['repo']})
   const moved: string | undefined = w.status_changes?.[0]?.to
   const warned: string[] | undefined = w.warnings
-  await hw.states.premises.edit(s.id, {key: 'd', note: 'checked', role: null, origin: null, touches: null})
+  await hw.states.items.edit(s.id, 'd', {role: null, origin: null, touches: null})
   await hw.states.releaseAll(s.id, {agent: 'ada'})
   void moved, warned
 
   // @ts-expect-error: a premise needs a key
-  await hw.states.premises.add(s.id, {value: 'x'})
+  await hw.states.items.add(s.id, {value: 'x'})
   // @ts-expect-error: a face needs a name and an alias
   await hw.faces.create({alias: 'x'})
   // @ts-expect-error: a chat needs messages
   await hw.chat.completions.create({model: 'm'})
   // @ts-expect-error: role is goal or test
-  await hw.states.premises.add(s.id, {key: 'x', role: 'fact'})
+  await hw.states.items.add(s.id, {key: 'x', value: 1, role: 'fact'})
   // @ts-expect-error: faces take text only; there is no URL import
   await hw.faces.import('ada', {url: 'https://example.com/a'})
   // @ts-expect-error: a weighted input needs a key
-  await hw.states.premises.add(s.id, {key: 'x', on: [{p: 0.5}]})
+  await hw.states.items.add(s.id, {key: 'x', value: 1, on: [{p: 0.5}]})
+  // @ts-expect-error: a decision needs its options
+  await hw.states.items.add(s.id, {type: 'decision', question: 'q'})
+  // @ts-expect-error: the premises routes are gone: items is the one resource
+  await hw.states.premises.add(s.id, {key: 'x', value: 1})
 }
 void example

@@ -1,14 +1,16 @@
 """The state loops (refine, choices and rank), ported from the TypeScript SDK's
 refine.ts, which lifted them from the CLI with its texts and order unchanged.
-A fixed loop of billed calls to /v1/choices and /v1/decisions, writing into the
-state through its routes. /v1/states itself calls no model.
+A fixed loop of billed calls to /v1/choices and /v1/decisions, which read no
+state: the loop reads the state as a model reads it (GET /v1/states/{id}/items, format
+context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
+the decisions it made, each with what it depends on). /v1/states itself calls no model.
 
 The loop:
   what it needs: a decision judges whether the premise needs AND (conditions that must all
       hold), OR (its meanings), a single test, or the human;
   AND the face proposes the conditions (shown the premise, not its children); a proposal is
-      kept only if it passes BOTH judges, necessity and the gate; then the server's duplicate
-      matcher writes what was kept; the gap check proposes what the listed conditions leave
+      kept only if it passes BOTH judges, necessity and the gate; then what was kept is
+      written, less what matches a child already there by key or text; the gap check proposes what the listed conditions leave
       out, judged the same way, at most 3 rounds; each new sub-goal that only the human can
       settle awaits them, with a question for them;
   OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
@@ -78,11 +80,13 @@ class AsyncLoop:
         self.options = options
         #: What each premise needs, once a decision has said: it is not bought twice in one run.
         self._kinds: dict[str, tuple[str, float]] = {}
-        #: The p of each same-condition decision that turned an option into a link, by the key linked.
-        self.same_p: dict[str, float] = {}
 
     def _state(self, route: str) -> str:
         return f"/v1/states/{seg(self.sid)}{route}"
+
+    def item(self, key: str) -> str:
+        """.../items/{key}, the key encoded: a key may hold a ``/``."""
+        return self._state(f"/items/{seg(key)}")
 
     def _as(self) -> dict[str, str]:
         return {"as": self.as_} if self.as_ else {}
@@ -128,21 +132,49 @@ class AsyncLoop:
         return d
 
     async def premises(self) -> dict[str, dict[str, Any]]:
-        d = await self.send("GET", self._state("/proof"), params={"format": "json", "all": "true"})
+        d = await self.send("GET", self._state("/items"), params={"format": "json", "all": "true"})
+        data = [x for x in _list(d.get("data")) if isinstance(x, dict)]
         out: dict[str, dict[str, Any]] = {}
-        for p in _list(d.get("premises")):
-            if isinstance(p, dict) and "key" in p:
-                out[str(p["key"])] = p
+        for p in data:
+            if p.get("type") == "premise" and "key" in p:
+                out[str(p["key"])] = {**p, "messages": []}
+        for m in data:
+            if m.get("type") != "message":
+                continue
+            for k in _list(m.get("about")):
+                if k in out:
+                    out[k]["messages"].append({"role": m.get("role"), "author": m.get("author")})
         return out
 
+    async def text(self, key: Optional[str] = None, up: bool = False, depth: Optional[int] = None) -> str:
+        """The state as a model reads it (GET .../items, format context: each premise with what
+        it says): whole, one premise's branch, or with ``up`` the path from its root down to it
+        and the messages about it."""
+        q: dict[str, Any] = {"format": "context"}
+        if key is not None:
+            q["key"] = key
+            if up:
+                q["up"] = "true"
+            elif depth is not None:
+                q["depth"] = str(depth)
+        d = await self.send("GET", self._state("/items"), params=q)
+        t = d.get("text")
+        return "" if t is None else str(t)
+
+    async def situation(self, key: Optional[str] = None) -> str:
+        """What a model call about ``key`` is shown: the path from its root down to it, then its
+        branch. Without a key, the whole state."""
+        if key is None:
+            return await self.text()
+        return "\n\n".join(x for x in (await self.text(key, up=True), await self.text(key)) if x)
+
     async def propose(self, key: str, question: Optional[str], max: Optional[int] = None, see: bool = False) -> list[Option]:
-        """The face's options for ``key``, its children hidden from it (``premise``), or with
-        ``see`` the state shown whole around ``key`` (the gap check must see what is listed)."""
-        body: dict[str, Any] = {"model": f"{self.face}:maestro-1", "state_id": self.sid}
-        if see:
-            body["depends_on"] = [key]
-        else:
-            body["premise"] = key
+        """The face's options for ``key``: shown the path down to it, never its children; or
+        with ``see`` its branch too (the gap check must see what is already listed)."""
+        body: dict[str, Any] = {
+            "model": f"{self.face}:maestro-1",
+            "state": await self.situation(key) if see else await self.text(key, up=True),
+        }
         if question:
             body["instructions"] = question
         if max:
@@ -156,88 +188,87 @@ class AsyncLoop:
 
     async def own_question(self, key: str) -> str:
         """The face's own question for ``key`` (no question asked)."""
-        d = await self.send("POST", "/v1/choices", {"model": f"{self.face}:maestro-1", "state_id": self.sid, "premise": key})
+        d = await self.send("POST", "/v1/choices", {"model": f"{self.face}:maestro-1", "state": await self.text(key, up=True)})
         q = d.get("question")
         return "" if q is None else str(q)
 
     async def write(self, into: str, kind: str, options: Sequence[Option]) -> tuple[list[str], list[str]]:
-        """-> (new, matched)."""
+        """The options as premises under ``into``, in batches (POST .../items, all or none). An
+        option whose key or text is a child's already there is matched, not written; one whose
+        key is a premise elsewhere is refused, since a premise has one parent (as the MCP server
+        writes them). -> (new, matched)."""
         if not options:
             return [], []
-        # an option that says what another says, or what a child already there says, is that one
-        # under another name: it is matched, not written
         P = await self.premises()
+        kids = tx.children(P, into)
         said: dict[str, str] = {}
-        for c in tx.children(P, into):
+        for c in kids:
             if c in P:
                 said[_said(P[c].get("value"))] = c
+        matched: list[str] = []
         send: list[Option] = []
-        copies: list[str] = []
         for o in options:
             t = _said(o.get("description"))
-            was = said.get(t) if t else None
+            was = o["name"] if o["name"] in kids else (said.get(t) if t else None)
             if was is not None:
-                copies.append(was)
+                if was not in matched:
+                    matched.append(was)
+                continue
+            if o["name"] in P or any(x["name"] == o["name"] for x in send):
+                self.log(f'"{o["name"]}" already exists elsewhere in the state, and was not written under "{into}": a premise has one parent.')
                 continue
             if t:
                 said[t] = o["name"]
             send.append(o)
-        if not send:
-            return [], copies
-        out = await self.same_elsewhere(into, send, P)
-        d = await self.send("POST", "/v1/choices", {"state_id": self.sid, "into": into, "kind": kind, "options": out, **self._as()})
-        for k in _list(d.get("linked")):
-            p = self.same_p.get(k)
-            extra = "" if p is None else f" (the same condition, p {tx.p_round(p)})"
-            self.log(f'"{k}" already exists; linked it under "{into}"{extra}.')
-        for r in _list(d.get("refused")):
-            if isinstance(r, dict):
-                self.log(f'"{r.get("key")}" already exists, and was not linked under "{into}": {r.get("why")}.')
-        return [str(x) for x in _list(d.get("new"))], copies + [str(x) for x in _list(d.get("matched"))]
-
-    async def same_elsewhere(self, into: str, options: Sequence[Option], P: Premises) -> list[Option]:
-        """State-wide duplicates: an option near a premise outside the target's children goes to
-        a billed decision, "is it the same condition?"; on a yes the option is sent as that
-        premise's exact text, which the server links under the target instead of a copy."""
-        siblings = set(tx.children(P, into))
-        above = {into}
-        todo = [into]
-        while todo:
-            x = todo.pop()
-            for k in P:
-                if x in tx.children(P, k) and k not in above:
-                    above.add(k)
-                    todo.append(k)
-        out: list[Option] = []
-        for o in options:
-            hits = [
-                (k, s)
-                for k, s in await self.search(f"{o['name']}: {o['description']}")
-                if s >= tx.SIMILAR_AT and k not in siblings and k not in above and k in P
+        written: list[str] = []
+        for i in range(0, len(send), tx.MAX_BATCH):
+            items = [
+                {
+                    "type": "premise",
+                    "key": o["name"],
+                    "value": o.get("description") or o["name"],
+                    kind: into,
+                    "status": "assumed" if kind == "or" else "unresolved",
+                    **self._as(),
+                }
+                for o in send[i : i + tx.MAX_BATCH]
             ]
-            same: Optional[str] = None
-            for k, _s in hits[:3]:
-                text = tx.fill(tx.SAME, {"a": f"{o['name']}: {o['description']}", "b": f"{k}: {_str(P[k].get('value'))}"})
-                ps = await self.predicates([text], [into, k], f"{self.face}:maestro-1/{self.condition_model}")
-                if ps[0] >= tx.AT:
-                    same = k
-                    self.same_p[k] = ps[0]
-                    break
-            out.append({"name": same, "description": _str(P[same].get("value"))} if same else o)
-        return out
+            await self.send("POST", self._state("/items"), {"items": items})
+            written.extend(str(x["key"]) for x in items)
+        return written, matched
 
     async def decide(self, questions: list[dict[str, Any]], depends_on: list[str], model: Optional[str] = None) -> list[dict[str, Any]]:
-        d = await self.send(
-            "POST",
-            "/v1/decisions",
-            {
-                "model": model or f"{self.face}:maestro-1/{self.decision_model}",
-                "state_id": self.sid,
-                "questions": questions,
-                "depends_on": depends_on,
-            },
-        )
-        return [a for a in _list(d.get("answers")) if isinstance(a, dict)]
+        """A decision over the state's text around ``depends_on[0]``; each answer is written back
+        as a ``decision`` item that depends on ``depends_on``."""
+        answers: list[dict[str, Any]] = (await self.decided(questions, depends_on, model))["answers"]
+        return answers
+
+    async def decided(
+        self, questions: Sequence[Mapping[str, Any]], depends_on: Sequence[str], model: Optional[str] = None, situation: Optional[str] = None
+    ) -> dict[str, Any]:
+        """decide, with the decision items written back: -> {answers, ids: {name: dec id},
+        items: {name: item}, response}."""
+        m = model or f"{self.face}:maestro-1/{self.decision_model}"
+        input_ = situation if situation is not None else await self.situation(depends_on[0] if depends_on else None)
+        d = await self.send("POST", "/v1/decisions", {"model": m, "input": input_, "questions": [dict(q) for q in questions]})
+        answers = [a for a in _list(d.get("answers")) if isinstance(a, dict)]
+        by_name = {str(q.get("name")): q for q in questions}
+        back: list[tuple[str, dict[str, Any]]] = []
+        for a in answers:
+            q = by_name.get(str(a.get("name")))
+            it = written_back(q, a) if q is not None and a.get("type") != "refusal" else None
+            if it is not None:
+                back.append((str(a.get("name")), {**it, "model": m, **({"depends_on": list(depends_on)} if depends_on else {}), **self._as()}))
+        ids: dict[str, str] = {}
+        for i in range(0, len(back), tx.MAX_BATCH):
+            part = back[i : i + tx.MAX_BATCH]
+            got = await self.send("POST", self._state("/items"), {"items": [it for _, it in part]})
+            written = _list(got.get("items"))
+            for j, (name, _it) in enumerate(part):
+                w = written[j] if j < len(written) else None
+                if isinstance(w, dict) and w.get("id"):
+                    ids[name] = str(w["id"])
+        return {"answers": answers, "ids": ids, "items": dict(back), "response": d}
 
     async def predicates(self, texts: Sequence[str], depends_on: list[str], model: Optional[str] = None) -> list[float]:
         out: list[float] = []
@@ -310,7 +341,7 @@ class AsyncLoop:
         d = await self.send(
             "POST",
             "/v1/choices",
-            {"model": f"{self.face}:maestro-1", "state_id": self.sid, "depends_on": deps, "instructions": q, "max_choices": tx.AWAIT_MAX},
+            {"model": f"{self.face}:maestro-1", "state": await self.situation(key), "instructions": q, "max_choices": tx.AWAIT_MAX},
         )
         opts = [c for c in _list(d.get("choices")) if isinstance(c, dict)]
         if not opts:
@@ -324,17 +355,27 @@ class AsyncLoop:
         return tx.asked(best)
 
     async def edit(self, key: str, body: Mapping[str, Any]) -> dict[str, Any]:
-        return await self.send("PATCH", self._state("/premises"), {"key": key, **body, **self._as()})
+        """Change a premise (PATCH .../items/{key}). A ``note`` is a message item about it."""
+        rest = {k: v for k, v in body.items() if k != "note"}
+        note = body.get("note")
+        out: dict[str, Any] = {}
+        if rest:
+            out = await self.send("PATCH", self.item(key), {**rest, **self._as()})
+        if isinstance(note, str) and note:
+            about = rest["to"] if isinstance(rest.get("to"), str) else key
+            got = await self.send("POST", self._state("/items"), {"type": "message", "role": "assistant", "content": note, "about": about, **self._as()})
+            out = out or got
+        return out
 
     async def add(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        return await self.send("POST", self._state("/premises"), {**body, **self._as()})
+        return await self.send("POST", self._state("/items"), {"type": "premise", **body, **self._as()})
 
     async def search(self, text: str, within: Optional[str] = None) -> list[tuple[str, float]]:
         """The premises that best match ``text``, by meaning: [(key, score)], best first."""
+        params: dict[str, Any] = {"query": text, "format": "json"}
         if within:
-            d = await self.send("GET", self._state("/premises"), params={"key": within, "query": text, "format": "json"})
-        else:
-            d = await self.send("GET", self._state("/proof"), params={"query": text, "format": "json"})
+            params["key"] = within
+        d = await self.send("GET", self._state("/items"), params=params)
         return [(str(m.get("key")), float(m.get("score") or 0)) for m in _list(d.get("matches")) if isinstance(m, dict)]
 
     async def await_human(self, key: str, also: Sequence[str] = ()) -> str:
@@ -342,22 +383,76 @@ class AsyncLoop:
         await self.edit(key, {"await": "human", "note": q})
         return q
 
-    async def weigh(self, key: str) -> dict[str, float]:
-        d = await self.send(
-            "POST",
-            "/v1/decisions",
-            {
-                "model": f"{self.face}:maestro-1/{self.decision_model}",
-                "state_id": self.sid,
-                "weigh": {"premise": key, "kind": "or", **self._as()},
-            },
-        )
-        w = d.get("weigh")
-        if not isinstance(w, dict):
-            w = {}
-        if not w.get("written"):
-            raise HeadwatersError(503, f"the ranking was not written: {w.get('reason') or 'retry'}")
-        return {str(e.get("id")): float(e.get("p") or 0) for e in _list(w.get("edges")) if isinstance(e, dict)}
+    async def weigh(self, key: str, model: Optional[str] = None) -> dict[str, Any]:
+        """Rank an OR premise's candidates: a decision over its path and branch, written back as
+        a decision item, then each candidate's p on its edge, naming that item (as the MCP
+        server's maestro_decide does). -> {weights, decision, response}."""
+        branch = await self.send("GET", self._state("/items"), params={"key": key, "depth": "1", "format": "json"})
+        rows = {str(d.get("key")): d for d in _list(branch.get("data")) if isinstance(d, dict) and d.get("type") == "premise"}
+        me = rows.get(key)
+        if me is None:
+            raise HeadwatersError(404, f'no premise "{key}" in this state')
+        cands = [str(c) for c in _list(me.get("candidates"))]
+        if me.get("op") != "or" or len(cands) < 2:
+            raise HeadwatersError(422, f'"{key}" has no candidates to rank: rank an OR premise with two or more')
+        question = {
+            "type": "choice",
+            "name": "rank",
+            "instructions": f'Which candidate for "{key}" should be tried first?',
+            "choices": [{"value": c, "description": _str((rows.get(c) or {}).get("value") or c)[:2000]} for c in cands],
+        }
+        got = await self.decided([question], [key], model)
+        item = got["items"].get("rank")
+        if item is None:
+            raise HeadwatersError(503, "the ranking was not written: the decision model gave no probabilities; retry")
+        decision = got["ids"].get("rank")
+        weights: dict[str, float] = {}
+        for c in cands:
+            p = item["p"].get(c)
+            if not isinstance(p, (int, float)):
+                continue
+            await self.send("PATCH", self.item(c), {"p": p, **({"decision": decision} if decision else {}), **self._as()})
+            weights[c] = float(p)
+        return {"weights": weights, "decision": decision, "response": got["response"]}
+
+
+def written_back(q: Mapping[str, Any], ans: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    """An answered /v1/decisions question as a ``decision`` item to write back: its options,
+    the one chosen and each one's p (as the MCP server writes them). None for an answer with none."""
+    t = q.get("type")
+    chosen: Optional[str]
+    if t == "choice":
+        options = [str(c.get("value")) for c in _list(q.get("choices")) if isinstance(c, dict)]
+        p = {str(x.get("value")): x["probability"] for x in _list(ans.get("probabilities")) if isinstance(x, dict) and isinstance(x.get("probability"), (int, float))}
+        chosen = ans.get("choice") if isinstance(ans.get("choice"), str) else None
+    elif t == "predicate":
+        x = _probability(ans.get("probability"))
+        if x is None:
+            return None
+        options = ["true", "false"]
+        p = {"true": x, "false": round(1 - x, 6)}
+        chosen = "true" if x >= 0.5 else "false"
+    elif t == "score":
+        options = [str(lv.get("label")) for lv in _list(q.get("levels")) if isinstance(lv, dict)]
+        p = {str(x.get("label")): x["probability"] for x in _list(ans.get("probabilities")) if isinstance(x, dict) and isinstance(x.get("probability"), (int, float))}
+        chosen = max(p, key=lambda k: p[k]) if p else None
+    else:
+        return None
+    kept = {k: v for k, v in p.items() if k in options}
+    if not options or not kept:
+        return None
+    out: dict[str, Any] = {"type": "decision", "question": _instructions_of(q), "options": options}
+    if chosen is not None and chosen in options:
+        out["chosen"] = chosen
+    out["p"] = kept
+    return out
+
+
+def _instructions_of(q: Mapping[str, Any]) -> str:
+    i = q.get("instructions")
+    if isinstance(i, list):
+        i = " ".join(str(x.get("text") if isinstance(x, dict) else x) for x in i)
+    return str(i or q.get("name") or "the decision")
 
 
 def _probability(x: Any) -> Optional[float]:
@@ -486,7 +581,7 @@ async def rank(L: AsyncLoop, key: str, await_on_tie: bool = False) -> list[str]:
     """A decision ranks the candidates: the top one is next to try, and its tests settle it.
     With ``await_on_tie`` (refine's meanings, where which meaning is meant is the human's to
     say), no clear winner makes the premise await the human."""
-    probs = await L.weigh(key)
+    probs: dict[str, float] = (await L.weigh(key))["weights"]
     order = sorted(probs, key=lambda k: -probs[k])
     out = ["Ranked: " + ", ".join(f'"{k}" (p {tx.p_round(probs[k])})' for k in order) + "."]
     if await_on_tie and not tx.clear_winner(probs):
@@ -557,7 +652,7 @@ async def _recheck(L: AsyncLoop, key: str, P: Premises) -> list[str]:
     # sub-goal that has its own refinement
     def human(c: str) -> bool:
         msgs = P[c].get("messages") or []
-        return P[c].get("origin") == "human" or any(isinstance(m, dict) and m.get("author") == "human" for m in msgs)
+        return P[c].get("origin") == "human" or any(isinstance(m, dict) and (m.get("author") == "human" or m.get("role") == "user") for m in msgs)
 
     kids = [c for c in tx.children(P, key) if c in P and P[c].get("role") != "test" and not human(c) and not tx.children(P, c)]
     if kids:
@@ -577,7 +672,7 @@ async def _recheck(L: AsyncLoop, key: str, P: Premises) -> list[str]:
                 )
                 out.append(f'"{c}" may no longer be needed, but other premises rest on it, so it stays (noted).')
             else:
-                await L.send("DELETE", f"/v1/states/{seg(L.sid)}/premises", params={"key": c, **L._as()})
+                await L.send("DELETE", L.item(c), params=L._as())
                 out.append(f'Cut "{c}": "{key}" no longer needs it as it now reads (p {tx.p_round(1 - still[i])}).')
     _added, sufficient, lines, _empty = await _gap_loop(L, key)
     out.extend(lines)
