@@ -171,8 +171,14 @@ def test_reads_faces_a_page_and_one_face(hw: Headwaters) -> None:
     assert f.alias == alias
 
 
+# compile status is readable only for a face the key's account owns: name one with a compiled
+# document, or the test is skipped (a seed face belongs to the seed account, so it answers 404)
+OWN_FACE = os.environ.get("HEADWATERS_LIVE_OWN_FACE", "").strip()
+
+
+@pytest.mark.skipif(not OWN_FACE, reason="set HEADWATERS_LIVE_OWN_FACE to an alias you own with a compiled document")
 def test_reads_one_compile_status(hw: Headwaters) -> None:
-    alias = FACE_A.replace("@seed~", "")
+    alias = OWN_FACE.split("~")[-1].lstrip("@")
     st = hw.compile.documents.statuses(alias=alias)
     LOG["compile_statuses"] = len(st)
     assert st
