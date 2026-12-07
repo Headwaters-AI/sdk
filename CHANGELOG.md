@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.4.0
+
+**TypeScript (`@headwaters-ai/sdk`)**
+
+A state now has one resource, `items`, and no model reads a state: the SDK sends the state's text instead.
+
+Breaking:
+- `states.premises` is gone. Use `states.items`: `add` (one item, or up to 20 in one write, all or none), `edit(id, key, ...)`, `delete(id, key)`, and `get` to read.
+- `states.proof` is gone: `states.items.get(id)` reads the trees as text, context, json, problog or dot, one branch with `key`, or a search with `query`. `states.items.text(id)` returns the outline a person reads, and `states.items.context(id)` the state as a model reads it, to send as the situation.
+- `states.items(id)`, the list of every write, is now `states.history(id)`.
+- `states.create` takes `name`, `description` and `goal` only.
+- A note is a message item: `items.add(id, {type: 'message', role: 'assistant', content, about: key})`.
+- `maestro.decide`: `weigh` is now `rank: key`. `maestro.choices` no longer takes `dependsOn`.
+
+New:
+- Item types: premises, messages, decisions and choices records. A decision you write back gets a `dec_...` id that a premise or a later decision can rest on.
+- `states.fork(id, {at, name, description})`.
+- `maestro.choices` and `maestro.decide` with `stateId` send the state as a model reads it and write the result back: the options as a choices item (`choices_item`), each decision as a decision item (`decision_items`).
+- `refine`, `choices` and `rank` write each decision they make back to the state, with what it depends on.
+
+Changed:
+- `refine`, `choices` and `rank` no longer link a proposal to a premise elsewhere in the state, since a premise has one parent: such a proposal is skipped and reported in the steps.
+
+**Python (`headwaters-ai`)**
+
+A state now has one resource, `items`, and no model reads a state: the SDK sends the state's text instead. Both the sync and async clients change.
+
+Breaking:
+- `states.premises` is gone. Use `states.items`: `add` (one item, or a list of up to 20 in one write, all or none), `edit(id, key, {...})`, `delete(id, key)`, and `get` to read.
+- `states.proof` is gone: `states.items.get(id)` reads the trees as text, context, json, problog or dot, one branch with `key=`, or a search with `query=`. `states.items.text(id)` returns the outline a person reads, and `states.items.context(id)` the state as a model reads it, to send as the situation.
+- `states.items(id)`, the list of every write, is now `states.history(id)`.
+- `states.create` takes `name=`, `description=` and `goal=` only.
+- A note is a message item: `items.add(id, {"type": "message", "role": "assistant", "content": ..., "about": key})`.
+- `maestro.decide`: `weigh=` is now `rank=key`. `maestro.choices` no longer takes `depends_on=`.
+
+New:
+- Item types: premises, messages, decisions and choices records. A decision you write back gets a `dec_...` id that a premise or a later decision can rest on.
+- `states.fork(id, at=..., name=..., description=...)`.
+- `maestro.choices` and `maestro.decide` with `state_id=` send the state as a model reads it and write the result back: the options as a choices item (`choices_item`), each decision as a decision item (`decision_items`).
+- `refine`, `choices` and `rank` write each decision they make back to the state, with what it depends on.
+
+Changed:
+- `refine`, `choices` and `rank` no longer link a proposal to a premise elsewhere in the state, since a premise has one parent: such a proposal is skipped and reported in the steps.
+
 ## 0.3.0
 
 **TypeScript (`@headwaters-ai/sdk`)**
