@@ -118,18 +118,17 @@ NAME_LINE = (
     "full statement in its description."
 )
 
-#: Is a proposal the same condition as a premise elsewhere in the state?
-SAME = 'Is "{a}" the same condition as "{b}"?'
-
 AT = 0.5
 #: No clear winner among the candidates: the top p below this, or a lead under CLEAR_MARGIN.
 CLEAR_P = 0.6
 CLEAR_MARGIN = 0.2
-#: The duplicate matcher's bar, for "Reads:" names and a repeated test.
+#: The search's bar for a match: a "Reads:" name, a repeated test.
 SIMILAR_AT = 0.85
 DECISION_MODEL = "jev-latest"
 CONDITION_MODEL = "clef"
 MAX_PREDICATES = 10
+#: The most items one POST .../items writes (all or none).
+MAX_BATCH = 20
 #: The most model calls one refine, choices or rank may send, unless the caller says otherwise.
 DEFAULT_MAX_CALLS = 200
 

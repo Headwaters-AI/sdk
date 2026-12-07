@@ -197,35 +197,48 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
     assert s.id.startswith("fs_")
     assert s.goal is not None and s.goal.object == "state.reply"
 
-    added = hw.states.premises.add(
-        s.id, [{"key": "processor move broke renewals", "value": "Renewals failed after the card processor changed", "or": "goal"}]
+    added = hw.states.items.add(
+        s.id,
+        [
+            {"key": "processor move broke renewals", "value": "Renewals failed after the card processor changed", "or": "goal"},
+            {"key": "pricing change scared renewals", "value": "The October price rise put people off renewing", "or": "goal"},
+        ],
     )
-    assert added[0].object == "state.reply"
-    hw.states.premises.add(s.id, {"key": "pricing change scared renewals", "value": "The October price rise put people off renewing", "or": "goal"})
+    assert [i.key for i in added.items or []] == ["processor move broke renewals", "pricing change scared renewals"]
 
     with pytest.raises(HeadwatersError) as ei:
-        hw.states.premises.add(s.id, {"key": "goal", "value": "again"})
+        hw.states.items.add(s.id, {"key": "goal", "value": "again"})
     assert ei.value.status == 409
     LOG["duplicate_refusal"] = {"status": ei.value.status, "message": ei.value.message}
 
-    proof = hw.states.proof(s.id)
-    assert proof.object == "state.proof"
-    assert "processor move broke renewals" in (proof.text or "")
-    js = hw.states.proof(s.id, format="json")
-    assert "processor move broke renewals" in json.dumps(js.model_dump())
+    # all or none: the second item's parent does not exist, so the first is not written either
+    with pytest.raises(HeadwatersError) as ei:
+        hw.states.items.add(s.id, [{"key": "never written", "value": 1, "or": "goal"}, {"key": "orphan", "value": 1, "and": "no such premise"}])
+    LOG["batch_refusal"] = {"status": ei.value.status, "message": ei.value.message}
 
-    hw.states.premises.edit(s.id, {"key": "processor move broke renewals", "description": "the card processor changed on Oct 1"})
-    noted = hw.states.premises.edit(s.id, {"key": "goal", "note": "started from the Python SDK smoke test"})
+    text = hw.states.items.get(s.id)
+    assert text.object == "state.items"
+    assert "processor move broke renewals" in (text.text or "")
+    assert "never written" not in (text.text or "")
+    js = hw.states.items.get(s.id, format="json")
+    assert js.object == "list"
+    assert any(i.type == "premise" and i.key == "processor move broke renewals" for i in js.data or [])
+
+    hw.states.items.edit(s.id, "processor move broke renewals", {"description": "the card processor changed on Oct 1"})
+    noted = hw.states.items.add(s.id, {"type": "message", "role": "assistant", "content": "started from the Python SDK smoke test", "about": "goal"})
     assert isinstance(noted.status_changes, list)
-    assert isinstance(noted.decisions_made_under_old_values, list)
+
+    # a key with a slash goes in the path, encoded
+    hw.states.items.add(s.id, {"key": "renewals/annual", "value": "annual plans only", "and": "processor move broke renewals"})
+    slashed = hw.states.items.edit(s.id, "renewals/annual", {"status": "verified", "evidence": "logs"})
+    assert slashed.item is not None and slashed.item.key == "renewals/annual"
 
     # weighted edges: an or parent whose children's p do not sum to 1 is a warning, never a refusal
-    weighted = hw.states.premises.edit(s.id, {"key": "processor move broke renewals", "p": 0.7, "why": "the dates line up"})
+    weighted = hw.states.items.edit(s.id, "processor move broke renewals", {"p": 0.7, "why": "the dates line up"})
     LOG["weighted_warnings"] = weighted.warnings
     assert weighted.warnings
-    hw.states.premises.edit(s.id, {"key": "pricing change scared renewals", "p": 0.3, "on": [{"key": "processor move broke renewals", "p": 0.5}], "touches": ["billing"]})
-    one = hw.states.premises.get(s.id, "goal")
-    assert "started from the Python SDK smoke test" in (one.text or "")
+    hw.states.items.edit(s.id, "pricing change scared renewals", {"p": 0.3, "on": [{"key": "processor move broke renewals", "p": 0.5}], "touches": ["billing"]})
+    assert "started from the Python SDK smoke test" in hw.states.items.text(s.id, key="goal", up=True)
 
     claim = hw.states.claim(s.id, key="processor move broke renewals", agent="sdk-py-smoke", ttl_seconds=60)
     assert claim.object == "state.reply"
@@ -237,26 +250,30 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
 
     opts = hw.maestro.choices(face=FACE_A, state_id=s.id, question="What to check first?", max_choices=3)
     LOG["choices"] = [o.model_dump() for o in opts.choices or []]
-    assert opts.choices
-    # the wiring: the choices ran in the state, as the face
+    assert opts.choices and (opts.choices_item or "").startswith("cho_")
+    # the wiring: the choices were sent the state's text, never its id, as the face
     sent = body_of(rec, "/v1/choices")
-    assert sent["state_id"] == s.id and sent["model"] == f"{FACE_A}:maestro-1"
+    assert "state_id" not in sent and "processor move broke renewals" in sent["state"] and sent["model"] == f"{FACE_A}:maestro-1"
 
-    pick = hw.maestro.decide(face=FACE_B, state_id=s.id, options=opts.choices or [])
+    pick = hw.maestro.decide(face=FACE_B, state_id=s.id, options=opts.choices or [], depends_on=[opts.choices_item or ""])
     LOG["decision"] = [a.model_dump() for a in pick.answers or []]
-    LOG["decision_ids"] = pick.decision_ids
-    assert pick.answers
+    LOG["decision_items"] = pick.decision_items
+    assert pick.answers and pick.decision_items and pick.decision_items[0].startswith("dec_")
     sent = body_of(rec, "/v1/decisions")
-    assert sent["state_id"] == s.id and "input" not in sent
+    assert "state_id" not in sent and "processor move broke renewals" in sent["input"]
     assert [c["value"] for c in sent["questions"][0]["choices"]] == [o.name for o in opts.choices or []]
 
-    items = list(hw.states.items(s.id, limit=5))
-    LOG["items"] = len(items)
-    assert items
+    written = hw.states.items.get(s.id, format="json")
+    assert any(i.type == "decision" and i.id == pick.decision_items[0] for i in written.data or [])
+    assert any(i.type == "choices" and i.id == opts.choices_item for i in written.data or [])
+
+    history = list(hw.states.history(s.id, limit=5))
+    LOG["history"] = len(history)
+    assert history
 
     assert hw.states.synopsis(s.id)
-    hw.states.premises.delete(s.id, "pricing change scared renewals")
-    assert "pricing change scared renewals" not in (hw.states.proof(s.id).text or "")
+    hw.states.items.delete(s.id, "pricing change scared renewals")
+    assert "pricing change scared renewals" not in hw.states.items.text(s.id)
 
 
 def test_streams_one_chat(hw: Headwaters, rec: Recorder) -> None:
@@ -290,8 +307,7 @@ def test_the_async_client_reads_the_same(rec: Recorder) -> None:
         async with AsyncHeadwaters(api_key=KEY, base_url=BASE_URL, http_client=httpx.AsyncClient(transport=ARecording(rec))) as ahw:
             models = await ahw.models.list(kind="decision")
             assert STATE["id"]
-            proof = await ahw.states.proof(STATE["id"])
-            return len(models.data), proof.text or ""
+            return len(models.data), await ahw.states.items.text(STATE["id"])
 
     n, text = asyncio.run(go())
     assert n > 0
@@ -304,7 +320,7 @@ def test_closes_the_state(hw: Headwaters, rec: Recorder) -> None:
     gone = hw.states.delete(sid)
     assert gone.deleted is True
     try:
-        hw.states.premises.add(sid, {"key": "after close", "value": "x"})
+        hw.states.items.add(sid, {"key": "after close", "value": "x"})
         LOG["after_close"] = "accepted"
     except HeadwatersError as e:
         LOG["after_close"] = {"status": e.status, "message": e.message}

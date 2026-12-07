@@ -66,7 +66,7 @@ def test_a_validation_422_lists_each_field(api: Api) -> None:
 def test_a_state_refusal_is_raised_with_its_body(api: Api) -> None:
     body = {"object": "state.reply", "error": 'the key "a" exists', "text": 'the key "a" exists'}
     hw = api.client([json_reply(body, 409)])
-    e = refusal(lambda: hw.states.premises.add("fs_1", {"key": "a"}))
+    e = refusal(lambda: hw.states.items.add("fs_1", {"key": "a", "value": 1}))
     assert (e.status, e.message, e.body) == (409, 'the key "a" exists', body)
 
 
@@ -300,7 +300,7 @@ def test_header_names_merge_whatever_their_case(api: Api) -> None:
         [json_reply({})],
         default_headers={"authorization": "Bearer other", "content-type": "text/plain", "accept": "text/html", "x-trace": "d"},
     )
-    run(hw.states.premises.add("fs_1", {"key": "a"}, options={"headers": {"X-TRACE": "r", "AUTHORIZATION": "Bearer third"}}))
+    run(hw.states.items.add("fs_1", {"key": "a", "value": 1}, options={"headers": {"X-TRACE": "r", "AUTHORIZATION": "Bearer third"}}))
     h = api.last.headers
     # httpx.Headers joins two values of one name with a comma: each has one here
     assert h.get_list("authorization") == [f"Bearer {KEY}"]

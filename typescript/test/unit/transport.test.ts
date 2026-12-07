@@ -65,7 +65,7 @@ describe('error mapping', () => {
   it("a state refusal, {object: 'state.reply', error, text}, is thrown with its body", async () => {
     const body = {object: 'state.reply', error: 'the key "a" exists', text: 'the key "a" exists'}
     const {hw} = mock([json(body, {status: 409})])
-    const e = await refusal(hw.states.premises.add('fs_1', {key: 'a'}))
+    const e = await refusal(hw.states.items.add('fs_1', {key: 'a', value: 1}))
     expect(e.status).toBe(409)
     expect(e.message).toBe('the key "a" exists')
     expect(e.body).toEqual(body)
@@ -130,7 +130,7 @@ describe('the 200 that carries a refusal', () => {
 
   it('an empty 200 on a route that is not held is still an empty answer', async () => {
     const {hw} = mock([() => new Response('', {status: 200})])
-    await expect(hw.states.premises.delete('s1', 'a')).resolves.toBeUndefined()
+    await expect(hw.states.items.delete('s1', 'a')).resolves.toBeUndefined()
   })
 
   it('an answer in any format is never read as a refusal', () => {

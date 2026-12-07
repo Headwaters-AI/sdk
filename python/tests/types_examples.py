@@ -14,7 +14,8 @@ from headwaters_ai.types import (
     ChatCompletionChunk,
     Face,
     FaceCreateParams,
-    StateProof,
+    StateItem,
+    StateItems,
     StateReply,
 )
 
@@ -23,7 +24,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw = Headwaters()
 
     s = hw.states.create(goal="Find why churn jumped in October")
-    hw.states.premises.add(
+    hw.states.items.add(
         s.id,
         [{"key": "processor move broke renewals", "value": "Renewals failed after the card processor changed", "or": "goal"}],
     )
@@ -33,27 +34,38 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     for each in hw.states.list():
         print(each.id)
     print(named, first_name)
-    proof: StateProof = hw.states.proof(s.id)
-    t: str | None = proof.text
+    trees: StateItems = hw.states.items.get(s.id)
+    t: str | None = trees.text
     opts = hw.maestro.choices(face="@seed~product-manager", state_id=s.id, question="What to check first?")
     pick = hw.maestro.decide(face="@seed~senior-software-engineer", state_id=s.id, options=opts.choices or [])
     answers = pick.answers
     hw.states.delete(s.id)
 
     # states
-    hw.states.premises.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
-    one: StateReply = hw.states.premises.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
-    many: list[StateReply] = hw.states.premises.add(s.id, [{"key": "b"}, {"key": "c"}])
-    hw.states.premises.edit(s.id, {"key": "the guests", "status": "verified", "evidence": "confirmed by email"})
-    hw.states.premises.delete(s.id, "the guests")
-    hw.states.premises.get(s.id, "the dinner is planned", depth=2)
-    hw.states.proof(s.id, format="json")
+    hw.states.items.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
+    one: StateReply = hw.states.items.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
+    many: StateReply = hw.states.items.add(
+        s.id,
+        [
+            {"key": "b", "value": 1},
+            {"type": "message", "role": "assistant", "content": "Saturday works best", "about": "the dinner is planned"},
+            {"type": "decision", "question": "q", "options": ["x", "y"], "chosen": "x", "p": {"x": 0.9, "y": 0.1}, "depends_on": ["b"]},
+            {"type": "choices", "options": ["x", {"name": "y", "description": "why"}]},
+        ],
+    )
+    hw.states.items.edit(s.id, "the guests", {"status": "verified", "evidence": "confirmed by email"})
+    hw.states.items.delete(s.id, "the guests")
+    branch = hw.states.items.get(s.id, key="the dinner is planned", depth=2, format="json")
+    for it in branch.data or []:
+        item: StateItem = it
+        kids: list[str] | None = item.children
+    path: str = hw.states.items.text(s.id, key="the dinner is planned", up=True)
     hw.states.synopsis(s.id)
-    hw.states.premises.edit(s.id, {"key": "the dinner is planned", "note": "Saturday works best"})
-    w: StateReply = hw.states.premises.add(s.id, {"key": "d", "or": "goal", "p": 0.5, "decision": "dec_1", "why": "w", "on": ["a", {"key": "b", "p": 0.2}], "touches": ["repo"]})
+    w: StateReply = hw.states.items.add(s.id, {"key": "d", "value": "v", "or": "goal", "p": 0.5, "decision": "dec_1", "why": "w", "on": ["a", {"key": "b", "p": 0.2}], "touches": ["repo"]})
     moved: list[dict[str, Any]] | None = w.status_changes
     warned: list[str] | None = w.warnings
-    hw.states.premises.edit(s.id, {"key": "d", "role": None, "origin": None, "touches": None})
+    hw.states.items.edit(s.id, "d", {"role": None, "origin": None, "touches": None})
+    hw.states.fork(s.id, name="plan B")
     hw.states.claim(s.id, key="the dinner is planned", agent="planner", ttl_seconds=600)
     hw.states.release(s.id, key="the dinner is planned", agent="planner")
     hw.states.release_all(s.id, agent="planner")
@@ -64,8 +76,8 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.states.refine(s.id, "k", face="@cook", recursive=True, depth=None, max_calls=50, max_tokens=100_000, options={"timeout": 30})
     hw.states.choices(s.id, "k", face="@cook", max_calls=None)
     hw.states.rank(s.id, "k", face="@cook", max_calls=5, options={"max_retries": 0})
-    for item in hw.states.items(s.id):
-        item_id: str = item.id
+    for h in hw.states.history(s.id):
+        item_id: str = h.id
 
     # maestro
     m: str = hw.maestro.model("editor", owner="seed", decoder="jev-latest")
@@ -130,24 +142,28 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
         after: int | None = err.retry_after
 
     # wrong calls are caught
-    hw.states.premises.add(s.id, {"value": "x"})  # type: ignore[call-overload]
-    hw.states.premises.add(s.id, {"key": "x", "role": "fact"})  # type: ignore[call-overload]
+    hw.states.items.add(s.id, {"value": "x"})  # type: ignore[arg-type]
+    hw.states.items.add(s.id, {"key": "x", "value": 1, "role": "fact"})  # type: ignore[arg-type]
+    hw.states.items.add(s.id, {"type": "decision", "question": "q"})  # type: ignore[arg-type]
+    hw.states.premises.add(s.id, {"key": "x", "value": 1})  # type: ignore[attr-defined]
     hw.chat.completions.create(model="m")  # type: ignore[call-overload]
-    hw.states.proof(s.id, format="pdf")  # type: ignore[arg-type]
+    hw.states.items.get(s.id, format="pdf")  # type: ignore[arg-type]
     hw.maestro.choices(state="x")  # type: ignore[call-arg]
     hw.faces.import_("ada", {"url": "https://example.com/a"})  # type: ignore[attr-defined]
     hw.faces.neighbors("ada", component="x")  # type: ignore[call-arg]
     FaceCreateParams(alias="x")  # type: ignore[call-arg]
     hw.close()
 
-    del t, answers, one, many, lines, item_id, m, c, content, piece, f, first, status, n, code, hint, after
+    del t, answers, one, many, kids, path, lines, item_id, m, c, content, piece, f, first, status, n, code, hint, after
 
 
 async def async_example() -> None:
     async with AsyncHeadwaters() as hw:
         s = await hw.states.create(goal="Find why churn jumped in October")
-        proof: StateProof = await hw.states.proof(s.id)
-        many: list[StateReply] = await hw.states.premises.add(s.id, [{"key": "b"}, {"key": "c"}])
+        trees: StateItems = await hw.states.items.get(s.id, format="json")
+        many: StateReply = await hw.states.items.add(s.id, [{"key": "b", "value": 1}, {"key": "c", "value": 2}])
+        async for h in hw.states.history(s.id):
+            print(h.id)
         page = await hw.faces.list()
         first_page = await hw.faces.list().page()
         async for face in hw.faces.list():
@@ -159,4 +175,4 @@ async def async_example() -> None:
             async for chunk in stream:
                 piece: str | None = chunk.choices[0].delta.content
         await hw.states.delete(s.id)
-        del proof, many, page, first_page, f, piece
+        del trees, many, page, first_page, f, piece
