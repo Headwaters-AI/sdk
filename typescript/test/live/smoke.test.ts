@@ -90,6 +90,10 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     const bal = await hw.account.balance()
     balanceBefore = bal.balance_usd
     expect(typeof bal.balance_usd).toBe('number')
+    expect(typeof bal.account_id).toBe('string')
+    const usage = await hw.account.usage({group_by: 'face'})
+    log.usage_rows = usage.rows.length
+    for (const row of [...usage.rows, usage.totals]) expect(row).not.toHaveProperty('provider_cost_usd')
     const models = await hw.models.list({kind: 'decision'})
     expect(models.data.map((m) => m.id)).toContain('jev-latest')
     const me = await hw.account.me()

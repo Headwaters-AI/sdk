@@ -103,7 +103,6 @@ const cases: Case[] = [
   {name: 'faces.neighbors', call: (hw) => hw.faces.neighbors('ada', {k: 3, scope: 'published'}), method: 'GET', path: '/v1/faces/ada/neighbors', query: {k: '3', scope: 'published'}},
   {name: 'faces.stats', call: (hw) => hw.faces.stats(), method: 'GET', path: '/v1/faces/stats'},
   {name: 'faces.diff', call: (hw) => hw.faces.diff(['ada', 'bob']), method: 'GET', path: '/v1/faces/diff', query: {faces: 'ada,bob'}},
-  {name: 'faces.import', call: (hw) => hw.faces.import('ada', {url: 'https://example.com/a', type: 'document'}), method: 'POST', path: '/v1/faces/ada/import', body: {url: 'https://example.com/a', type: 'document'}},
 
   // ---- compile
   {name: 'documents.create', call: (hw) => hw.compile.documents.create({alias: 'ada', content: 'text', label: 'one'}), method: 'POST', path: '/v1/compile/documents', body: {alias: 'ada', content: 'text', label: 'one'}},
@@ -133,6 +132,7 @@ const cases: Case[] = [
   {name: 'account.me', call: (hw) => hw.account.me(), method: 'GET', path: '/auth/me'},
   {name: 'account.state', call: (hw) => hw.account.state(), method: 'GET', path: '/v1/account/state'},
   {name: 'account.balance', call: (hw) => hw.account.balance(), method: 'GET', path: '/v1/billing/balance'},
+  {name: 'account.usage by face', call: (hw) => hw.account.usage({group_by: 'face', face_id: 'f_1'}), method: 'GET', path: '/v1/billing/usage', query: {group_by: 'face', face_id: 'f_1'}},
   {name: 'account.usage', call: (hw) => hw.account.usage({group_by: 'date', from_date: '2026-11-01'}), method: 'GET', path: '/v1/billing/usage', query: {group_by: 'date', from_date: '2026-11-01'}},
   {name: 'keys.list', call: (hw) => hw.keys.list(), method: 'GET', path: '/v1/auth/api-keys', replies: [json([])]},
   {name: 'keys.create', call: (hw) => hw.keys.create({name: 'ci', budget_usd: 5}), method: 'POST', path: '/v1/auth/api-keys', body: {name: 'ci', budget_usd: 5}},

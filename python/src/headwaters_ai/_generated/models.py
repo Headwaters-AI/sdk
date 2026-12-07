@@ -19,7 +19,6 @@ class APIKeyListResponse(BaseModel):
     last_used_at: Optional[AwareDatetime] = Field(..., title="Last Used At")
     expires_at: Optional[AwareDatetime] = Field(..., title="Expires At")
     revoked: bool = Field(..., title="Revoked")
-    scopes: list[str] = Field(..., title="Scopes")
     budget_usd: Optional[float] = Field(..., title="Budget Usd")
     spent_usd: float = Field(..., title="Spent Usd")
     allowed_face_ids: Optional[list[str]] = Field(..., title="Allowed Face Ids")
@@ -55,9 +54,7 @@ class AccountCloseResult(BaseModel):
     released: dict[str, Any] = Field(..., title="Released")
     retained: list[Any] = Field(..., title="Retained")
     archived_at: str = Field(..., title="Archived At")
-    conversations_deleted: Optional[dict[str, Any]] = Field(
-        None, title="Conversations Deleted"
-    )
+    states_deleted: Optional[dict[str, Any]] = Field(None, title="States Deleted")
 
 
 class AccountStateResponse(BaseModel):
@@ -70,30 +67,19 @@ class AddGroupMembersRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
-    iam_id: Optional[str] = Field(None, title="Iam Id")
-    iam_ids: Optional[list[str]] = Field(None, title="Iam Ids")
+    face_id: Optional[str] = Field(None, title="Face Id")
+    face_ids: Optional[list[str]] = Field(None, title="Face Ids")
 
 
 class BalanceResponse(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
-    iam_id: str = Field(..., title="Iam Id")
+    account_id: str = Field(..., title="Account Id")
     balance_usd: float = Field(..., title="Balance Usd")
     frozen: bool = Field(..., title="Frozen")
     has_payment_method: bool = Field(..., title="Has Payment Method")
     is_active: bool = Field(..., title="Is Active")
-
-
-class BodyTranscribeFaceFileV1FacesFaceIdTranscribePost(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    file: str = Field(
-        ...,
-        json_schema_extra={"contentMediaType": "application/octet-stream"},
-        title="File",
-    )
 
 
 class BodyUploadFaceAvatarV1FacesFaceIdAvatarUploadPut(BaseModel):
@@ -718,7 +704,6 @@ class CreateAPIKeyRequest(BaseModel):
         description="Days until the key expires. Omit or 0 for a key that never expires.",
         title="Expires In Days",
     )
-    scopes: Optional[list[str]] = Field(["v1:*"], title="Scopes")
     budget_usd: Optional[BudgetUsd] = Field(
         None,
         description="Lifetime spend cap in USD. Omit for no cap.",
@@ -753,7 +738,6 @@ class CreateFaceRequest(BaseModel):
     specialty: Optional[str] = Field(None, title="Specialty")
     description: Optional[str] = Field(None, title="Description")
     basic_facts: Optional[dict[str, Any]] = Field({}, title="Basic Facts")
-    default_model: Optional[str] = Field(None, title="Default Model")
     formula: Optional[str] = Field(None, title="Formula")
     profile_addendum: Optional[str] = Field(None, title="Profile Addendum")
 
@@ -959,7 +943,6 @@ class FaceObject(BaseModel):
     description: Optional[str] = Field(None, title="Description")
     fit: Optional[float] = Field(None, title="Fit")
     basic_facts: Optional[dict[str, Any]] = Field(None, title="Basic Facts")
-    default_model: Optional[str] = Field(None, title="Default Model")
     formula: Optional[str] = Field(None, title="Formula")
     profile_addendum: Optional[str] = Field(None, title="Profile Addendum")
     published: Optional[bool] = Field(None, title="Published")
@@ -1013,7 +996,7 @@ class FidelityStartRequest(BaseModel):
     )
     model: Optional[str] = Field(
         None,
-        description="The model the face answers on. Defaults to the face's own default model.",
+        description="The model the face answers on. Defaults to the competitor's model, so both sides answer on the same one.",
         title="Model",
     )
 
@@ -1079,7 +1062,7 @@ class GroupMember(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
-    iam_id: str = Field(..., title="Iam Id")
+    face_id: str = Field(..., title="Face Id")
     alias: Optional[str] = Field(None, title="Alias")
     reachable: Optional[bool] = Field(True, title="Reachable")
     unreachable_reason: Optional[str] = Field(None, title="Unreachable Reason")
@@ -1098,17 +1081,6 @@ class HTTPValidationError(BaseModel):
         extra="allow",
     )
     detail: Optional[list[ValidationError]] = Field(None, title="Detail")
-
-
-class ImportRequest(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    url: str = Field(..., title="Url")
-    type: Optional[str] = Field("document", title="Type")
-    perspective: Optional[str] = Field("third-person", title="Perspective")
-    face_speaker: Optional[str] = Field(None, title="Face Speaker")
-    medium: Optional[str] = Field(None, title="Medium")
 
 
 class Into(RootModel[str]):
@@ -1136,8 +1108,6 @@ class LLMCostRow(BaseModel):
     lab: Optional[str] = Field(None, title="Lab")
     input_cost_per_million: float = Field(..., title="Input Cost Per Million")
     output_cost_per_million: float = Field(..., title="Output Cost Per Million")
-    markup_rate: Optional[float] = Field(0.0, title="Markup Rate")
-    prices_include_markup: Optional[bool] = Field(False, title="Prices Include Markup")
     billing_unit: Optional[str] = Field(None, title="Billing Unit")
     unit_cost_usd: Optional[float] = Field(None, title="Unit Cost Usd")
     billing_applies_to: Optional[str] = Field(None, title="Billing Applies To")
@@ -1276,14 +1246,6 @@ class OpenAIDecisionAnswer(BaseModel):
     refusal: Optional[str] = Field(None, title="Refusal")
 
 
-class OpenAIDecisionCause(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    name: str = Field(..., title="Name")
-    cause: Optional[str] = Field(None, title="Cause")
-
-
 class OpenAIDecisionProbability(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1336,8 +1298,6 @@ class OpenAIDecisionsResponse(BaseModel):
     object: Literal["decision"] = Field("decision", title="Object")
     model: str = Field(..., title="Model")
     answers: Optional[list[OpenAIDecisionAnswer]] = Field(None, title="Answers")
-    cause: Optional[str] = Field(None, title="Cause")
-    causes: Optional[list[OpenAIDecisionCause]] = Field(None, title="Causes")
     usage: DecisionUsage
     answered_by: Optional[str] = Field(None, title="Answered By")
     fallback: Optional[dict[str, str]] = Field(None, title="Fallback")
@@ -1691,7 +1651,6 @@ class SupportedModelObject(BaseModel):
     added_tokens_per_request: Optional[int] = Field(
         None, title="Added Tokens Per Request"
     )
-    markup_applies: Optional[bool] = Field(None, title="Markup Applies")
     token_basis: Optional[str] = Field(None, title="Token Basis")
     included_tokens_per_month: Optional[dict[str, int]] = Field(
         None, title="Included Tokens Per Month"
@@ -1723,8 +1682,6 @@ class SystemOneResponse(BaseModel):
     )
     model: str = Field(..., title="Model")
     answers: Optional[dict[str, SystemOneAnswer]] = Field(None, title="Answers")
-    cause: Optional[str] = Field(None, title="Cause")
-    causes: Optional[dict[str, str]] = Field(None, title="Causes")
     usage: DecisionUsage
     answered_by: Optional[str] = Field(None, title="Answered By")
     fallback: Optional[dict[str, str]] = Field(None, title="Fallback")
@@ -1768,18 +1725,6 @@ class TopupResponse(BaseModel):
     frozen: bool = Field(..., title="Frozen")
 
 
-class TranscribeResponse(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    text: str = Field(..., title="Text")
-    duration_seconds: float = Field(..., title="Duration Seconds")
-    has_speakers: bool = Field(..., title="Has Speakers")
-    speakers: list[Any] = Field(..., title="Speakers")
-    utterances: list[UtteranceObject] = Field(..., title="Utterances")
-    amount_charged_usd: float = Field(..., title="Amount Charged Usd")
-
-
 class UpdateAPIKeyRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1795,7 +1740,7 @@ class UpdateAPIKeyRequest(BaseModel):
     reset_spent: Optional[bool] = Field(False, title="Reset Spent")
     allowed_face_ids: Optional[list[str]] = Field(None, title="Allowed Face Ids")
     allowed_llm_models: Optional[list[str]] = Field(None, title="Allowed Llm Models")
-    clear_iam_allowlist: Optional[bool] = Field(False, title="Clear Iam Allowlist")
+    clear_face_allowlist: Optional[bool] = Field(False, title="Clear Face Allowlist")
     clear_llm_allowlist: Optional[bool] = Field(False, title="Clear Llm Allowlist")
     clear_budget: Optional[bool] = Field(False, title="Clear Budget")
 
@@ -1808,7 +1753,6 @@ class UpdateFaceRequest(BaseModel):
     specialty: Optional[str] = Field(None, title="Specialty")
     description: Optional[str] = Field(None, title="Description")
     basic_facts: Optional[dict[str, Any]] = Field(None, title="Basic Facts")
-    default_model: Optional[str] = Field(None, title="Default Model")
     formula: Optional[str] = Field(None, title="Formula")
     profile_addendum: Optional[str] = Field(None, title="Profile Addendum")
 
@@ -2003,8 +1947,6 @@ class UsageRow(BaseModel):
     group_label: str = Field(..., title="Group Label")
     input_tokens: Optional[int] = Field(..., title="Input Tokens")
     output_tokens: Optional[int] = Field(..., title="Output Tokens")
-    provider_cost_usd: float = Field(..., title="Provider Cost Usd")
-    markup_usd: float = Field(..., title="Markup Usd")
     total_cost_usd: float = Field(..., title="Total Cost Usd")
     request_count: int = Field(..., title="Request Count")
 
@@ -2050,7 +1992,6 @@ class UserPreferencesPatchRequest(BaseModel):
         extra="allow",
     )
     api_fallback: Optional[bool] = Field(None, title="Api Fallback")
-    default_model: Optional[str] = Field(None, title="Default Model")
     auto_style: Optional[str] = Field(None, title="Auto Style")
     auto_style_thresholds: Optional[dict[str, Optional[int]]] = Field(
         None, title="Auto Style Thresholds"
@@ -2062,20 +2003,11 @@ class UserPreferencesResponse(BaseModel):
         extra="allow",
     )
     api_fallback: bool = Field(..., title="Api Fallback")
-    default_model: Optional[str] = Field(None, title="Default Model")
     auto_style: Optional[bool] = Field(False, title="Auto Style")
     auto_style_setting: Optional[str] = Field(None, title="Auto Style Setting")
     auto_style_thresholds: Optional[dict[str, int]] = Field(
         {}, title="Auto Style Thresholds"
     )
-
-
-class UtteranceObject(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    speaker: str = Field(..., title="Speaker")
-    text: str = Field(..., title="Text")
 
 
 class ValidationError(BaseModel):

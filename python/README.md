@@ -156,7 +156,6 @@ hw.faces.neighbors("ada", k=5)
 hw.faces.stats()
 hw.faces.diff(["ada", "bob"])
 hw.faces.upload("ada", open("essay.txt", "rb"), type="document")
-hw.faces.import_("ada", {"url": "https://example.com/essay"})
 hw.faces.lock("ada")
 
 doc = hw.compile.documents.create({"alias": "ada", "label": "essay", "content": text})
@@ -181,7 +180,7 @@ hw.models.list(kind="decision")
 hw.account.me()
 hw.account.state()
 hw.account.balance()
-hw.account.usage(group_by="date")
+hw.account.usage(group_by="date")                         # or face_id, face, api_key_id, llm_model; filter with face_id= or face=
 
 hw.keys.list()                                    # login token only
 hw.keys.create({"name": "ci", "budget_usd": 5})

@@ -56,19 +56,21 @@ class AsyncAccount:
         *,
         group_by: Optional[str] = None,
         api_key_id: Optional[str] = None,
-        model_username: Optional[str] = None,
-        model_iam_id: Optional[str] = None,
+        face: Optional[str] = None,
+        face_id: Optional[str] = None,
         llm_model: Optional[str] = None,
         from_date: Optional[str] = None,
         to_date: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> Usage:
-        """What you spent, grouped and filtered."""
+        """What you spent, grouped and filtered. ``group_by`` is api_key_id, face_id (the
+        default), face, llm_model or date; ``face`` is the face's alias as recorded when the
+        request was made."""
         query = {
             "group_by": group_by,
             "api_key_id": api_key_id,
-            "model_username": model_username,
-            "model_iam_id": model_iam_id,
+            "face": face,
+            "face_id": face_id,
             "llm_model": llm_model,
             "from_date": from_date,
             "to_date": to_date,
