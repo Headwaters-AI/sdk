@@ -85,9 +85,11 @@ class Premises:
         return out
 
     def edit(self, state_id: str, edit: PremiseEdit, *, options: Optional[RequestOptions] = None) -> StateReply:
-        """Change one premise: a new value, a status, a test's run, a note. Refused with a 404
-        when it does not exist."""
-        data = self._core.request(Req("PATCH", self._core.state_path(state_id, "/premises"), body=drop_none(edit), options=options))
+        """Change one premise: a new value, a status, a test's run, a note (``note``), its
+        parent and the edge's weight (``p``, ``decision``, ``why``), its role, origin or
+        ``touches``. A field set to ``None`` is sent as null, which clears it (``role``,
+        ``origin``, ``touches``, ``refinement``). Refused with a 404 when it does not exist."""
+        data = self._core.request(Req("PATCH", self._core.state_path(state_id, "/premises"), body=dict(edit), options=options))
         return as_model(StateReply, data)
 
     def delete(
@@ -112,9 +114,9 @@ class Premises:
         format: Optional[ProofFormat] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateProof:
-        """One premise, its branch and its messages."""
+        """One premise, its branch and its messages. GET .../premises."""
         q = {"key": key, "depth": depth, "up": up, "query": query, "all": all, "format": format}
-        return as_model(StateProof, self._core.request(Req("GET", self._core.state_path(state_id, "/premise"), query=q, options=options)))
+        return as_model(StateProof, self._core.request(Req("GET", self._core.state_path(state_id, "/premises"), query=q, options=options)))
 
 
 class States:
@@ -132,9 +134,6 @@ class States:
         description: Optional[str] = None,
         model: Optional[str] = None,
         causes_visible: Optional[bool] = None,
-        items: Optional[Sequence[Any]] = None,
-        premises: Union[Sequence[Mapping[str, Any]], Mapping[str, Any], None] = None,
-        version: Union[str, int, None] = None,
         extra: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateObject:
@@ -142,9 +141,12 @@ class States:
         reply to that write is on ``goal`` in the result. A string goal is its value, under
         the key "goal"; a dict names the key. ``name`` (up to 128 characters) and ``description``
         (up to 1024) let you find the state again with ``list(q=...)``. ``model`` is a face the state is for (``@face``);
-        without it the state takes any face."""
+        without it the state takes any face. ``causes_visible`` (default true): with several
+        faces in one state, each face's history also shows the causes behind the other faces'
+        replies and decisions; false, only what they said and decided. Premises are written
+        with ``premises.add``."""
         body = drop_none(
-            {"name": name, "description": description, "model": model, "causes_visible": causes_visible, "items": items, "premises": premises, "version": version, **(extra or {})}
+            {"name": name, "description": description, "model": model, "causes_visible": causes_visible, **(extra or {})}
         )
         data = self._core.request(Req("POST", "/v1/states", body=body, options=options))
         if not isinstance(data, dict) or not isinstance(data.get("id"), str):
@@ -228,13 +230,11 @@ class States:
         order: str = "asc",
         limit: int = 100,
         after: Optional[str] = None,
-        format: Optional[str] = None,
-        since: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> Pager[StateItemsPage, StateItem]:
-        """The state's items. ``page()`` is one page; iterate it for every item. Default
-        order asc (oldest first), 100 a page."""
-        query: dict[str, Any] = {"order": order, "limit": limit, "after": after, "format": format, "since": since}
+        """The state's items: its history, read only. ``page()`` is one page; iterate it for
+        every item. Default order asc (oldest first), 100 a page."""
+        query: dict[str, Any] = {"order": order, "limit": limit, "after": after}
         path = self._core.state_path(state_id, "/items")
 
         def fetch(cursor: Optional[str]) -> StateItemsPage:
@@ -246,34 +246,6 @@ class States:
             lambda page: list(page.data or []),
             lambda page: page.last_id if page.has_more and page.last_id else None,
         )
-
-    def import_(
-        self,
-        state_id: str,
-        *,
-        items: Optional[Sequence[Any]] = None,
-        premises: Union[Sequence[Mapping[str, Any]], Mapping[str, Any], None] = None,
-        version: Union[str, int, None] = None,
-        extra: Optional[Mapping[str, Any]] = None,
-        options: Optional[RequestOptions] = None,
-    ) -> dict[str, Any]:
-        """Add the client's own messages and premise readings, at most 20 in one write.
-        ``import`` in the TypeScript SDK."""
-        body = drop_none({"items": items, "premises": premises, "version": version, **(extra or {})})
-        return _obj(self._core.request(Req("POST", self._core.state_path(state_id, "/items"), body=body, options=options)))
-
-    def compact(self, state_id: str, *, model: Optional[str] = None, options: Optional[RequestOptions] = None) -> dict[str, Any]:
-        """Compact the state's conversation. A state open to any face names the face in ``model``."""
-        return _obj(
-            self._core.request(Req("POST", self._core.state_path(state_id, "/compact"), body=drop_none({"model": model}), options=options))
-        )
-
-    def note(
-        self, state_id: str, *, key: str, text: str, as_: Optional[str] = None, options: Optional[RequestOptions] = None
-    ) -> StateReply:
-        """A note: a message linked to the premise ``key``."""
-        body = drop_none({"key": key, "text": text, "as": as_})
-        return as_model(StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/note"), body=body, options=options)))
 
     def claim(
         self,
@@ -296,14 +268,15 @@ class States:
         body = drop_none({"key": key, "agent": agent})
         return as_model(StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/release"), body=body, options=options)))
 
-    def release_session(
-        self, state_id: str, session: Optional[str] = None, *, options: Optional[RequestOptions] = None
+    def release_all(
+        self, state_id: str, *, agent: Optional[str] = None, options: Optional[RequestOptions] = None
     ) -> StateReply:
-        """Release every claim taken in ``session`` (default: the client's session)."""
-        s = session or self._core.session
-        body = {"session": s} if s else {}
+        """Release every claim ``agent`` holds in the state (default: the client's ``agent``).
+        POST .../release-all."""
+        a = agent or self._core.agent
+        body = {"agent": a} if a else {}
         return as_model(
-            StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/release-session"), body=body, options=options))
+            StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/release-all"), body=body, options=options))
         )
 
     def refine(

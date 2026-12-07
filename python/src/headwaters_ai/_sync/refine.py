@@ -233,7 +233,7 @@ class Loop:
             "/v1/decisions",
             {
                 "model": model or f"{self.face}:maestro-1/{self.decision_model}",
-                "conversation": self.sid,
+                "state_id": self.sid,
                 "questions": questions,
                 "depends_on": depends_on,
             },
@@ -333,7 +333,7 @@ class Loop:
     def search(self, text: str, within: Optional[str] = None) -> list[tuple[str, float]]:
         """The premises that best match ``text``, by meaning: [(key, score)], best first."""
         if within:
-            d = self.send("GET", self._state("/premise"), params={"key": within, "query": text, "format": "json"})
+            d = self.send("GET", self._state("/premises"), params={"key": within, "query": text, "format": "json"})
         else:
             d = self.send("GET", self._state("/proof"), params={"query": text, "format": "json"})
         return [(str(m.get("key")), float(m.get("score") or 0)) for m in _list(d.get("matches")) if isinstance(m, dict)]
@@ -349,7 +349,7 @@ class Loop:
             "/v1/decisions",
             {
                 "model": f"{self.face}:maestro-1/{self.decision_model}",
-                "conversation": self.sid,
+                "state_id": self.sid,
                 "weigh": {"premise": key, "kind": "or", **self._as()},
             },
         )

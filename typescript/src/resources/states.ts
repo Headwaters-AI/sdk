@@ -7,7 +7,6 @@ import type {
   PremiseInput,
   ProofFormat,
   StateCreateParams,
-  StateImportParams,
   StateItem,
   StateItemsPage,
   StateListPage,
@@ -85,7 +84,11 @@ export class Premises {
     return out
   }
 
-  /** Change one premise: a new value, a status, a test's run, a note. Refused with a 404 when it does not exist. */
+  /**
+   * Change one premise: a new value, a status, a test's run, a note (`note`), its parent
+   * and the edge's weight (`p`, `decision`, `why`), its role, origin or `touches`. Refused
+   * with a 404 when it does not exist.
+   */
   async edit(stateId: string, edit: PremiseEdit, options?: RequestOptions): Promise<StateReply> {
     return this.core.request({method: 'PATCH', path: this.core.statePath(stateId, '/premises'), body: compact(edit), options})
   }
@@ -95,14 +98,14 @@ export class Premises {
     return this.core.request({method: 'DELETE', path: this.core.statePath(stateId, '/premises'), query: {key, as: params.as}, options})
   }
 
-  /** One premise, its branch and its messages. */
+  /** One premise, its branch and its messages. GET .../premises. */
   get(
     stateId: string,
     key: string,
     params: {depth?: number; up?: boolean; query?: string; all?: boolean; format?: ProofFormat} = {},
     options?: RequestOptions,
   ): Promise<StateProof> {
-    return this.core.request({method: 'GET', path: this.core.statePath(stateId, '/premise'), query: {key, ...params}, options})
+    return this.core.request({method: 'GET', path: this.core.statePath(stateId, '/premises'), query: {key, ...params}, options})
   }
 }
 
@@ -115,8 +118,9 @@ export class States {
   }
 
   /**
-   * Open a state. With `goal`, its goal premise is added once it is made, and the
-   * reply to that write is on `goal` in the result.
+   * Open a state. It takes `name`, `description`, `model` and `causes_visible`; premises
+   * are written with `premises.add`. With `goal`, its goal premise is added once it is
+   * made, and the reply to that write is on `goal` in the result.
    */
   async create(params: StateCreateParams = {}, options?: RequestOptions): Promise<StateObject & {goal?: StateReply}> {
     const {goal, ...body} = params
@@ -170,12 +174,12 @@ export class States {
   }
 
   /**
-   * The state's items. Await it for one page, or iterate it with `for await` for
-   * every item. Default order asc (oldest first), 100 a page.
+   * The state's items: its history, read only. Await it for one page, or iterate it with
+   * `for await` for every item. Default order asc (oldest first), 100 a page.
    */
   items(
     stateId: string,
-    params: {order?: 'asc' | 'desc'; limit?: number; after?: string; format?: string; since?: string} = {},
+    params: {order?: 'asc' | 'desc'; limit?: number; after?: string} = {},
     options?: RequestOptions,
   ): PagePromise<StateItemsPage, StateItem> {
     const query = {order: 'asc', limit: 100, ...params}
@@ -184,21 +188,6 @@ export class States {
       (page) => page?.data ?? [],
       (page) => (page?.has_more && page.last_id ? page.last_id : undefined),
     )
-  }
-
-  /** Add the client's own messages and premise readings, at most 20 in one write. */
-  async import(stateId: string, params: StateImportParams, options?: RequestOptions): Promise<Record<string, unknown>> {
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/items'), body: compact(params), options})
-  }
-
-  /** Compact the state's conversation. A state open to any face names the face in `model`. */
-  async compact(stateId: string, params: {model?: string} = {}, options?: RequestOptions): Promise<Record<string, unknown>> {
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/compact'), body: compact(params), options})
-  }
-
-  /** A note: a message linked to the premise `key`. */
-  async note(stateId: string, params: {key: string; text: string; as?: string}, options?: RequestOptions): Promise<StateReply> {
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/note'), body: compact(params), options})
   }
 
   /** `agent` claims the branch of `key` for `ttl_seconds` (default 30 minutes). Claiming again renews it. */
@@ -211,10 +200,13 @@ export class States {
     return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release'), body: compact(params), options})
   }
 
-  /** Release every claim taken in `session` (default: the client's session). */
-  async releaseSession(stateId: string, session?: string, options?: RequestOptions): Promise<StateReply> {
-    const s = session ?? this.core.session
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release-session'), body: s ? {session: s} : {}, options})
+  /**
+   * Release every claim `agent` holds in the state (default: the client's `agent`). POST
+   * .../release-all.
+   */
+  async releaseAll(stateId: string, params: {agent?: string} = {}, options?: RequestOptions): Promise<StateReply> {
+    const agent = params.agent ?? this.core.agent
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release-all'), body: agent ? {agent} : {}, options})
   }
 
   /**

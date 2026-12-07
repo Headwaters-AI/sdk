@@ -64,7 +64,7 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     apiKey: process.env.HEADWATERS_API_KEY,
     baseURL: process.env.HEADWATERS_BASE_URL,
     fetch: recording,
-    session: `sdk-smoke-${Date.now()}`,
+    agent: `sdk-smoke-${Date.now()}`,
   })
   let stateId: string | undefined
   let balanceBefore: number | undefined
@@ -135,10 +135,25 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     expect(JSON.stringify(json)).toContain('processor move broke renewals')
 
     await hw.states.premises.edit(s.id, {key: 'processor move broke renewals', description: 'the card processor changed on Oct 1'})
-    await hw.states.note(s.id, {key: 'goal', text: 'started from the SDK smoke test'})
+    const noted = await hw.states.premises.edit(s.id, {key: 'goal', note: 'started from the SDK smoke test'})
+    expect(Array.isArray(noted.status_changes)).toBe(true)
+    expect(Array.isArray(noted.decisions_made_under_old_values)).toBe(true)
+
+    // weighted edges: an or parent whose children's p do not sum to 1 is a warning, never a refusal
+    const weighted = await hw.states.premises.edit(s.id, {key: 'processor move broke renewals', p: 0.7, why: 'the dates line up'})
+    log.weighted_warnings = weighted.warnings
+    expect(weighted.warnings?.length ?? 0).toBeGreaterThan(0)
+    await hw.states.premises.edit(s.id, {key: 'pricing change scared renewals', p: 0.3, on: [{key: 'processor move broke renewals', p: 0.5}], touches: ['billing']})
+    const one = await hw.states.premises.get(s.id, 'goal')
+    expect(one.text).toContain('started from the SDK smoke test')
+
     const claim = await hw.states.claim(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke', ttl_seconds: 60})
     expect(claim.object).toBe('state.reply')
     await hw.states.release(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke'})
+    await hw.states.claim(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke', ttl_seconds: 60})
+    const all = await hw.states.releaseAll(s.id, {agent: 'sdk-smoke'})
+    log.release_all = all.released
+    expect(all.object).toBe('state.reply')
 
     const opts = await hw.maestro.choices({face: FACE_A, stateId: s.id, question: 'What to check first?', maxChoices: 3})
     log.choices = opts.choices

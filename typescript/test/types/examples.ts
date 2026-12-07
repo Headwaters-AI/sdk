@@ -86,6 +86,14 @@ async function example(): Promise<void> {
   const live = await hw.chat.completions.create({model: 'm', messages: [], stream: true}, {signal: ctl.signal})
   await live.abort()
 
+  // weighted edges, a note, and what a premise write reports
+  const w = await hw.states.premises.add(s.id, {key: 'd', or: 'goal', p: 0.5, decision: 'dec_1', why: 'w', on: ['a', {key: 'b', p: 0.2}], touches: ['repo']})
+  const moved: string | undefined = w.status_changes?.[0]?.to
+  const warned: string[] | undefined = w.warnings
+  await hw.states.premises.edit(s.id, {key: 'd', note: 'checked', role: null, origin: null, touches: null})
+  await hw.states.releaseAll(s.id, {agent: 'ada'})
+  void moved, warned
+
   // @ts-expect-error: a premise needs a key
   await hw.states.premises.add(s.id, {value: 'x'})
   // @ts-expect-error: a face needs a name and an alias
@@ -94,5 +102,7 @@ async function example(): Promise<void> {
   await hw.chat.completions.create({model: 'm'})
   // @ts-expect-error: role is goal or test
   await hw.states.premises.add(s.id, {key: 'x', role: 'fact'})
+  // @ts-expect-error: a weighted input needs a key
+  await hw.states.premises.add(s.id, {key: 'x', on: [{p: 0.5}]})
 }
 void example

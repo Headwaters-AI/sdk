@@ -23,8 +23,8 @@ class Headwaters:
     ``timeout`` is in seconds (default 600: a held model call can take up to
     five minutes), one deadline over every attempt, every wait between them and the
     reading of the answer. ``max_retries`` (default 2) covers network errors and 5xx.
-    ``session`` is the writer's session for state writes, sent as
-    ``X-Headwaters-Session``. ``http_client`` is your own httpx client.
+    ``agent`` names the agent writing to states, sent as ``X-Headwaters-Agent`` on
+    state requests; a claim records it, and ``states.release_all`` releases them. ``http_client`` is your own httpx client.
 
     Use it in a ``with`` block, or call ``close()``, to close its connections.
     """
@@ -37,7 +37,7 @@ class Headwaters:
         timeout: Optional[float] = None,
         max_retries: Optional[int] = None,
         default_headers: Optional[Mapping[str, str]] = None,
-        session: Optional[str] = None,
+        agent: Optional[str] = None,
         http_client: Optional[httpx.Client] = None,
     ) -> None:
         core = Core(
@@ -46,7 +46,7 @@ class Headwaters:
             timeout=timeout,
             max_retries=max_retries,
             default_headers=default_headers,
-            session=session,
+            agent=agent,
             http_client=http_client,
         )
         #: The transport, for a route this package has no method for yet.

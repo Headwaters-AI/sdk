@@ -35,16 +35,25 @@ const cases: Case[] = [
   {name: 'states.proof json', call: (hw) => hw.states.proof(S, {format: 'json', all: true, query: 'renewals'}), method: 'GET', path: `/v1/states/${S}/proof`, query: {format: 'json', all: 'true', query: 'renewals'}},
   {name: 'states.synopsis', call: (hw) => hw.states.synopsis(S, {since: 'itm_1'}), method: 'GET', path: `/v1/states/${S}/synopsis`, query: {since: 'itm_1'}},
   {name: 'states.items', call: (hw) => hw.states.items(S).then((p) => p), method: 'GET', path: `/v1/states/${S}/items`, query: {order: 'asc', limit: '100'}, replies: [json({data: [], has_more: false})]},
-  {name: 'states.import', call: (hw) => hw.states.import(S, {premises: {budget: 120}}), method: 'POST', path: `/v1/states/${S}/items`, body: {premises: {budget: 120}}},
-  {name: 'states.compact', call: (hw) => hw.states.compact(S, {model: '@alice'}), method: 'POST', path: `/v1/states/${S}/compact`, body: {model: '@alice'}},
-  {name: 'states.note', call: (hw) => hw.states.note(S, {key: 'goal', text: 'check the processor'}), method: 'POST', path: `/v1/states/${S}/note`, body: {key: 'goal', text: 'check the processor'}, replies: [json(reply)]},
+  {name: 'states.items desc', call: (hw) => hw.states.items(S, {order: 'desc', limit: 5}).then((p) => p), method: 'GET', path: `/v1/states/${S}/items`, query: {order: 'desc', limit: '5'}, replies: [json({data: [], has_more: false})]},
   {name: 'states.claim', call: (hw) => hw.states.claim(S, {key: 'goal', agent: 'ada', ttl_seconds: 60}), method: 'POST', path: `/v1/states/${S}/claim`, body: {key: 'goal', agent: 'ada', ttl_seconds: 60}, replies: [json(reply)]},
   {name: 'states.release', call: (hw) => hw.states.release(S, {key: 'goal'}), method: 'POST', path: `/v1/states/${S}/release`, body: {key: 'goal'}, replies: [json(reply)]},
-  {name: 'states.releaseSession', call: (hw) => hw.states.releaseSession(S, 'sess-1'), method: 'POST', path: `/v1/states/${S}/release-session`, body: {session: 'sess-1'}, replies: [json(reply)]},
+  {name: 'states.releaseAll', call: (hw) => hw.states.releaseAll(S, {agent: 'ada'}), method: 'POST', path: `/v1/states/${S}/release-all`, body: {agent: 'ada'}, replies: [json(reply)]},
+  {name: 'states.releaseAll, the header names the agent', call: (hw) => hw.states.releaseAll(S), method: 'POST', path: `/v1/states/${S}/release-all`, body: {}, replies: [json(reply)]},
   {name: 'premises.add', call: (hw) => hw.states.premises.add(S, {key: 'renewals broke', value: 'after the move', or: 'goal', on: undefined}), method: 'POST', path: `/v1/states/${S}/premises`, body: {key: 'renewals broke', value: 'after the move', or: 'goal'}, replies: [json(reply)]},
+  {
+    name: 'premises.add weighted',
+    call: (hw) => hw.states.premises.add(S, {key: 'fish', value: 'grilled', or: 'the menu', p: 0.6, decision: 'dec_1', why: 'they like fish', on: ['budget', {key: 'opt_2', p: 0.4}], touches: ['kitchen']}),
+    method: 'POST',
+    path: `/v1/states/${S}/premises`,
+    body: {key: 'fish', value: 'grilled', or: 'the menu', p: 0.6, decision: 'dec_1', why: 'they like fish', on: ['budget', {key: 'opt_2', p: 0.4}], touches: ['kitchen']},
+    replies: [json(reply)],
+  },
+  {name: 'premises.edit note', call: (hw) => hw.states.premises.edit(S, {key: 'goal', note: 'check the processor'}), method: 'PATCH', path: `/v1/states/${S}/premises`, body: {key: 'goal', note: 'check the processor'}, replies: [json(reply)]},
+  {name: 'premises.edit role, origin, touches', call: (hw) => hw.states.premises.edit(S, {key: 'goal', role: null, origin: 'human', touches: null, p: 0.5}), method: 'PATCH', path: `/v1/states/${S}/premises`, body: {key: 'goal', role: null, origin: 'human', touches: null, p: 0.5}, replies: [json(reply)]},
   {name: 'premises.edit', call: (hw) => hw.states.premises.edit(S, {key: 'goal', status: 'verified', evidence: 'logs'}), method: 'PATCH', path: `/v1/states/${S}/premises`, body: {key: 'goal', status: 'verified', evidence: 'logs'}, replies: [json(reply)]},
   {name: 'premises.delete', call: (hw) => hw.states.premises.delete(S, 'old key', {as: 'ada'}), method: 'DELETE', path: `/v1/states/${S}/premises`, query: {key: 'old key', as: 'ada'}, body: undefined, replies: [json(reply)]},
-  {name: 'premises.get', call: (hw) => hw.states.premises.get(S, 'goal', {depth: 2, up: true}), method: 'GET', path: `/v1/states/${S}/premise`, query: {key: 'goal', depth: '2', up: 'true'}},
+  {name: 'premises.get', call: (hw) => hw.states.premises.get(S, 'goal', {depth: 2, up: true}), method: 'GET', path: `/v1/states/${S}/premises`, query: {key: 'goal', depth: '2', up: 'true'}},
 
   // ---- maestro
   {name: 'maestro.choices in a state', call: (hw) => hw.maestro.choices({face: '@seed~product-manager', stateId: S, question: 'What to check first?'}), method: 'POST', path: '/v1/choices', body: {model: '@seed~product-manager:maestro-1', state_id: S, instructions: 'What to check first?'}},
@@ -57,7 +66,7 @@ const cases: Case[] = [
     path: '/v1/decisions',
     body: {
       model: '@seed~senior-software-engineer:maestro-1/jev-latest',
-      conversation: S,
+      state_id: S,
       questions: [{type: 'choice', name: 'pick', instructions: 'Which of these would you pick?', choices: [{value: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]}],
     },
   },
@@ -68,7 +77,7 @@ const cases: Case[] = [
     path: '/v1/decisions',
     body: {model: '@alice:maestro-1/clef', input: 'A grant due in an hour', questions: [{type: 'predicate', name: 'signs', instructions: 'Does the speaker sign?'}]},
   },
-  {name: 'maestro.decide weigh', call: (hw) => hw.maestro.decide({face: '@alice', stateId: S, weigh: {premise: 'menu'}}), method: 'POST', path: '/v1/decisions', body: {model: '@alice:maestro-1/jev-latest', conversation: S, weigh: {kind: 'or', premise: 'menu'}}},
+  {name: 'maestro.decide weigh', call: (hw) => hw.maestro.decide({face: '@alice', stateId: S, weigh: {premise: 'menu'}}), method: 'POST', path: '/v1/decisions', body: {model: '@alice:maestro-1/jev-latest', state_id: S, weigh: {kind: 'or', premise: 'menu'}}},
 
   // ---- chat
   {
@@ -219,12 +228,19 @@ describe('requests that take more than one call', () => {
     }
   })
 
-  it('the session goes on state requests as X-Headwaters-Session, and nowhere else', async () => {
-    const {hw, sent} = mock([json(reply)], {session: 'sess-9'})
+  it('the agent goes on state requests as X-Headwaters-Agent, and nowhere else', async () => {
+    const {hw, sent} = mock([json(reply), json(reply)], {agent: 'ada-9'})
     await hw.states.premises.add(S, {key: 'a'})
     await hw.models.list()
-    expect(sent[0].headers['X-Headwaters-Session']).toBe('sess-9')
-    expect(sent[1].headers['X-Headwaters-Session']).toBeUndefined()
+    expect(sent[0].headers['X-Headwaters-Agent']).toBe('ada-9')
+    expect(sent[0].headers['X-Headwaters-Session']).toBeUndefined()
+    expect(sent[1].headers['X-Headwaters-Agent']).toBeUndefined()
+  })
+
+  it('releaseAll defaults to the client agent', async () => {
+    const {hw, sent} = mock([json(reply)], {agent: 'ada-9'})
+    await hw.states.releaseAll(S)
+    expect(sent[0].body).toEqual({agent: 'ada-9'})
   })
 
   it('defaultHeaders go on every request, and cannot replace the key', async () => {

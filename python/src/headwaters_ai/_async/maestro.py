@@ -111,7 +111,7 @@ class AsyncMaestro:
         if input is not None:
             body["input"] = dump(input)
         if state_id is not None:
-            body["conversation"] = state_id
+            body["state_id"] = state_id
         if qs:
             body["questions"] = qs
         if depends_on is not None:
