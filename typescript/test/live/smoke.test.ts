@@ -17,6 +17,7 @@ const LIVE = process.env.HEADWATERS_LIVE === '1' && !!process.env.HEADWATERS_API
 const OUT = new URL('../../out/live', import.meta.url).pathname
 const FACE_A = process.env.HEADWATERS_LIVE_FACE_A ?? '@seed~product-manager'
 const FACE_B = process.env.HEADWATERS_LIVE_FACE_B ?? '@seed~senior-software-engineer'
+const OWN_FACE = (process.env.HEADWATERS_LIVE_OWN_FACE ?? '').trim()
 const CHAT_MODEL = process.env.HEADWATERS_LIVE_CHAT_MODEL ?? '@seed~editor:maestro-1/gpt-4o-mini'
 
 let n = 0
@@ -102,8 +103,10 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     expect(f.alias).toBe(FACE_A.replace(/^@seed~/, ''))
   })
 
-  it('reads one compile status', async () => {
-    const st = await hw.compile.documents.statuses({alias: FACE_A.replace(/^@seed~/, '')})
+  // compile status is readable only for a face the key's account owns: name one with a compiled
+  // document, or the test is skipped (a seed face belongs to the seed account, so it answers 404)
+  it.skipIf(!OWN_FACE)('reads one compile status', async () => {
+    const st = await hw.compile.documents.statuses({alias: OWN_FACE.split('~').pop()!.replace(/^@/, '')})
     expect(Array.isArray(st)).toBe(true)
     log.compile_statuses = st.length
     if (st[0]) {
