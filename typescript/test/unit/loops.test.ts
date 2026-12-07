@@ -67,7 +67,7 @@ describe('the state loops read the state and write back items', () => {
     const r = await hw.states.rank('fs_1', 'the menu', {face: 'home-cook'})
     expect(sent[0].path).toBe('/v1/states/fs_1/items')
     expect(sent[0].query).toEqual({key: 'the menu', depth: '1', format: 'json'})
-    expect(sent[1].query).toEqual({format: 'text', key: 'the menu', up: 'true'})
+    expect(sent[1].query).toEqual({format: 'context', key: 'the menu', up: 'true'})
     expect(sent[3].path).toBe('/v1/decisions')
     expect(sent[3].body).toMatchObject({model: '@home-cook:maestro-1/jev-latest', input: '1 the dinner\n1.1 the menu\n\n1.1 the menu\n1.1.1 a\n1.1.2 b'})
     expect(sent[3].body).not.toHaveProperty('state_id')
@@ -90,7 +90,7 @@ describe('the state loops read the state and write back items', () => {
     ], {})
     const r = await hw.states.choices('fs_1', 'the menu', {face: '@cook', question: 'What to cook?', as: 'ada'})
     expect(sent[0].query).toEqual({format: 'json', all: 'true'})
-    expect(sent[1].query).toEqual({format: 'text', key: 'the menu', up: 'true'})
+    expect(sent[1].query).toEqual({format: 'context', key: 'the menu', up: 'true'})
     expect(sent[2].body).toMatchObject({model: '@cook:maestro-1', state: '1 the menu'})
     expect((sent[2].body as {instructions: string}).instructions).toMatch(/^What to cook\?\n/)
     expect(sent[4].body).toEqual({items: [{type: 'premise', key: 'pasta', value: 'Pasta primavera.', or: 'the menu', status: 'assumed', as: 'ada'}]})
@@ -150,7 +150,7 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Arr
     const itemKey = /\/items\/(.+)$/.exec(url.pathname)
     if (method === 'GET' && url.pathname.endsWith('/items')) {
       if (url.searchParams.has('query')) return json({object: 'list', data: [], matches: []})
-      if (url.searchParams.get('format') === 'text') return json({object: 'state.items', format: 'text', text: `the state at ${url.searchParams.get('key') ?? 'its roots'}`})
+      if (url.searchParams.get('format') === 'context') return json({object: 'state.items', format: 'text', text: `the state at ${url.searchParams.get('key') ?? 'its roots'}`})
       return json({object: 'list', data: [...[...P.values()].map((p) => ({type: 'premise', ...p})), ...messages]})
     }
     if (method === 'POST' && url.pathname.endsWith('/items')) {

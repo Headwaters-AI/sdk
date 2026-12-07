@@ -67,6 +67,7 @@ const cases: Case[] = [
   {name: 'items.get', call: (hw) => hw.states.items.get(S), method: 'GET', path: `/v1/states/${S}/items`, query: {}},
   {name: 'items.get a branch as json', call: (hw) => hw.states.items.get(S, {key: 'goal', depth: 2, format: 'json', all: true}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', depth: '2', format: 'json', all: 'true'}},
   {name: 'items.get a search', call: (hw) => hw.states.items.get(S, {query: 'renewals', up: true, key: 'goal'}), method: 'GET', path: `/v1/states/${S}/items`, query: {query: 'renewals', up: 'true', key: 'goal'}},
+  {name: 'items.context', call: (hw) => hw.states.items.context(S, {key: 'goal', depth: 1}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', depth: '1', format: 'context'}, replies: [json({text: 't'})]},
   {name: 'items.text', call: (hw) => hw.states.items.text(S, {key: 'goal', up: true}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', up: 'true', format: 'text'}, replies: [json({text: 't'})]},
 
   // ---- maestro
@@ -178,7 +179,7 @@ describe('requests that take more than one call', () => {
     ])
     const r = await hw.maestro.choices({face: '@seed~product-manager', stateId: S, question: 'What to check first?', as: 'ada'})
     expect(sent[0]).toMatchObject({method: 'GET', path: `/v1/states/${S}/items`})
-    expect(sent[0].query).toEqual({format: 'text'})
+    expect(sent[0].query).toEqual({format: 'context'})
     expect(sent[1].body).toEqual({model: '@seed~product-manager:maestro-1', state: '1 goal', instructions: 'What to check first?'})
     expect(sent[2].body).toEqual({type: 'choices', model: '@seed~product-manager:maestro-1', options: [{name: 'logs', description: 'read the logs'}], question: 'What to check first?', as: 'ada'})
     expect(r.choices_item).toBe('cho_1')
@@ -189,7 +190,7 @@ describe('requests that take more than one call', () => {
     const {hw, sent} = mock([json({text: '1 goal'}), json({choices: [{name: 'x', description: 'y'}]})])
     await hw.maestro.choices({face: '@a', stateId: S, premise: 'goal'})
     expect(sent).toHaveLength(2)
-    expect(sent[0].query).toEqual({format: 'text', key: 'goal', up: 'true'})
+    expect(sent[0].query).toEqual({format: 'context', key: 'goal', up: 'true'})
   })
 
   it('maestro.decide in a state sends the state as input and writes each answer back as a decision item', async () => {

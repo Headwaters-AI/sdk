@@ -61,7 +61,8 @@ DecisionAnswer = _g.OpenAIDecisionAnswer
 JSONObject = dict[str, Any]
 
 PremiseStatus = Literal["stated", "verified", "assumed", "unresolved", "invalidated", "chosen", "pruned", "retracted"]
-ItemsFormat = Literal["text", "json", "problog", "dot"]
+#: text: the outline, for a person. context: each premise with what it says, for a model.
+ItemsFormat = Literal["text", "context", "json", "problog", "dot"]
 
 
 class _Open(BaseModel):
@@ -316,7 +317,7 @@ class StateReply(_Open):
 
 
 class StateItems(_Open):
-    """The state's trees. As text (or problog, dot): ``text``. As json: ``data``, every item
+    """The state's trees. As text (or context, problog, dot): ``text``. As json: ``data``, every item
     with its fields, and ``summary``; with ``query``, ``matches`` too."""
 
     object: Optional[str] = None

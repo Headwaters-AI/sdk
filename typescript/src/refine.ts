@@ -1,8 +1,8 @@
 /**
  * Lifted from the CLI's (hwai) refine loop (state:refine, state:choices and state:decide), with
  * its texts and order unchanged. A fixed loop of billed calls to /v1/choices and /v1/decisions,
- * which read no state: the loop reads the state's text (GET /v1/states/{id}/items), sends it as
- * the situation, and writes what comes back into the state as items (premises, messages and
+ * which read no state: the loop reads the state as a model reads it (GET /v1/states/{id}/items,
+ * format context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
  * the decisions it made, each with what it depends on). /v1/states itself calls no model.
  *
  * The loop (keep its order and texts as they are unless a change is measured):
@@ -349,10 +349,11 @@ export class Loop {
     return out
   }
 
-  /** The state's text (GET .../items): whole, one premise's branch, or with `up` the path from
-   * its root down to it and the messages about it. */
+  /** The state as a model reads it (GET .../items, format context: each premise with what it
+   * says): whole, one premise's branch, or with `up` the path from its root down to it and the
+   * messages about it. */
   async text(key?: string, params: {up?: boolean; depth?: number} = {}): Promise<string> {
-    const q: Record<string, string> = {format: 'text'}
+    const q: Record<string, string> = {format: 'context'}
     if (key !== undefined) {
       q.key = key
       if (params.up) q.up = 'true'

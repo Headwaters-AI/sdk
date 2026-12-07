@@ -74,7 +74,7 @@ def test_rank_asks_a_stateless_decision_over_the_branch_writes_it_back_then_each
     r = run(hw.states.rank("fs_1", "the menu", face="home-cook"))
     s = api.sent
     assert s[0].path == "/v1/states/fs_1/items" and s[0].query == {"key": "the menu", "depth": "1", "format": "json"}
-    assert s[1].query == {"format": "text", "key": "the menu", "up": "true"}
+    assert s[1].query == {"format": "context", "key": "the menu", "up": "true"}
     assert s[3].path == "/v1/decisions"
     assert s[3].body["model"] == "@home-cook:maestro-1/jev-latest"
     assert s[3].body["input"] == "1 the dinner\n1.1 the menu\n\n1.1 the menu\n1.1.1 a\n1.1.2 b"
@@ -102,7 +102,7 @@ def test_choices_reads_the_items_shows_the_face_the_path_down_and_writes_one_bat
     r = run(hw.states.choices("fs_1", "the menu", face="@cook", question="What to cook?", as_="ada"))
     s = api.sent
     assert s[0].path == "/v1/states/fs_1/items" and s[0].query == {"format": "json", "all": "true"}
-    assert s[1].query == {"format": "text", "key": "the menu", "up": "true"}
+    assert s[1].query == {"format": "context", "key": "the menu", "up": "true"}
     assert {k: s[2].body[k] for k in ("model", "state")} == {"model": "@cook:maestro-1", "state": "1 the menu"}
     assert s[2].body["instructions"].startswith("What to cook?\n")
     assert s[4].body == {"items": [{"type": "premise", "key": "pasta", "value": "Pasta primavera.", "or": "the menu", "status": "assumed", "as": "ada"}]}
@@ -231,7 +231,7 @@ class AlwaysAnd:
         if s.method == "GET" and s.path.endswith("/items"):
             if "query" in s.query:
                 return json_reply({"object": "list", "data": [], "matches": []})
-            if s.query.get("format") == "text":
+            if s.query.get("format") == "context":
                 return json_reply({"object": "state.items", "text": f"the state at {s.query.get('key', 'its roots')}"})
             return json_reply({"object": "list", "data": [{"type": "premise", **p} for p in self.P.values()] + self.messages})
         if s.method == "POST" and s.path.endswith("/items"):

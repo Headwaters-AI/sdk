@@ -111,8 +111,8 @@ class Items:
         """Read the trees: as text by default (the outline, then what would prove it), or json
         (``data``: every item with its fields), problog or dot. ``key`` reads one branch
         (``depth`` levels), or with ``up`` the path from its root down to it; ``query`` ranks
-        premises by meaning; ``all`` includes pruned ones. The text is what to send a model as
-        the situation."""
+        premises by meaning; ``all`` includes pruned ones. Format context is the state as a model
+        reads it: what to send it as the situation."""
         q = {"format": format, "key": key, "depth": depth, "up": up, "query": query, "all": all}
         return as_model(StateItems, self._core.request(Req("GET", self._core.state_path(state_id, "/items"), query=q, options=options)))
 
@@ -127,8 +127,26 @@ class Items:
         all: Optional[bool] = None,
         options: Optional[RequestOptions] = None,
     ) -> str:
-        """The state as text (``get`` with format text): whole, or one branch."""
+        """The state as text, the outline a person reads (``get`` with format text): whole, or
+        one branch."""
         got = self.get(state_id, format="text", key=key, depth=depth, up=up, query=query, all=all, options=options)
+        return got.text or ""
+
+    def context(
+        self,
+        state_id: str,
+        *,
+        key: Optional[str] = None,
+        depth: Optional[int] = None,
+        up: Optional[bool] = None,
+        query: Optional[str] = None,
+        all: Optional[bool] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> str:
+        """The state as a model reads it (``get`` with format context): each premise with its
+        role, status and what it says, then the messages about them. What to send a model as
+        the situation: whole, or one branch."""
+        got = self.get(state_id, format="context", key=key, depth=depth, up=up, query=query, all=all, options=options)
         return got.text or ""
 
 

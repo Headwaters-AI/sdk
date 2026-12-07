@@ -81,6 +81,7 @@ CASES = [
     Case("items.get", lambda hw: hw.states.items.get(S), "GET", f"/v1/states/{S}/items", query={}),
     Case("items.get a branch as json", lambda hw: hw.states.items.get(S, key="goal", depth=2, format="json", all=True), "GET", f"/v1/states/{S}/items", query={"format": "json", "key": "goal", "depth": "2", "all": "true"}),
     Case("items.get a search", lambda hw: hw.states.items.get(S, query="renewals", up=True, key="goal"), "GET", f"/v1/states/{S}/items", query={"key": "goal", "up": "true", "query": "renewals"}),
+    Case("items.context", lambda hw: hw.states.items.context(S, key="goal", depth=1), "GET", f"/v1/states/{S}/items", query={"format": "context", "key": "goal", "depth": "1"}, reply={"text": "t"}),
     Case("items.text", lambda hw: hw.states.items.text(S, key="goal", up=True), "GET", f"/v1/states/{S}/items", query={"format": "text", "key": "goal", "up": "true"}, reply={"text": "t"}),
     # ---- maestro
     Case("maestro.choices stateless", lambda hw: hw.maestro.choices(face="alice", state="A dinner for six", max_choices=3, fast=True), "POST", "/v1/choices", body={"model": "@alice:maestro-1-fast/choices", "state": "A dinner for six", "max_choices": 3}),
@@ -198,7 +199,7 @@ def test_maestro_choices_in_a_state_sends_its_text_then_writes_the_options_back(
     )
     r = run(hw.maestro.choices(face="@seed~product-manager", state_id=S, question="What to check first?", as_="ada"))
     s = api.sent
-    assert s[0].path == f"/v1/states/{S}/items" and s[0].query == {"format": "text"}
+    assert s[0].path == f"/v1/states/{S}/items" and s[0].query == {"format": "context"}
     assert s[1].body == {"model": "@seed~product-manager:maestro-1", "state": "1 goal", "instructions": "What to check first?"}
     assert s[2].body == {"type": "choices", "model": "@seed~product-manager:maestro-1", "options": [{"name": "logs", "description": "read the logs"}], "question": "What to check first?", "as": "ada"}
     assert r.choices_item == "cho_1" and r.choices[0].id == "opt_1"
@@ -208,7 +209,7 @@ def test_maestro_choices_for_a_premise_shows_the_path_down_and_writes_nothing(ap
     hw = api.client([json_reply({"text": "1 goal"}), json_reply({"choices": [{"name": "x", "description": "y"}]})])
     run(hw.maestro.choices(face="@a", state_id=S, premise="goal"))
     assert len(api.sent) == 2
-    assert api.sent[0].query == {"format": "text", "key": "goal", "up": "true"}
+    assert api.sent[0].query == {"format": "context", "key": "goal", "up": "true"}
 
 
 def test_maestro_decide_in_a_state_sends_its_text_and_writes_each_answer_back(api: Api) -> None:

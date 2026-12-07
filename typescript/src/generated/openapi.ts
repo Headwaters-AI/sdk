@@ -2374,13 +2374,15 @@ export interface paths {
         };
         /**
          * Get Items
-         * @description The state's trees. `format` text (the default: the outline, one line per premise,
-         *     numbered, [x] proved, [ ] open, [-] refuted, then the last line: proved or open, the
-         *     weakest link and what would prove it), json (every item with its fields: {object: "list",
-         *     data, summary}), problog or dot. `key`: one premise and its branch (`depth` levels,
+         * @description The state's trees. `format` text (the default, for a person: the outline, one line per
+         *     premise, numbered, [x] proved, [ ] open, [-] refuted, then the last line: proved or open,
+         *     the weakest link and what would prove it), context (for a model: each premise with its
+         *     role, status, truth and operator, what it says and what it means, then the messages linked
+         *     to it), json (every item with its fields: {object: "list", data, summary}), problog or
+         *     dot. `key`: one premise and its branch (`depth` levels,
          *     default all), or with `up` the path from its root down to it, then every message linked
          *     to it. `query`: the premises that best match it, by meaning (within the branch when `key`
-         *     is given). `all`: pruned alternatives too. The text is what a client sends to
+         *     is given). `all`: pruned alternatives too. `context` is what a client sends to
          *     /v1/decisions, /v1/choices or a chat model as the situation.
          */
         get: operations["get_items_v1_states__state_id__items_get"];

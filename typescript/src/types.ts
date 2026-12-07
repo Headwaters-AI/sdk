@@ -320,11 +320,12 @@ export interface StateReply {
   [field: string]: unknown
 }
 
-export type ItemsFormat = 'text' | 'json' | 'problog' | 'dot'
+/** text: the outline, for a person. context: each premise with what it says, for a model. */
+export type ItemsFormat = 'text' | 'context' | 'json' | 'problog' | 'dot'
 
 /** What to read: the whole state, one branch (`key` with `depth`, or `up` for the path from its root), or a search. */
 export interface ItemsQuery {
-  /** text (default), json, problog or dot. */
+  /** text (default), context, json, problog or dot. */
   format?: ItemsFormat
   /** One premise and its branch. */
   key?: string
@@ -339,7 +340,7 @@ export interface ItemsQuery {
 }
 
 /**
- * The state's trees. As text (or problog, dot): `text`. As json: `data`, every item with its
+ * The state's trees. As text (or context, problog, dot): `text`. As json: `data`, every item with its
  * fields, and `summary`; with `query`, `matches` too.
  */
 export interface StateItems {

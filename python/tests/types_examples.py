@@ -60,6 +60,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
         item: StateItem = it
         kids: list[str] | None = item.children
     path: str = hw.states.items.text(s.id, key="the dinner is planned", up=True)
+    situation: str = hw.states.items.context(s.id, key="the dinner is planned", depth=1)
     hw.states.synopsis(s.id)
     w: StateReply = hw.states.items.add(s.id, {"key": "d", "value": "v", "or": "goal", "p": 0.5, "decision": "dec_1", "why": "w", "on": ["a", {"key": "b", "p": 0.2}], "touches": ["repo"]})
     moved: list[dict[str, Any]] | None = w.status_changes
@@ -154,7 +155,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     FaceCreateParams(alias="x")  # type: ignore[call-arg]
     hw.close()
 
-    del t, answers, one, many, kids, path, lines, item_id, m, c, content, piece, f, first, status, n, code, hint, after
+    del t, answers, one, many, kids, path, situation, lines, item_id, m, c, content, piece, f, first, status, n, code, hint, after
 
 
 async def async_example() -> None:

@@ -1,8 +1,8 @@
 """The state loops (refine, choices and rank), ported from the TypeScript SDK's
 refine.ts, which lifted them from the CLI with its texts and order unchanged.
 A fixed loop of billed calls to /v1/choices and /v1/decisions, which read no
-state: the loop reads the state's text (GET /v1/states/{id}/items), sends it as the
-situation, and writes what comes back into the state as items (premises, messages and
+state: the loop reads the state as a model reads it (GET /v1/states/{id}/items, format
+context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
 the decisions it made, each with what it depends on). /v1/states itself calls no model.
 
 The loop:
@@ -147,9 +147,10 @@ class AsyncLoop:
         return out
 
     async def text(self, key: Optional[str] = None, up: bool = False, depth: Optional[int] = None) -> str:
-        """The state's text (GET .../items): whole, one premise's branch, or with ``up`` the
-        path from its root down to it and the messages about it."""
-        q: dict[str, Any] = {"format": "text"}
+        """The state as a model reads it (GET .../items, format context: each premise with what
+        it says): whole, one premise's branch, or with ``up`` the path from its root down to it
+        and the messages about it."""
+        q: dict[str, Any] = {"format": "context"}
         if key is not None:
             q["key"] = key
             if up:

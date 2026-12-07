@@ -41,6 +41,8 @@ async function example(): Promise<void> {
     else if (item.type === 'decision') void item.chosen
   }
   const branch: string = await hw.states.items.text(s.id, {key: 'goal', up: true})
+  const situation: string = await hw.states.items.context(s.id, {key: 'goal', depth: 1})
+  void situation
   for await (const h of hw.states.history(s.id)) void h.id
   void branch
   void one, many
