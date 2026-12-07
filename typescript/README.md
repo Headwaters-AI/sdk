@@ -137,7 +137,6 @@ await hw.faces.neighbors('ada', {k: 5})
 await hw.faces.stats()
 await hw.faces.diff(['ada', 'bob'])
 await hw.faces.upload('ada', file, {type: 'document'})
-await hw.faces.import('ada', {url: 'https://example.com/essay'})
 await hw.faces.lock('ada')
 
 const doc = await hw.compile.documents.create({alias: 'ada', label: 'essay', content: text})
@@ -158,7 +157,7 @@ await hw.models.list({kind: 'decision'})
 await hw.account.me()
 await hw.account.state()
 await hw.account.balance()
-await hw.account.usage({group_by: 'date'})
+await hw.account.usage({group_by: 'date'})                // or face_id, face, api_key_id, llm_model; filter with {face_id} or {face}
 
 await hw.keys.list()                                   // login token only
 await hw.keys.create({name: 'ci', budget_usd: 5})

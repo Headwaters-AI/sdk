@@ -20,7 +20,6 @@ export type FaceListParams = QueryOf<'list_faces_v1_faces_get'>
 export type FaceGetParams = QueryOf<'get_face_v1_faces__face_id__get'>
 export type FaceNeighborsParams = QueryOf<'get_face_neighbors_v1_faces__face_id__neighbors_get'>
 export type FaceUploadParams = QueryOf<'upload_face_source_file_v1_faces__face_id__upload_post'>
-export type FaceImportParams = Schemas['ImportRequest']
 export type FaceShareResult = Schemas['ShareFaceResponse']
 export type FacePublishResult = Schemas['PublishFaceResponse']
 export type FaceLockResult = Schemas['LockFaceResponse']

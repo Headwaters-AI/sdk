@@ -69,7 +69,7 @@ export interface paths {
         put?: never;
         /**
          * Register With Email
-         * @description Register a new IAM account with email/password.
+         * @description Register a new account with email/password.
          */
         post: operations["register_with_email_auth_register_email_post"];
         delete?: never;
@@ -293,7 +293,8 @@ export interface paths {
         };
         /**
          * Get Account State
-         * @description Return all account state needed for frontend routing decisions in a single call.
+         * @description The account's state in one call: its plan and subscription status, whether a card is
+         *     saved, whether its first face exists, whether onboarding is complete, and its balance.
          */
         get: operations["get_account_state_v1_account_state_get"];
         put?: never;
@@ -743,29 +744,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/faces/{face_id}/transcribe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Transcribe Face File
-         * @description Transcribe an audio or video file using AssemblyAI with speaker diarization.
-         *     Returns raw transcript text and speaker-labelled segments.
-         *     Charged to the user's credit account (USD). Does NOT create any document or thread.
-         *     The client should use the returned text to call POST /faces/{face_id}/upload.
-         */
-        post: operations["transcribe_face_file_v1_faces__face_id__transcribe_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/faces/{face_id}/upload": {
         parameters: {
             query?: never;
@@ -780,26 +758,6 @@ export interface paths {
          * @description Create a compile document or thread from an uploaded file.
          */
         post: operations["upload_face_source_file_v1_faces__face_id__upload_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/faces/{face_id}/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Import Face Source Url
-         * @description Import a YouTube video as a compile document or thread.
-         */
-        post: operations["import_face_source_url_v1_faces__face_id__import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -917,7 +875,7 @@ export interface paths {
         };
         /**
          * List Compile Threads
-         * @description List all compile threads across all owned model IAMs.
+         * @description List all compile threads across all your faces.
          */
         get: operations["list_compile_threads_v1_compile_threads_get"];
         put?: never;
@@ -1053,7 +1011,7 @@ export interface paths {
         };
         /**
          * List Compile Documents
-         * @description List all compile documents across all owned model IAMs.
+         * @description List all compile documents across all your faces.
          */
         get: operations["list_compile_documents_v1_compile_documents_get"];
         put?: never;
@@ -1185,7 +1143,7 @@ export interface paths {
         };
         /**
          * Get Llm Costs
-         * @description Return every supported LLM with its base pricing and the authenticated
+         * @description Return every supported LLM with its price, as charged, and the authenticated
          *     user's all-time usage on that model in a single response.
          */
         get: operations["get_llm_costs_v1_billing_llm_costs_get"];
@@ -1268,8 +1226,8 @@ export interface paths {
         put?: never;
         /**
          * Create Card Setup Session
-         * @description Create a Stripe Checkout session in 'setup' mode to collect and save a
-         *     payment method without charging the user.
+         * @description Start saving a card: returns a `checkout_url` for a payment page where the user enters
+         *     a card. Nothing is charged.
          */
         post: operations["create_card_setup_session_v1_billing_card_setup_post"];
         delete?: never;
@@ -1352,7 +1310,7 @@ export interface paths {
         /**
          * Get Subscription Status
          * @description Return the authenticated user's current subscription plan, status,
-         *     IAM count vs plan limit, and renewal date.
+         *     face count vs plan limit, and renewal date.
          */
         get: operations["get_subscription_status_v1_billing_subscription_get"];
         put?: never;
@@ -1372,9 +1330,9 @@ export interface paths {
         };
         /**
          * Get Rates
-         * @description Every price and limit a caller pays or runs into: the cause and compile rates, the markup
-         *     on model spend, each plan's monthly price and allowances, and the input limits on chat and
-         *     `/decisions`. Per-model token prices are in GET /v1/models.
+         * @description Every price and limit a caller pays or runs into: the maestro and compile rates, each
+         *     plan's monthly price and allowances, and the input limits on chat and `/decisions`.
+         *     Per-model token prices, as charged, are in GET /v1/models.
          */
         get: operations["get_rates_v1_rates_get"];
         put?: never;
@@ -1396,8 +1354,8 @@ export interface paths {
         put?: never;
         /**
          * Create Checkout Session
-         * @description Create a Stripe Checkout session for a FIRST subscription: Connect ($17/month) or Pro
-         *     ($49/month). Returns a checkout_url the client should redirect the user to.
+         * @description Start a FIRST subscription: Connect ($17/month) or Pro ($49/month). Returns a
+         *     `checkout_url` for the payment page the client should send the user to.
          */
         post: operations["create_checkout_session_v1_billing_checkout_post"];
         delete?: never;
@@ -1417,9 +1375,9 @@ export interface paths {
         put?: never;
         /**
          * Change Plan
-         * @description Switch an existing subscription between Connect and Pro. The Stripe subscription's
-         *     price is changed in place, prorated; the webhook it sends updates the plan, and so does
-         *     this call, so the new allowances apply at once. Without a subscription, use checkout.
+         * @description Switch an existing subscription between Connect and Pro. The change is prorated
+         *     and the new allowances apply at once, charged to the saved card. Without a subscription, use
+         *     checkout.
          */
         post: operations["change_plan_v1_billing_subscription_plan_post"];
         delete?: never;
@@ -1437,7 +1395,8 @@ export interface paths {
         };
         /**
          * List Invoices
-         * @description Return the authenticated user's Stripe invoice history.
+         * @description Return the authenticated user's invoices: date, amount, status, and a link to each
+         *     invoice's PDF.
          */
         get: operations["list_invoices_v1_billing_invoices_get"];
         put?: never;
@@ -1459,7 +1418,8 @@ export interface paths {
         put?: never;
         /**
          * Activate Account
-         * @description Create a Stripe Checkout session for the initial $5 account activation purchase.
+         * @description Activate the credit account with a one-time purchase of credits, $5 by default and
+         *     adjustable up to $10,000. Returns a `checkout_url` for the payment page.
          */
         post: operations["activate_account_v1_billing_activate_post"];
         delete?: never;
@@ -1620,7 +1580,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/groups/{group_id}/members/{iam_id}": {
+    "/v1/groups/{group_id}/members/{face_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1631,7 +1591,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Group Member */
-        delete: operations["remove_group_member_v1_groups__group_id__members__iam_id__delete"];
+        delete: operations["remove_group_member_v1_groups__group_id__members__face_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1693,32 +1653,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/iam/{iam_id}/tags": {
+    "/v1/faces/{face_id}/tags": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Tags */
-        get: operations["list_tags_v1_iam__iam_id__tags_get"];
+        /**
+         * List Tags
+         * @description The face's tags.
+         */
+        get: operations["list_tags_v1_faces__face_id__tags_get"];
         /**
          * Set Tags
-         * @description Replace all tags on the IAM with the given list.
+         * @description Replace all of the face's tags with the given list.
          */
-        put: operations["set_tags_v1_iam__iam_id__tags_put"];
+        put: operations["set_tags_v1_faces__face_id__tags_put"];
         /**
          * Add Tags
          * @description Add one or more tags (idempotent). Enforces the overall max after merge.
          */
-        post: operations["add_tags_v1_iam__iam_id__tags_post"];
+        post: operations["add_tags_v1_faces__face_id__tags_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/iam/{iam_id}/tags/{tag}": {
+    "/v1/faces/{face_id}/tags/{tag}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1728,8 +1691,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Tag */
-        delete: operations["remove_tag_v1_iam__iam_id__tags__tag__delete"];
+        /**
+         * Remove Tag
+         * @description Remove one tag from the face.
+         */
+        delete: operations["remove_tag_v1_faces__face_id__tags__tag__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2694,8 +2660,6 @@ export interface components {
             expires_at: string | null;
             /** Revoked */
             revoked: boolean;
-            /** Scopes */
-            scopes: string[];
             /** Budget Usd */
             budget_usd: number | null;
             /** Spent Usd */
@@ -2750,25 +2714,28 @@ export interface components {
             retained: unknown[];
             /** Archived At */
             archived_at: string;
-            /** Conversations Deleted */
-            conversations_deleted?: {
+            /** States Deleted */
+            states_deleted?: {
                 [key: string]: unknown;
             } | null;
         };
         AccountStateResponse: {
             [key: string]: unknown;
         };
-        /** AddGroupMembersRequest */
+        /**
+         * AddGroupMembersRequest
+         * @description One face (`face_id`) or several (`face_ids`): a face id or `owner:alias`.
+         */
         AddGroupMembersRequest: {
-            /** Iam Id */
-            iam_id?: string | null;
-            /** Iam Ids */
-            iam_ids?: string[] | null;
+            /** Face Id */
+            face_id?: string | null;
+            /** Face Ids */
+            face_ids?: string[] | null;
         };
         /** BalanceResponse */
         BalanceResponse: {
-            /** Iam Id */
-            iam_id: string;
+            /** Account Id */
+            account_id: string;
             /** Balance Usd */
             balance_usd: number;
             /** Frozen */
@@ -2777,11 +2744,6 @@ export interface components {
             has_payment_method: boolean;
             /** Is Active */
             is_active: boolean;
-        };
-        /** Body_transcribe_face_file_v1_faces__face_id__transcribe_post */
-        Body_transcribe_face_file_v1_faces__face_id__transcribe_post: {
-            /** File */
-            file: string;
         };
         /** Body_upload_face_avatar_v1_faces__face_id__avatar_upload_put */
         Body_upload_face_avatar_v1_faces__face_id__avatar_upload_put: {
@@ -3574,13 +3536,6 @@ export interface components {
              */
             expires_in_days?: number | null;
             /**
-             * Scopes
-             * @default [
-             *       "v1:*"
-             *     ]
-             */
-            scopes?: string[] | null;
-            /**
              * Budget Usd
              * @description Lifetime spend cap in USD. Omit for no cap.
              */
@@ -3636,8 +3591,6 @@ export interface components {
             basic_facts?: {
                 [key: string]: unknown;
             } | null;
-            /** Default Model */
-            default_model?: string | null;
             /** Formula */
             formula?: string | null;
             /** Profile Addendum */
@@ -3881,8 +3834,6 @@ export interface components {
             basic_facts?: {
                 [key: string]: unknown;
             } | null;
-            /** Default Model */
-            default_model?: string | null;
             /** Formula */
             formula?: string | null;
             /** Profile Addendum */
@@ -3959,7 +3910,7 @@ export interface components {
             competitor?: string | null;
             /**
              * Model
-             * @description The model the face answers on. Defaults to the face's own default model.
+             * @description The model the face answers on. Defaults to the competitor's model, so both sides answer on the same one.
              */
             model?: string | null;
         };
@@ -4043,8 +3994,8 @@ export interface components {
         };
         /** GroupMember */
         GroupMember: {
-            /** Iam Id */
-            iam_id: string;
+            /** Face Id */
+            face_id: string;
             /** Alias */
             alias?: string | null;
             /**
@@ -4069,25 +4020,6 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
-        };
-        /** ImportRequest */
-        ImportRequest: {
-            /** Url */
-            url: string;
-            /**
-             * Type
-             * @default document
-             */
-            type?: string;
-            /**
-             * Perspective
-             * @default third-person
-             */
-            perspective?: string;
-            /** Face Speaker */
-            face_speaker?: string | null;
-            /** Medium */
-            medium?: string | null;
         };
         /** InvoiceItem */
         InvoiceItem: {
@@ -4119,16 +4051,6 @@ export interface components {
             input_cost_per_million: number;
             /** Output Cost Per Million */
             output_cost_per_million: number;
-            /**
-             * Markup Rate
-             * @default 0
-             */
-            markup_rate?: number;
-            /**
-             * Prices Include Markup
-             * @default false
-             */
-            prices_include_markup?: boolean;
             /** Billing Unit */
             billing_unit?: string | null;
             /** Unit Cost Usd */
@@ -4275,13 +4197,6 @@ export interface components {
             /** Refusal */
             refusal?: string | null;
         };
-        /** OpenAIDecisionCause */
-        OpenAIDecisionCause: {
-            /** Name */
-            name: string;
-            /** Cause */
-            cause?: string | null;
-        };
         /** OpenAIDecisionProbability */
         OpenAIDecisionProbability: {
             /** Value */
@@ -4293,9 +4208,8 @@ export interface components {
         };
         /**
          * OpenAIDecisionsResponse
-         * @description OpenAI's Decisions response, at POST /v1/decisions. With a face, `cause` and `causes`
-         *     (one per question, in order) are added; a face alone returns `answers: []` and its cause.
-         *     `gpt-6-luna` answers also carry `id` and OpenAI's full `usage` (`input_tokens_details`
+         * @description OpenAI's Decisions response, at POST /v1/decisions: the answers, in the order the
+         *     questions were asked, and the usage. `gpt-6-luna` answers also carry `id` and OpenAI's full `usage` (`input_tokens_details`
          *     with `cached_tokens` and `cache_write_tokens`, `output_tokens_details`, `total_tokens`).
          */
         OpenAIDecisionsResponse: {
@@ -4311,10 +4225,6 @@ export interface components {
             model: string;
             /** Answers */
             answers?: components["schemas"]["OpenAIDecisionAnswer"][];
-            /** Cause */
-            cause?: string | null;
-            /** Causes */
-            causes?: components["schemas"]["OpenAIDecisionCause"][] | null;
             usage: components["schemas"]["DecisionUsage"];
             /** Answered By */
             answered_by?: string | null;
@@ -4730,8 +4640,6 @@ export interface components {
             billing_applies_to?: string | null;
             /** Added Tokens Per Request */
             added_tokens_per_request?: number | null;
-            /** Markup Applies */
-            markup_applies?: boolean | null;
             /** Token Basis */
             token_basis?: string | null;
             /** Included Tokens Per Month */
@@ -4771,9 +4679,8 @@ export interface components {
         };
         /**
          * SystemOneResponse
-         * @description TypeSafe Jev's System One response, at POST /v1/systemone. With a face, `cause` (the
-         *     first question's) and `causes` (one per question id) are added; a face alone with no
-         *     questions returns `model`, `cause` and `usage`.
+         * @description TypeSafe Jev's System One response, at POST /v1/systemone: the answers, keyed by
+         *     question id, and the usage.
          */
         SystemOneResponse: {
             /** Model */
@@ -4782,12 +4689,6 @@ export interface components {
             answers?: {
                 [key: string]: components["schemas"]["SystemOneAnswer"];
             };
-            /** Cause */
-            cause?: string | null;
-            /** Causes */
-            causes?: {
-                [key: string]: string;
-            } | null;
             usage: components["schemas"]["DecisionUsage"];
             /** Answered By */
             answered_by?: string | null;
@@ -4840,21 +4741,6 @@ export interface components {
             /** Frozen */
             frozen: boolean;
         };
-        /** TranscribeResponse */
-        TranscribeResponse: {
-            /** Text */
-            text: string;
-            /** Duration Seconds */
-            duration_seconds: number;
-            /** Has Speakers */
-            has_speakers: boolean;
-            /** Speakers */
-            speakers: unknown[];
-            /** Utterances */
-            utterances: components["schemas"]["UtteranceObject"][];
-            /** Amount Charged Usd */
-            amount_charged_usd: number;
-        };
         /** UpdateAPIKeyRequest */
         UpdateAPIKeyRequest: {
             /**
@@ -4877,10 +4763,10 @@ export interface components {
             /** Allowed Llm Models */
             allowed_llm_models?: string[] | null;
             /**
-             * Clear Iam Allowlist
+             * Clear Face Allowlist
              * @default false
              */
-            clear_iam_allowlist?: boolean;
+            clear_face_allowlist?: boolean;
             /**
              * Clear Llm Allowlist
              * @default false
@@ -4907,8 +4793,6 @@ export interface components {
             basic_facts?: {
                 [key: string]: unknown;
             } | null;
-            /** Default Model */
-            default_model?: string | null;
             /** Formula */
             formula?: string | null;
             /** Profile Addendum */
@@ -5217,10 +5101,6 @@ export interface components {
             input_tokens: number | null;
             /** Output Tokens */
             output_tokens: number | null;
-            /** Provider Cost Usd */
-            provider_cost_usd: number;
-            /** Markup Usd */
-            markup_usd: number;
             /** Total Cost Usd */
             total_cost_usd: number;
             /** Request Count */
@@ -5304,8 +5184,6 @@ export interface components {
         UserPreferencesPatchRequest: {
             /** Api Fallback */
             api_fallback?: boolean | null;
-            /** Default Model */
-            default_model?: string | null;
             /** Auto Style */
             auto_style?: string | null;
             /** Auto Style Thresholds */
@@ -5317,8 +5195,6 @@ export interface components {
         UserPreferencesResponse: {
             /** Api Fallback */
             api_fallback: boolean;
-            /** Default Model */
-            default_model?: string | null;
             /**
              * Auto Style
              * @default false
@@ -5333,13 +5209,6 @@ export interface components {
             auto_style_thresholds?: {
                 [key: string]: number;
             };
-        };
-        /** UtteranceObject */
-        UtteranceObject: {
-            /** Speaker */
-            speaker: string;
-            /** Text */
-            text: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -6755,8 +6624,6 @@ export interface operations {
                 owner?: string | null;
                 /** @description Enrichment on each neighbour, same vocabulary as the list: 'profile', 'avatar', 'usage', 'owner_follow'. `name`, `specialty`, `description` and `owned_by` always come back, because a bare alias is not enough to draw or open a result. */
                 include?: string[] | null;
-                /** @description What to compare on. The only accepted value is `face`, the overall score, which is also the default. */
-                component?: string;
                 /** @description Search direction */
                 direction?: string;
             };
@@ -6832,11 +6699,6 @@ export interface operations {
             query?: {
                 /** @description Delete only this medium (e.g. 'email', 'text message'). Omit to delete the whole corpus, every medium. */
                 medium?: string | null;
-                /**
-                 * @deprecated
-                 * @description Removed: use `medium`. Sending this is refused rather than ignored, because ignoring it would delete the WHOLE corpus.
-                 */
-                kind?: string | null;
             };
             header?: {
                 authorization?: string | null;
@@ -7202,43 +7064,6 @@ export interface operations {
             };
         };
     };
-    transcribe_face_file_v1_faces__face_id__transcribe_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                face_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_transcribe_face_file_v1_faces__face_id__transcribe_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TranscribeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     upload_face_source_file_v1_faces__face_id__upload_post: {
         parameters: {
             query?: {
@@ -7246,9 +7071,8 @@ export interface operations {
                 type?: string;
                 perspective?: string;
                 face_speaker?: string | null;
-                emails_per_thread?: number;
-                /** @description Messages per thread. The neutral spelling of `emails_per_thread`; wins when both are sent. */
-                per_thread?: number | null;
+                /** @description Corpus uploads: messages per thread. */
+                per_thread?: number;
                 /** @description corpus uploads: all-or-nothing (422 on any invalid message) instead of the default skip-and-report */
                 strict?: boolean;
                 /** @description type=document only: what the uploaded file IS (email, essay, conversation,...) */
@@ -7288,47 +7112,10 @@ export interface operations {
             };
         };
     };
-    import_face_source_url_v1_faces__face_id__import_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                face_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ImportRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UploadDocumentResult"] | components["schemas"]["UploadThreadResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_supported_models_v1_models_get: {
         parameters: {
             query?: {
-                /** @description Only models of these kinds: one of `upstream` (the maestros), `chat`, `image`, `transcription`, `decision`, `compile`, or a comma-separated list of them (e.g. `upstream,chat`); `all` for every kind. Omitted: `upstream` and `chat`. */
+                /** @description Only models of these kinds: one of `upstream` (the maestros), `chat`, `image`, `decision`, `compile`, or a comma-separated list of them (e.g. `upstream,chat`); `all` for every kind. Omitted: `upstream` and `chat`. */
                 kind?: string | null;
             };
             header?: never;
@@ -7483,7 +7270,7 @@ export interface operations {
             query?: {
                 /** @description Filter by face alias */
                 alias?: string | null;
-                /** @description Widens an UNFILTERED listing to include threads attached to a face's hidden style face. It does not gate uploads as such: measured on a live account, the unfiltered listing already returns threads whose `source` is `compile_upload` without this flag, and an `?alias=`-filtered listing returns that face's uploads without it too. Setting it changes only which FACES are traversed, not which SOURCES are shown. */
+                /** @description Also list the threads uploaded as a face's writing samples (its style material), which an unfiltered listing leaves out. Uploaded threads to compile are listed either way, and a listing filtered with `?alias=` already includes that face's uploads. */
                 include_uploads?: boolean;
             };
             header?: {
@@ -8206,14 +7993,14 @@ export interface operations {
     get_usage_query_v1_billing_usage_get: {
         parameters: {
             query?: {
-                /** @description Grouping dimension: api_key_id | model_iam_id | llm_model | model_username | date */
+                /** @description Grouping dimension: api_key_id | face_id | face | llm_model | date */
                 group_by?: string;
                 /** @description Filter by API key UUID */
                 api_key_id?: string | null;
-                /** @description Filter by model IAM username */
-                model_username?: string | null;
-                /** @description Filter by model IAM UUID */
-                model_iam_id?: string | null;
+                /** @description Filter by the face's alias, as recorded when the request was made */
+                face?: string | null;
+                /** @description Filter by face id */
+                face_id?: string | null;
                 /** @description Filter by model id, as `group_by=llm_model` reports it */
                 llm_model?: string | null;
                 /** @description Start date (ISO format, inclusive) */
@@ -8472,7 +8259,7 @@ export interface operations {
             query: {
                 /** @description Subscription plan to subscribe to: 'connect' or 'pro' */
                 plan: string;
-                /** @description Client source (e.g. 'cli'): appended to Stripe success URL */
+                /** @description Client source (e.g. 'cli'): passed to the page the user returns to after paying */
                 source?: string | null;
             };
             header?: {
@@ -8962,7 +8749,7 @@ export interface operations {
             };
         };
     };
-    remove_group_member_v1_groups__group_id__members__iam_id__delete: {
+    remove_group_member_v1_groups__group_id__members__face_id__delete: {
         parameters: {
             query?: never;
             header?: {
@@ -8970,7 +8757,7 @@ export interface operations {
             };
             path: {
                 group_id: string;
-                iam_id: string;
+                face_id: string;
             };
             cookie?: never;
         };
@@ -9169,14 +8956,14 @@ export interface operations {
             };
         };
     };
-    list_tags_v1_iam__iam_id__tags_get: {
+    list_tags_v1_faces__face_id__tags_get: {
         parameters: {
             query?: never;
             header?: {
                 authorization?: string | null;
             };
             path: {
-                iam_id: string;
+                face_id: string;
             };
             cookie?: never;
         };
@@ -9202,14 +8989,14 @@ export interface operations {
             };
         };
     };
-    set_tags_v1_iam__iam_id__tags_put: {
+    set_tags_v1_faces__face_id__tags_put: {
         parameters: {
             query?: never;
             header?: {
                 authorization?: string | null;
             };
             path: {
-                iam_id: string;
+                face_id: string;
             };
             cookie?: never;
         };
@@ -9239,14 +9026,14 @@ export interface operations {
             };
         };
     };
-    add_tags_v1_iam__iam_id__tags_post: {
+    add_tags_v1_faces__face_id__tags_post: {
         parameters: {
             query?: never;
             header?: {
                 authorization?: string | null;
             };
             path: {
-                iam_id: string;
+                face_id: string;
             };
             cookie?: never;
         };
@@ -9276,14 +9063,14 @@ export interface operations {
             };
         };
     };
-    remove_tag_v1_iam__iam_id__tags__tag__delete: {
+    remove_tag_v1_faces__face_id__tags__tag__delete: {
         parameters: {
             query?: never;
             header?: {
                 authorization?: string | null;
             };
             path: {
-                iam_id: string;
+                face_id: string;
                 /** @description URL-encoded tag value */
                 tag: string;
             };

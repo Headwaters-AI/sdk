@@ -9,7 +9,6 @@ from ..types import (
     Face,
     FaceCreateParams,
     FaceEditParams,
-    FaceImportParams,
     FaceList,
     FaceLockResult,
     FacePublishResult,
@@ -139,12 +138,11 @@ class Faces:
         scope: Optional[str] = None,
         owner: Optional[str] = None,
         include: Optional[Sequence[str]] = None,
-        component: Optional[str] = None,
         direction: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> JSONObject:
         """The faces nearest to this one (or furthest, with direction)."""
-        query = {"k": k, "scope": scope, "owner": owner, "include": include, "component": component, "direction": direction}
+        query = {"k": k, "scope": scope, "owner": owner, "include": include, "direction": direction}
         return _obj(self._core.request(Req("GET", f"/v1/faces/{seg(face)}/neighbors", query=query, options=options)))
 
     def stats(self, *, options: Optional[RequestOptions] = None) -> dict[str, ModelStatsEntry]:
@@ -167,21 +165,19 @@ class Faces:
         type: Optional[str] = None,
         perspective: Optional[str] = None,
         face_speaker: Optional[str] = None,
-        emails_per_thread: Optional[int] = None,
         per_thread: Optional[int] = None,
         strict: Optional[bool] = None,
         medium: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> UploadResult:
-        """Upload a file as a source: a document, a thread, or a corpus of messages.
-        ``file`` is bytes or a file opened in binary mode."""
+        """Upload a text file as a source: a document, a thread, or a corpus of messages.
+        ``file`` is bytes or a file opened in binary mode. Audio and video are refused (415)."""
         name = filename or os.path.basename(str(getattr(file, "name", "") or "")) or "upload"
         part: Any = (name, file, content_type) if content_type else (name, file)
         query = {
             "type": type,
             "perspective": perspective,
             "face_speaker": face_speaker,
-            "emails_per_thread": emails_per_thread,
             "per_thread": per_thread,
             "strict": strict,
             "medium": medium,
@@ -189,13 +185,5 @@ class Faces:
         data = self._core.request(
             Req("POST", f"/v1/faces/{seg(face)}/upload", query=query, files={"file": part}, options=options)
         )
-        out: UploadResult = as_type(UploadResult, data)
-        return out
-
-    def import_(
-        self, face: str, body: Union[FaceImportParams, Mapping[str, Any]], *, options: Optional[RequestOptions] = None
-    ) -> UploadResult:
-        """Import a source from a URL (a page, a video, a feed). ``import`` in the TypeScript SDK."""
-        data = self._core.request(Req("POST", f"/v1/faces/{seg(face)}/import", body=dump(body), options=options))
         out: UploadResult = as_type(UploadResult, data)
         return out

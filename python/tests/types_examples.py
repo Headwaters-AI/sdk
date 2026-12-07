@@ -101,7 +101,6 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.faces.diff(["ada", "bob"])
     with open("essay.txt", "rb") as fh:
         hw.faces.upload("ada", fh, type="document")
-    hw.faces.import_("ada", {"url": "https://example.com/essay"})
     hw.faces.lock("ada")
     doc = hw.compile.documents.create({"alias": "ada", "label": "essay", "content": text})
 
@@ -136,6 +135,8 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.chat.completions.create(model="m")  # type: ignore[call-overload]
     hw.states.proof(s.id, format="pdf")  # type: ignore[arg-type]
     hw.maestro.choices(state="x")  # type: ignore[call-arg]
+    hw.faces.import_("ada", {"url": "https://example.com/a"})  # type: ignore[attr-defined]
+    hw.faces.neighbors("ada", component="x")  # type: ignore[call-arg]
     FaceCreateParams(alias="x")  # type: ignore[call-arg]
     hw.close()
 

@@ -4,7 +4,6 @@ import type {
   FaceCreateParams,
   FaceEditParams,
   FaceGetParams,
-  FaceImportParams,
   FaceList,
   FaceListParams,
   FaceLockResult,
@@ -88,16 +87,11 @@ export class Faces {
     return this.core.request({method: 'GET', path: '/v1/faces/diff', query: {faces: faces.join(',')}, options})
   }
 
-  /** Upload a file as a source: a document, a thread, or a corpus of messages. */
+  /** Upload a text file as a source: a document, a thread, or a corpus of messages. Audio and video are refused (415). */
   async upload(face: string, file: Blob, params: FaceUploadParams & {filename?: string} = {}, options?: RequestOptions): Promise<UploadResult> {
     const {filename, ...query} = params
     const form = new FormData()
     form.append('file', file, filename ?? ((file as {name?: string}).name || 'upload'))
     return this.core.request({method: 'POST', path: `/v1/faces/${seg(face)}/upload`, query: query as Record<string, never>, form, options})
-  }
-
-  /** Import a source from a URL (a page, a video, a feed). */
-  async import(face: string, body: FaceImportParams, options?: RequestOptions): Promise<UploadResult> {
-    return this.core.request({method: 'POST', path: `/v1/faces/${seg(face)}/import`, body, options})
   }
 }

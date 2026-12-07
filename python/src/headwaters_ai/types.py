@@ -23,7 +23,6 @@ Face = _g.FaceObject
 FaceList = _g.FaceListResponse
 FaceCreateParams = _g.CreateFaceRequest
 FaceEditParams = _g.UpdateFaceRequest
-FaceImportParams = _g.ImportRequest
 FaceShareResult = _g.ShareFaceResponse
 FacePublishResult = _g.PublishFaceResponse
 FaceLockResult = _g.LockFaceResponse

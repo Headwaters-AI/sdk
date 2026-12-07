@@ -158,6 +158,10 @@ def body_of(rec: Recorder, path_part: str, method: str = "POST") -> dict[str, An
 def test_reads_the_account_and_the_models(hw: Headwaters) -> None:
     bal = hw.account.balance()
     LOG["balance_before"] = bal.balance_usd
+    assert isinstance(bal.account_id, str)
+    usage = hw.account.usage(group_by="face")
+    LOG["usage_rows"] = len(usage.rows)
+    assert all("provider_cost_usd" not in r.model_dump() for r in [*usage.rows, usage.totals])
     models = hw.models.list(kind="decision")
     assert "jev-latest" in [m.id for m in models.data]
     assert hw.account.me().success is True

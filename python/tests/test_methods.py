@@ -115,7 +115,6 @@ CASES = [
     Case("faces.neighbors", lambda hw: hw.faces.neighbors("ada", k=3, scope="published"), "GET", "/v1/faces/ada/neighbors", query={"k": "3", "scope": "published"}),
     Case("faces.stats", lambda hw: hw.faces.stats(), "GET", "/v1/faces/stats"),
     Case("faces.diff", lambda hw: hw.faces.diff(["ada", "bob"]), "GET", "/v1/faces/diff", query={"faces": "ada,bob"}),
-    Case("faces.import_", lambda hw: hw.faces.import_("ada", {"url": "https://example.com/a", "type": "document"}), "POST", "/v1/faces/ada/import", body={"url": "https://example.com/a", "type": "document"}),
     # ---- compile
     Case("documents.create", lambda hw: hw.compile.documents.create({"alias": "ada", "content": "text", "label": "one"}), "POST", "/v1/compile/documents", body={"alias": "ada", "content": "text", "label": "one"}),
     Case("documents.list", lambda hw: hw.compile.documents.list(alias="ada"), "GET", "/v1/compile/documents", query={"alias": "ada"}, reply=[]),
@@ -143,6 +142,7 @@ CASES = [
     Case("account.me", lambda hw: hw.account.me(), "GET", "/auth/me", reply={"success": True}),
     Case("account.state", lambda hw: hw.account.state(), "GET", "/v1/account/state"),
     Case("account.balance", lambda hw: hw.account.balance(), "GET", "/v1/billing/balance"),
+    Case("account.usage by face", lambda hw: hw.account.usage(group_by="face", face="ada", face_id="f_1"), "GET", "/v1/billing/usage", query={"group_by": "face", "face": "ada", "face_id": "f_1"}),
     Case("account.usage", lambda hw: hw.account.usage(group_by="date", from_date="2026-11-01"), "GET", "/v1/billing/usage", query={"group_by": "date", "from_date": "2026-11-01"}),
     Case("keys.list", lambda hw: hw.keys.list(), "GET", "/v1/auth/api-keys", reply=[]),
     Case("keys.create", lambda hw: hw.keys.create({"name": "ci", "budget_usd": 5}), "POST", "/v1/auth/api-keys", body={"name": "ci", "budget_usd": 5}),

@@ -102,6 +102,8 @@ async function example(): Promise<void> {
   await hw.chat.completions.create({model: 'm'})
   // @ts-expect-error: role is goal or test
   await hw.states.premises.add(s.id, {key: 'x', role: 'fact'})
+  // @ts-expect-error: faces take text only; there is no URL import
+  await hw.faces.import('ada', {url: 'https://example.com/a'})
   // @ts-expect-error: a weighted input needs a key
   await hw.states.premises.add(s.id, {key: 'x', on: [{p: 0.5}]})
 }
