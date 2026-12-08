@@ -2,7 +2,7 @@
  * Lifted from the CLI's (hwai) refine loop (state:refine, state:choices and state:decide), with
  * its texts and order unchanged. A fixed loop of billed calls to /v1/choices and /v1/decisions,
  * which read no state: the loop reads the state as a model reads it (GET /v1/states/{id}/items,
- * format context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
+ * format context), sends it as the input state, and writes what comes back into the state as items (premises, messages and
  * the decisions it made, each with what it depends on). /v1/states itself calls no model.
  *
  * The loop (keep its order and texts as they are unless a change is measured):
@@ -363,18 +363,23 @@ export class Loop {
     return String(d.text ?? '')
   }
 
-  /** The situation a model call about `key` is shown: the path from its root down to it, then
-   * its branch. Without a key, the whole state. */
-  async situation(key?: string): Promise<string> {
+  /** The state a model call about `key` is given: the path from its root down to it, then
+   * its branch. Without a key, the whole causal state's text. */
+  async inputState(key?: string): Promise<string> {
     if (key === undefined) return this.text()
     return [await this.text(key, {up: true}), await this.text(key)].filter(Boolean).join('\n\n')
+  }
+
+  /** @deprecated The old name of `inputState`. */
+  async situation(key?: string): Promise<string> {
+    return this.inputState(key)
   }
 
   /** The face's options for `key`: shown the path down to it, never its children; or with
    * `see` its branch too (the gap check must see what is already listed). */
   async propose(key: string, question: string | undefined, max?: number, see = false): Promise<Option[]> {
     const body: Record<string, unknown> = {model: `${this.face}:maestro-1`,
-      state: see ? await this.situation(key) : await this.text(key, {up: true})}
+      state: see ? await this.inputState(key) : await this.text(key, {up: true})}
     if (question) body.instructions = question
     if (max) body.max_choices = max
     const d = await this.send('POST', '/v1/choices', {body})
@@ -426,10 +431,10 @@ export class Loop {
   }
 
   /** decide, with the ids of the decision items written back, by question name. */
-  async decided(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string, situation?: string)
+  async decided(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string, inputState?: string)
     : Promise<{answers: Array<Record<string, unknown>>; ids: Map<string, string>; items: Map<string, Record<string, unknown>>; response: Record<string, unknown>}> {
     const m = model ?? `${this.face}:maestro-1/${this.decisionModel}`
-    const input = situation ?? await this.situation(dependsOn[0])
+    const input = inputState ?? await this.inputState(dependsOn[0])
     const d = await this.send('POST', '/v1/decisions', {body: {model: m, input, questions}})
     const answers = (d.answers as Array<Record<string, unknown>>) ?? []
     const byName = new Map(questions.map((q) => [String(q.name), q]))
@@ -504,7 +509,7 @@ export class Loop {
   async question(key: string, also: string[] = []): Promise<string> {
     const q = fill(AWAIT_QUESTION, {P: key, who: WHO})
     const deps = [key, ...also]
-    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state: await this.situation(key),
+    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state: await this.inputState(key),
       instructions: q, max_choices: AWAIT_MAX}})
     const opts = ((d.choices as Option[]) ?? [])
     if (opts.length === 0) throw new HwAPIError(503, `the face proposed no question about "${key}"; retry`)

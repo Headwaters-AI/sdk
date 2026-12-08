@@ -111,7 +111,7 @@ class AsyncItems:
         (``data``: every item with its fields), problog or dot. ``key`` reads one branch
         (``depth`` levels), or with ``up`` the path from its root down to it; ``query`` ranks
         premises by meaning; ``all`` includes pruned ones. Format context is the state as a model
-        reads it: what to send it as the situation."""
+        reads it: what to send it as the input state."""
         q = {"format": format, "key": key, "depth": depth, "up": up, "query": query, "all": all}
         return as_model(StateItems, await self._core.request(Req("GET", self._core.state_path(state_id, "/items"), query=q, options=options)))
 
@@ -144,7 +144,7 @@ class AsyncItems:
     ) -> str:
         """The state as a model reads it (``get`` with format context): each premise with its
         role, status and what it says, then the messages about them. What to send a model as
-        the situation: whole, or one branch."""
+        the input state: whole, or one branch."""
         got = await self.get(state_id, format="context", key=key, depth=depth, up=up, query=query, all=all, options=options)
         return got.text or ""
 

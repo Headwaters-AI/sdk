@@ -103,7 +103,7 @@ export class Items {
    * (`data`: every item with its fields), problog or dot. `key` reads one branch (`depth`
    * levels), or with `up` the path from its root down to it; `query` ranks premises by
    * meaning; `all` includes pruned ones. Format context is the state as a model reads it:
-   * what to send it as the situation.
+   * what to send it as the input state.
    */
   async get(stateId: string, params: ItemsQuery = {}, options?: RequestOptions): Promise<StateItems> {
     return this.core.request({method: 'GET', path: this.core.statePath(stateId, '/items'), query: params as Record<string, never>, options})
@@ -117,7 +117,7 @@ export class Items {
   /**
    * The state as a model reads it (`get` with format context): each premise with its role,
    * status and what it says, then the messages about them. What to send a model as the
-   * situation: whole, or one branch.
+   * input state: whole, or one branch.
    */
   async context(stateId: string, params: Omit<ItemsQuery, 'format'> = {}, options?: RequestOptions): Promise<string> {
     return String((await this.get(stateId, {...params, format: 'context'}, options)).text ?? '')

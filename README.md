@@ -13,6 +13,12 @@ Each SDK releases on its own, from a GitHub release: a `ts-vX.Y.Z` tag publishes
 
 Both read the key from `HEADWATERS_API_KEY` and the base URL from `HEADWATERS_BASE_URL` when none is passed.
 
+## State
+
+A **state** is the text content you ask a virtual model to consider. It can be the same context you give a typical chat or decision model: messages, tool calls, structured prompts, retrieved document chunks, and so on.
+
+It goes in `state` on choices and System One, and in `input` on decisions (OpenAI's field name, the only exception). A virtual model never reads a causal state itself: send its text (`states.items.context`, which is `GET /v1/states/{id}/items?format=context`) as the state.
+
 ## Licence
 
 MIT

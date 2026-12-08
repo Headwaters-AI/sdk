@@ -2,7 +2,7 @@
 refine.ts, which lifted them from the CLI with its texts and order unchanged.
 A fixed loop of billed calls to /v1/choices and /v1/decisions, which read no
 state: the loop reads the state as a model reads it (GET /v1/states/{id}/items, format
-context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
+context), sends it as the input state, and writes what comes back into the state as items (premises, messages and
 the decisions it made, each with what it depends on). /v1/states itself calls no model.
 
 The loop:
@@ -25,6 +25,7 @@ The loop:
 from __future__ import annotations
 
 import re
+import warnings
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .. import _texts as tx
@@ -161,19 +162,24 @@ class AsyncLoop:
         t = d.get("text")
         return "" if t is None else str(t)
 
-    async def situation(self, key: Optional[str] = None) -> str:
-        """What a model call about ``key`` is shown: the path from its root down to it, then its
-        branch. Without a key, the whole state."""
+    async def state(self, key: Optional[str] = None) -> str:
+        """The state a model call about ``key`` is given: the path from its root down to it, then
+        its branch. Without a key, the whole causal state's text."""
         if key is None:
             return await self.text()
         return "\n\n".join(x for x in (await self.text(key, up=True), await self.text(key)) if x)
+
+    async def situation(self, key: Optional[str] = None) -> str:
+        """Deprecated: the old name of ``state``."""
+        warnings.warn("situation() is deprecated; use state()", DeprecationWarning, stacklevel=2)
+        return await self.state(key)
 
     async def propose(self, key: str, question: Optional[str], max: Optional[int] = None, see: bool = False) -> list[Option]:
         """The face's options for ``key``: shown the path down to it, never its children; or
         with ``see`` its branch too (the gap check must see what is already listed)."""
         body: dict[str, Any] = {
             "model": f"{self.face}:maestro-1",
-            "state": await self.situation(key) if see else await self.text(key, up=True),
+            "state": await self.state(key) if see else await self.text(key, up=True),
         }
         if question:
             body["instructions"] = question
@@ -244,12 +250,14 @@ class AsyncLoop:
         return answers
 
     async def decided(
-        self, questions: Sequence[Mapping[str, Any]], depends_on: Sequence[str], model: Optional[str] = None, situation: Optional[str] = None
+        self, questions: Sequence[Mapping[str, Any]], depends_on: Sequence[str], model: Optional[str] = None, state: Optional[str] = None,
+        situation: Optional[str] = None,
     ) -> dict[str, Any]:
         """decide, with the decision items written back: -> {answers, ids: {name: dec id},
         items: {name: item}, response}."""
         m = model or f"{self.face}:maestro-1/{self.decision_model}"
-        input_ = situation if situation is not None else await self.situation(depends_on[0] if depends_on else None)
+        state = state if state is not None else situation  # `situation` is the deprecated name
+        input_ = state if state is not None else await self.state(depends_on[0] if depends_on else None)
         d = await self.send("POST", "/v1/decisions", {"model": m, "input": input_, "questions": [dict(q) for q in questions]})
         answers = [a for a in _list(d.get("answers")) if isinstance(a, dict)]
         by_name = {str(q.get("name")): q for q in questions}
@@ -341,7 +349,7 @@ class AsyncLoop:
         d = await self.send(
             "POST",
             "/v1/choices",
-            {"model": f"{self.face}:maestro-1", "state": await self.situation(key), "instructions": q, "max_choices": tx.AWAIT_MAX},
+            {"model": f"{self.face}:maestro-1", "state": await self.state(key), "instructions": q, "max_choices": tx.AWAIT_MAX},
         )
         opts = [c for c in _list(d.get("choices")) if isinstance(c, dict)]
         if not opts:
