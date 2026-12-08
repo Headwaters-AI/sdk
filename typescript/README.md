@@ -34,7 +34,7 @@ await hw.states.delete(s.id)
 
 ## States
 
-A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
+A causal state is where your agent keeps its work, on the server (a state a virtual model reads is defined in the [SDK README](../README.md#state)). It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
 
 ```ts
 const s = await hw.states.create()                         // or {goal: '...'}, {name: '...', description: '...'}
@@ -54,7 +54,7 @@ await hw.states.items.delete(s.id, 'curry')
 await hw.states.items.get(s.id)                            // text; {format: 'context' | 'json' | 'problog' | 'dot'}
 await hw.states.items.get(s.id, {key: 'the menu', depth: 1, format: 'json'})   // one branch; {up: true} for the path down to it
 await hw.states.items.text(s.id)                                              // the outline, for a person
-await hw.states.items.context(s.id, {key: 'the menu', up: true})              // what to send a model as the situation
+await hw.states.items.context(s.id, {key: 'the menu', up: true})              // what to send a model as the input state
 await hw.states.synopsis(s.id)
 await hw.states.claim(s.id, {key: 'the dinner is planned', agent: 'planner', ttl_seconds: 600})
 await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
@@ -86,7 +86,7 @@ try {
 
 An item is a `premise`, a `message` (`role` user for the human's words, assistant for the agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key or an id of the state, plain or `{key, p, decision, why}`. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision.
 
-No model reads a state. `refine`, `choices` and `rank` read it as a model reads it (format context: each premise with what it says), send it to the face as the situation, and write back what comes of it: the premises, the notes, and each decision with what it depends on. A proposal whose key is already a premise elsewhere in the state is not written (a premise has one parent).
+No model reads a state. `refine`, `choices` and `rank` read it as a model reads it (format context: each premise with what it says), send it to the face as the input state, and write back what comes of it: the premises, the notes, and each decision with what it depends on. A proposal whose key is already a premise elsewhere in the state is not written (a premise has one parent).
 
 A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the trees' last lines. An add also answers `items` (each item written, as `get` shows it), an edit `item`; both answer `status_changes` (every status the write moved, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is thrown as an `HwAPIError` whose `body` is the server's reply.
 
@@ -108,7 +108,7 @@ await hw.maestro.decide({
 
 `face` is a face (`@alice`, `@owner~alice`), a composite, or a full model string. `decide` runs on `jev-latest` unless you name another `decoder`.
 
-The routes read no state. With `stateId`, the SDK reads the state as a model reads it (format context) and sends it as the situation, then writes the result back: `choices` as a choices item (`choices_item`, and an `id` on each option; with `premise` the face is shown the path down to that premise and nothing is written), `decide` as one decision item per answer (`decision_items`, each resting on `dependsOn`). `decide` with `rank: key` ranks an OR premise's candidates and writes each one's `p`.
+The routes read no state. With `stateId`, the SDK reads the state as a model reads it (format context) and sends it as the input state, then writes the result back: `choices` as a choices item (`choices_item`, and an `id` on each option; with `premise` the face is shown the path down to that premise and nothing is written), `decide` as one decision item per answer (`decision_items`, each resting on `dependsOn`). `decide` with `rank: key` ranks an OR premise's candidates and writes each one's `p`.
 
 ```ts
 const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})

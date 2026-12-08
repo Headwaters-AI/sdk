@@ -55,7 +55,7 @@ export type ApiKeyCreated = Schemas['CreateAPIKeyResponse']
 export type ApiKeyEditParams = Schemas['UpdateAPIKeyRequest']
 
 /**
- * The decisions request: `input` (the situation, as text) and `questions`. The route reads
+ * The decisions request: `input` (the state, as text) and `questions`. The route reads
  * no state: to decide over one, send its text as `input` (`maestro.decide` with `stateId` does
  * this, and writes the decisions back as items).
  */

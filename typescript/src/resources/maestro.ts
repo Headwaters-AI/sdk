@@ -8,11 +8,11 @@ export interface ChoicesParams {
   /** The face that proposes: `@alias`, `@owner~alias`, a composite, or a full model string. */
   face: FaceRef
   /**
-   * A state's id: its text is sent as the situation (the route reads no state), and the options
+   * A state's id: its text is sent as the input state (the route reads no state), and the options
    * are written back to it as a choices item, each with an id. With `premise`, nothing is written.
    */
   stateId?: string
-  /** Out of a state: the situation, as text (or JSON). */
+  /** Out of a causal state: the state, as text (or JSON). */
   state?: unknown
   /** The question the options answer. Leave it out to have the face propose the question. */
   question?: string
@@ -38,7 +38,7 @@ export interface DecideParams {
    * written back as a decision item.
    */
   stateId?: string
-  /** Out of a state: the situation. */
+  /** Out of a causal state: the state. */
   input?: string | Array<Record<string, unknown>>
   /** The questions, in the decisions format. */
   questions?: DecisionQuestion[]
@@ -79,7 +79,7 @@ export class Maestro {
 
   /**
    * The options a face would weigh, or with no question, the question it would ask. POST
-   * /v1/choices. With `stateId`, the state's text is the situation and the options are written
+   * /v1/choices. With `stateId`, the causal state's text is the input state and the options are written
    * back to it.
    */
   async choices(params: ChoicesParams, options?: RequestOptions): Promise<ChoicesResponse> {
@@ -87,11 +87,11 @@ export class Maestro {
     if (inState && params.state !== undefined) throw new TypeError('Send stateId or state, not both.')
     if (!inState && params.premise !== undefined) throw new TypeError('premise names a premise of a state: send stateId too.')
     const L = inState ? new Loop(this.core, params.stateId as string, '', params.as, undefined, undefined, undefined, {}, options) : undefined
-    const situation = L ? (params.premise !== undefined ? await L.text(params.premise, {up: true}) : await L.text()) : params.state
+    const inputState = L ? (params.premise !== undefined ? await L.text(params.premise, {up: true}) : await L.text()) : params.state
     const body: Record<string, unknown> = {
       // in a state the model is the face and its maestro; out of one, the choices decoder too
       model: maestroModel(params.face, {fast: params.fast, decoder: inState ? undefined : CHOICES_DECODER}),
-      ...(situation !== undefined ? {state: situation} : {}),
+      ...(inputState !== undefined ? {state: inputState} : {}),
       ...(params.question !== undefined ? {instructions: params.question} : {}),
       ...(params.maxChoices !== undefined ? {max_choices: params.maxChoices} : {}),
       ...(params.extra ?? {}),

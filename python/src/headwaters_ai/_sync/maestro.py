@@ -50,8 +50,8 @@ class Maestro:
         POST /v1/choices.
 
         ``face`` is ``@alias``, ``@owner~alias``, a composite, or a full model string. Out of
-        a state, pass ``state``: the situation, as text or JSON. With ``state_id``, the state's
-        text is the situation (the route reads no state) and the options are written back to it
+        a state, pass ``state``: the state, as text or JSON. With ``state_id``, the causal state's
+        text is the state (the route reads no state) and the options are written back to it
         as a choices item (``choices_item``, and an ``id`` on each option); with ``premise`` too,
         the face is shown the path down to that premise and nothing is written. ``as_`` is sent
         as ``as``: who writes."""
