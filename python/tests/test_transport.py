@@ -189,12 +189,27 @@ def test_a_post_500_or_503_without_retry_after_is_never_retried(api: Api) -> Non
         assert len(api.sent) == 1
 
 
-def test_a_post_503_that_names_a_wait_is_retried_after_it(api: Api) -> None:
-    hw = api.client([json_reply({"detail": "warming up"}, 503, {"retry-after": "3"}), json_reply({"choices": []})])
+def test_a_post_503_marked_retryable_is_sent_again_after_its_wait(api: Api) -> None:
+    hw = api.client([json_reply({"detail": "warming up", "retryable": True}, 503, {"retry-after": "3"}), json_reply({"choices": []})])
     r = run(hw.maestro.choices(face="@a", state="x"))
     assert r.choices == []
     assert len(api.sent) == 2
     assert api.waits == [(3, "warm_up")]
+
+
+def test_a_post_or_patch_503_not_marked_retryable_is_not_sent_again(api: Api) -> None:
+    hw = api.client([json_reply({"detail": "busy"}, 503, {"retry-after": "2"}), json_reply({"choices": []})])
+    assert refusal(lambda: hw.maestro.choices(face="@a", state="x")).status == 503
+    assert len(api.sent) == 1
+    hw = api.client([json_reply({"detail": "busy"}, 503, {"retry-after": "2"}), json_reply({})])
+    assert refusal(lambda: hw.states.items.edit("s1", "a", {"value": 1})).status == 503
+    assert len(api.sent) == 1 and api.waits == []
+
+
+def test_a_get_503_that_names_a_wait_is_sent_again_marked_or_not(api: Api) -> None:
+    hw = api.client([json_reply({"detail": "busy"}, 503, {"retry-after": "2"}), json_reply({"data": []})])
+    run(hw.models.list())
+    assert len(api.sent) == 2
 
 
 def test_a_503_that_says_retryable_false_is_not_waited(api: Api) -> None:
@@ -244,7 +259,7 @@ def test_the_timeout_is_one_deadline_keep_alive_spaces_do_not_extend_it(api: Api
 
 
 def test_the_waits_count_against_the_timeout(api: Api) -> None:
-    hw = api.client([json_reply({"detail": "warming up"}, 503, {"retry-after": "3"}), json_reply({"choices": []})], timeout=2)
+    hw = api.client([json_reply({"detail": "warming up", "retryable": True}, 503, {"retry-after": "3"}), json_reply({"choices": []})], timeout=2)
     e = refusal(lambda: hw.maestro.choices(face="@a", state="x"))
     assert "a wait of 3s before asking again would pass it" in e.message
     assert len(api.sent) == 1 and api.waits == []

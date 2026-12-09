@@ -4,6 +4,8 @@ on the sync client and on the async one."""
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any, Callable, Optional
 
 import pytest
@@ -11,7 +13,7 @@ import pytest
 from headwaters_ai import Headwaters
 from headwaters_ai.types import ChoiceOption, FaceCreateParams
 
-from .conftest import KEY, Api, collect, json_reply, run
+from .conftest import KEY, Api, collect, json_reply, refusal, run, sse
 
 REPLY = {"object": "state.reply", "text": "ok", "result": "ok"}
 S = "fs_abc"
@@ -189,76 +191,193 @@ def test_a_key_goes_in_the_path_encoded(api: Api) -> None:
     assert api.sent[0].url.raw_path.decode() == f"/v1/states/{S}/items/a%2Fb%20c"
 
 
-def test_maestro_choices_in_a_state_sends_its_text_then_writes_the_options_back(api: Api) -> None:
+NO_PARTS_MSG = "Say which parts of the causal state to send: graph, log, query, keys or synopsis (any mix)."
+
+
+def test_create_closes_the_state_when_its_goal_is_refused(api: Api) -> None:
+    hw = api.client([json_reply({"id": S, "object": "state"}), json_reply({"detail": "no"}, 422), json_reply({"id": S, "deleted": True})])
+    refusal(lambda: hw.states.create(goal="g"))
+    assert [(x.method, x.path) for x in api.sent] == [("POST", "/v1/states"), ("POST", f"/v1/states/{S}/items"), ("DELETE", f"/v1/states/{S}")]
+
+
+def test_maestro_choices_with_a_causal_state_names_it_and_reads_the_option_ids_the_server_wrote(api: Api) -> None:
+    out = json.dumps({"options": [{"id": "opt_1", "name": "logs"}]})
     hw = api.client(
         [
-            json_reply({"object": "state.items", "text": "1 goal"}),
-            json_reply({"choices": [{"name": "logs", "description": "read the logs"}]}),
-            json_reply({"object": "state.reply", "items": [{"type": "choices", "id": "cho_1", "options": [{"id": "opt_1"}]}]}),
+            json_reply({"choices": [{"name": "logs", "description": "read the logs"}],
+                        "causal_state": {"id": S, "premises": 1, "log_items": 0, "log_dropped": 0, "written": ["cho_1", "cho_1"]}}),
+            json_reply({"id": S, "log": {"data": [{"type": "function_call_output", "call_id": "cho_1", "output": out}, {"type": "function_call", "call_id": "cho_1"}]}}),
         ]
     )
-    r = run(hw.maestro.choices(face="@seed~product-manager", state_id=S, question="What to check first?", as_="ada"))
+    r = run(hw.maestro.choices(face="@seed~product-manager", causal_state={"id": S, "graph": True, "log": True}, question="What to check first?"))
     s = api.sent
-    assert s[0].path == f"/v1/states/{S}/items" and s[0].query == {"format": "context"}
-    assert s[1].body == {"model": "@seed~product-manager:maestro-1", "state": "1 goal", "instructions": "What to check first?"}
-    assert s[2].body == {"type": "choices", "model": "@seed~product-manager:maestro-1", "options": [{"name": "logs", "description": "read the logs"}], "question": "What to check first?", "as": "ada"}
-    assert r.choices_item == "cho_1" and r.choices[0].id == "opt_1"
+    assert s[0].body == {"model": "@seed~product-manager:maestro-1", "causal_state": {"id": S, "graph": True, "log": True}, "instructions": "What to check first?"}
+    assert s[1].method == "GET" and s[1].path == f"/v1/states/{S}" and s[1].query == {"log": "true", "order": "desc", "limit": "20"}
+    assert len(s) == 2
+    assert r.choices_item == "cho_1" and r.choices is not None and r.choices[0].id == "opt_1"
+    assert r.causal_state is not None and r.causal_state.premises == 1
 
 
-def test_maestro_choices_for_a_premise_shows_the_path_down_and_writes_nothing(api: Api) -> None:
-    hw = api.client([json_reply({"text": "1 goal"}), json_reply({"choices": [{"name": "x", "description": "y"}]})])
-    run(hw.maestro.choices(face="@a", state_id=S, premise="goal"))
-    assert len(api.sent) == 2
-    assert api.sent[0].query == {"format": "context", "key": "goal", "up": "true"}
+def test_maestro_choices_keeps_the_paid_answer_when_the_id_read_fails(api: Api) -> None:
+    hw = api.client([json_reply({"choices": [{"name": "x", "description": "y"}], "causal_state": {"written": ["cho_1"]}}), json_reply({"detail": "gone"}, 404)])
+    r = run(hw.maestro.choices(face="@a", state_id=S, premise="goal"))
+    assert r.choices is not None and r.choices[0].name == "x" and r.choices_item == "cho_1"
 
 
-def test_maestro_decide_in_a_state_sends_its_text_and_writes_each_answer_back(api: Api) -> None:
+def test_maestro_choices_state_id_with_premise_reads_it_and_alone_is_refused_before_any_request(api: Api) -> None:
+    hw = api.client([json_reply({"choices": []})])
+    run(hw.maestro.choices(face="@a", state_id=S, premise="goal", state="my own text"))
+    assert api.sent[0].body == {"model": "@a:maestro-1", "state": "my own text", "causal_state": {"id": S, "keys": ["goal"]}}
+    with pytest.raises(ValueError, match=re.escape(NO_PARTS_MSG)):
+        run(hw.maestro.choices(face="@a", state_id=S))
+    with pytest.raises(ValueError) as ei:
+        run(hw.maestro.choices(face="@a", causal_state={"id": S}))
+    assert str(ei.value) == NO_PARTS_MSG
+    with pytest.raises(ValueError, match="Describe the state"):
+        run(hw.maestro.choices(face="@a"))
+    assert len(api.sent) == 1
+
+
+def test_maestro_decide_with_a_causal_state_takes_the_decision_ids_from_written(api: Api) -> None:
     hw = api.client(
         [
-            json_reply({"text": "1 goal"}),
-            json_reply({"model": "m", "answers": [{"name": "pick", "type": "choice", "choice": "logs", "probabilities": [{"value": "logs", "probability": 0.8}, {"value": "ask", "probability": 0.2}]}], "usage": {}}),
-            json_reply({"object": "state.reply", "items": [{"type": "decision", "id": "dec_1"}]}),
+            json_reply({"model": "m", "answers": [
+                {"name": "pick", "type": "choice", "choice": "logs", "probabilities": [{"value": "logs", "probability": 0.8}, {"value": "ask", "probability": 0.2}]},
+                {"name": "q2", "type": "refusal"},
+                {"name": "q3", "type": "predicate", "probability": 0.7}],
+                "causal_state": {"id": S, "written": ["dec_1", "dec_3"]}, "usage": {}}),
         ]
     )
     r = run(
         hw.maestro.decide(
             face="@seed~senior-software-engineer",
-            state_id=S,
+            causal_state={"id": S, "keys": ["goal"]},
             depends_on=["goal"],
-            options=[{"name": "logs", "description": "read the logs"}, ChoiceOption(name="ask", description="ask support")],
+            questions=[{"type": "predicate", "name": "q2", "instructions": "a?"}, {"type": "predicate", "name": "q3", "instructions": "b?"}],
+            options=[{"name": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}],
         )
     )
-    s = api.sent
-    assert s[1].body == {
+    assert len(api.sent) == 1
+    assert api.sent[0].body == {
         "model": "@seed~senior-software-engineer:maestro-1/jev-latest",
-        "input": "1 goal",
-        "questions": [{"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
+        "questions": [{"type": "predicate", "name": "q2", "instructions": "a?"}, {"type": "predicate", "name": "q3", "instructions": "b?"},
+                      {"type": "choice", "name": "pick", "instructions": "Which of these would you pick?", "choices": [{"value": "logs", "description": "read the logs"}, {"value": "ask", "description": "ask support"}]}],
+        "causal_state": {"id": S, "keys": ["goal"]},
+        "depends_on": ["goal"],
     }
-    assert s[2].body == {"items": [{"type": "decision", "question": "Which of these would you pick?", "options": ["logs", "ask"], "chosen": "logs",
-                                    "p": {"logs": 0.8, "ask": 0.2}, "model": "@seed~senior-software-engineer:maestro-1/jev-latest", "depends_on": ["goal"]}]}
-    assert r.decision_items == ["dec_1"]
+    assert r.decision_items == ["dec_3", "dec_1"]
 
 
-def test_maestro_decide_rank_writes_the_ranking_back_and_each_p(api: Api) -> None:
+def test_maestro_decide_refuses_a_bad_option_no_input_and_depends_on_without_a_state(api: Api) -> None:
+    hw = api.client([json_reply({})])
+    with pytest.raises(ValueError, match=r"options\[1\] has no name"):
+        run(hw.maestro.decide(face="@a", input="x", options=[{"name": "a", "description": ""}, {"description": "b"}]))
+    with pytest.raises(ValueError, match="Describe the state"):
+        run(hw.maestro.decide(face="@a", questions=[{"type": "predicate", "name": "q", "instructions": "x?"}]))
+    with pytest.raises(ValueError, match="depends_on needs a causal state"):
+        run(hw.maestro.decide(face="@a", input="x", depends_on=["g"], questions=[{"type": "predicate", "name": "q", "instructions": "x?"}]))
+    assert api.sent == []
+
+
+def test_maestro_decide_rank_names_the_premise_and_writes_each_p_naming_the_decision_the_server_wrote(api: Api) -> None:
     hw = api.client(
         [
-            json_reply({"data": [{"type": "premise", "key": "menu", "op": "or", "candidates": ["a", "b"]}, {"type": "premise", "key": "a"}, {"type": "premise", "key": "b"}]}),
-            json_reply({"text": "up"}),
-            json_reply({"text": "branch"}),
-            json_reply({"model": "m", "answers": [{"name": "rank", "type": "choice", "choice": "b", "probabilities": [{"value": "a", "probability": 0.4}, {"value": "b", "probability": 0.6}]}], "usage": {}}),
-            json_reply({"items": [{"type": "decision", "id": "dec_7"}]}),
+            json_reply({"data": [{"type": "premise", "key": "menu", "op": "or", "candidates": ["a", "b"], "children": ["a", "b"]},
+                                 {"type": "premise", "key": "a", "value": "A", "children": []}, {"type": "premise", "key": "b", "value": "B", "children": []}]}),
+            json_reply({"answers": [{"name": "rank", "type": "choice", "choice": "b", "probabilities": [{"value": "a", "probability": 0.4}, {"value": "b", "probability": 0.6}]}],
+                        "causal_state": {"written": ["dec_7"]}}),
             json_reply(REPLY),
             json_reply(REPLY),
         ]
     )
     r = run(hw.maestro.decide(face="@alice", state_id=S, rank="menu"))
     s = api.sent
-    assert s[3].body["input"] == "up\n\nbranch"
-    assert [(x.method, x.path, x.body) for x in s[5:]] == [
+    assert s[0].query == {"format": "json", "all": "true"}
+    assert s[1].body == {"model": "@alice:maestro-1/jev-latest", "causal_state": {"id": S, "keys": ["menu"]}, "depends_on": ["menu"],
+                         "questions": [{"type": "choice", "name": "rank", "instructions": 'Which candidate for "menu" should be tried first?',
+                                        "choices": [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]}]}
+    assert [(x.method, x.path, x.body) for x in s[2:]] == [
         ("PATCH", f"/v1/states/{S}/items/a", {"p": 0.4, "decision": "dec_7"}),
         ("PATCH", f"/v1/states/{S}/items/b", {"p": 0.6, "decision": "dec_7"}),
     ]
     assert r.weigh is not None and r.weigh.weights == {"a": 0.4, "b": 0.6} and r.weigh.decision == "dec_7"
+
+
+def test_maestro_systemone_sends_the_questions_keyed_by_id_with_a_causal_state(api: Api) -> None:
+    hw = api.client([json_reply({"answers": {}})])
+    run(hw.maestro.systemone(face="@a", questions={"go": {"type": "noul", "instructions": "Go?"}}, causal_state={"id": S, "synopsis": True}, depends_on=["goal"]))
+    assert api.sent[0].path == "/v1/systemone"
+    assert api.sent[0].body == {"model": "@a:maestro-1/jev-latest", "questions": {"go": {"type": "noul", "instructions": "Go?"}}, "causal_state": {"id": S, "synopsis": True}, "depends_on": ["goal"]}
+
+
+def test_a_causal_state_the_server_would_refuse_is_refused_on_every_route_before_any_request(api: Api) -> None:
+    hw = api.client([json_reply({})])
+    m = [{"role": "user", "content": "hi"}]
+    for call in (
+        lambda: hw.chat.completions.create(model="@a:maestro-1/gpt", messages=m, causal_state={"id": S}),
+        lambda: hw.responses.create(model="@a", input="x", causal_state={"id": S, "keys": []}),
+        lambda: hw.messages.create(model="@a", messages=m, max_tokens=5, causal_state={"id": S, "graph": False}),
+        lambda: hw.maestro.decide(face="@a", input="x", causal_state={"id": S}, questions=[{"type": "predicate", "name": "q", "instructions": "x?"}]),
+    ):
+        with pytest.raises(ValueError) as ei:
+            run(call())
+        assert str(ei.value) == NO_PARTS_MSG
+    for cs, msg in (({"id": S, "keys": [f"k{i}" for i in range(41)]}, "at most 40"), ({"id": S, "query": ""}, "query is text"),
+                    ({"id": S, "graph": True, "depth": 2}, "not depth"), ({"id": S, "keys": [".."]}, "not only dots")):
+        with pytest.raises(ValueError, match=msg):
+            run(hw.chat.completions.create(model="m", messages=m, causal_state=cs))
+    assert api.sent == []
+    run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=m, causal_state={"id": S, "log": True}))
+    assert api.sent[0].body["causal_state"] == {"id": S, "log": True}
+
+
+def test_a_stream_says_what_it_read_from_the_causal_state(api: Api) -> None:
+    hw = api.client([sse(["data: [DONE]\n\n"], {"headwaters-causal-state": "premises=3; log_items=2; log_dropped=1"})])
+    st = run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=[{"role": "user", "content": "hi"}], stream=True, causal_state={"id": S, "graph": True}))
+    assert st.causal_state == {"premises": 3, "log_items": 2, "log_dropped": 1}
+    collect(st)
+
+
+def test_a_premise_key_of_only_dots_or_with_brackets_is_refused_before_any_request(api: Api) -> None:
+    hw = api.client([json_reply(REPLY)])
+    bad = r"not only dots, and without \[\[ or \]\]"
+    for call in (
+        lambda: hw.states.items.add(S, {"key": "...", "value": 1}),
+        lambda: hw.states.items.add(S, [{"key": "ok", "value": 1}, {"key": "a [[b]]", "value": 1}]),
+        lambda: hw.states.items.edit(S, "..", {"value": 1}),
+        lambda: hw.states.items.edit(S, "a", {"to": "x]]"}),
+        lambda: hw.states.items.edit(S, "a", {"key": "."}),
+        lambda: hw.states.items.delete(S, "[[a"),
+        lambda: hw.states.get(S, keys=["a", ".."]),
+        lambda: hw.maestro.choices(face="@a", state_id=S, premise=".."),
+        lambda: hw.states.refine(S, "[[x]]", face="@a"),
+    ):
+        with pytest.raises(ValueError, match=bad):
+            run(call())
+    with pytest.raises(ValueError, match="kind replaces role and origin"):
+        run(hw.states.items.add(S, {"key": "a", "value": 1, "kind": "fact", "role": "goal"}))
+    assert api.sent == []
+    run(hw.states.items.add(S, {"type": "message", "content": "[[a]]"}))
+    assert len(api.sent) == 1
+
+
+def test_states_get_reads_the_parts_asked_for_each_key_a_pair_and_nothing_unset(api: Api) -> None:
+    hw = api.client([json_reply({"id": S, "graph": {"premises": []}}), json_reply({"id": S, "input": {"text": "the text"}})])
+    run(hw.states.get(S, graph=True, keys=["a", "b/c"], log=False, at="ci_4"))
+    assert api.sent[0].path == f"/v1/states/{S}"
+    assert api.sent[0].query == {"graph": "true", "keys": ["a", "b/c"], "at": "ci_4"}
+    assert run(hw.states.input(S, keys=["a"])) == "the text"
+    assert api.sent[1].query == {"keys": "a", "format": "input"}
+
+
+def test_premise_writes_take_kind_needs_reads_context_complete_and_a_decision_takes_gate(api: Api) -> None:
+    hw = api.client([json_reply(REPLY)])
+    run(hw.states.items.add(S, [{"key": "t", "value": "v", "kind": "test", "reads": ["a"], "context": ["msg_1", {"text": "why"}]},
+                                {"key": "g", "value": "v", "kind": "goal", "needs": {"and": ["a", {"or": ["b", {"key": "c", "p": 0.4}]}]}},
+                                {"type": "decision", "question": "q", "options": ["x"], "gate": True}]))
+    run(hw.states.items.edit(S, "g", {"complete": None, "key": "g2", "needs": '"a" & "b"', "status": "refuted"}))
+    assert len(api.sent[0].body["items"]) == 3
+    assert api.sent[1].body == {"complete": None, "key": "g2", "needs": '"a" & "b"', "status": "refuted"}
 
 
 def test_history_pages_with_after_until_has_more_is_false(api: Api) -> None:
@@ -332,13 +451,16 @@ def test_base_url_is_read_from_the_environment(api: Api, monkeypatch: pytest.Mon
     assert str(api.last.url) == "https://staging.example.test/v1/models"
 
 
-def test_the_agent_goes_on_state_requests_only(api: Api) -> None:
-    hw = api.client([json_reply(REPLY), json_reply({"data": []})], agent="ada-9")
+def test_the_agent_goes_on_every_request_it_authors_what_an_inference_call_writes_too(api: Api) -> None:
+    hw = api.client([json_reply(REPLY), json_reply({"choices": []}), json_reply({"data": []})], agent="ada-9")
     run(hw.states.items.add(S, {"key": "a", "value": 1}))
+    run(hw.maestro.choices(face="@a", causal_state={"id": S, "graph": True}))
     run(hw.models.list())
-    assert api.sent[0].headers["x-headwaters-agent"] == "ada-9"
+    assert [x.headers.get("x-headwaters-agent") for x in api.sent] == ["ada-9", "ada-9", "ada-9"]
     assert "x-headwaters-session" not in api.sent[0].headers
-    assert "x-headwaters-agent" not in api.sent[1].headers
+    hw = api.client([json_reply({"data": []})])
+    run(hw.models.list())
+    assert "x-headwaters-agent" not in api.sent[0].headers
 
 
 def test_release_all_defaults_to_the_client_agent(api: Api) -> None:

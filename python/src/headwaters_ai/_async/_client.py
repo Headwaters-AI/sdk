@@ -23,7 +23,9 @@ class AsyncHeadwaters:
     five minutes), one deadline over every attempt, every wait between them and the
     reading of the answer. ``max_retries`` (default 2) covers network errors and 5xx.
     ``agent`` names the agent writing to states, sent as ``X-Headwaters-Agent`` on
-    state requests; a claim records it, and ``states.release_all`` releases them. ``http_client`` is your own httpx client.
+    every request: it is the author of state writes and of what a model call that names a
+    ``causal_state`` writes into its log; a claim records it, and ``states.release_all``
+    releases them. ``http_client`` is your own httpx client.
 
     Use it in a ``with`` block, or call ``close()``, to close its connections.
     """

@@ -59,56 +59,63 @@ def _p(key: str, **more: Any) -> dict[str, Any]:
     return {"type": "premise", "key": key, "role": None, "origin": "agent", "op": None, "children": [], "on": [], **more}
 
 
-def test_rank_asks_a_stateless_decision_over_the_branch_writes_it_back_then_each_p(api: Api) -> None:
+def test_rank_reads_the_premises_asks_a_decision_that_names_the_premise_then_each_p(api: Api) -> None:
     hw = api.client(
         [
             json_reply({"object": "list", "data": [_p("the menu", op="or", candidates=["a", "b"], children=["a", "b"]), _p("a", value="pasta"), _p("b", value="curry")]}),
-            json_reply({"text": "1 the dinner\n1.1 the menu"}),
-            json_reply({"text": "1.1 the menu\n1.1.1 a\n1.1.2 b"}),
-            json_reply({"answers": [{"name": "rank", "type": "choice", "choice": "a", "probabilities": [{"value": "a", "probability": 0.7}, {"value": "b", "probability": 0.3}]}], "usage": {"input_tokens": 10, "output_tokens": 2}}),
-            json_reply({"object": "state.reply", "text": "ok", "items": [{"type": "decision", "id": "dec_1"}]}),
+            json_reply({"answers": [{"name": "rank", "type": "choice", "choice": "a", "probabilities": [{"value": "a", "probability": 0.7}, {"value": "b", "probability": 0.3}]}],
+                        "usage": {"input_tokens": 10, "output_tokens": 2}, "causal_state": {"id": "fs_1", "premises": 3, "written": ["dec_1"]}}),
             json_reply({"object": "state.reply", "text": "ok"}),
             json_reply({"object": "state.reply", "text": "ok"}),
         ]
     )
     r = run(hw.states.rank("fs_1", "the menu", face="home-cook"))
     s = api.sent
-    assert s[0].path == "/v1/states/fs_1/items" and s[0].query == {"key": "the menu", "depth": "1", "format": "json"}
-    assert s[1].query == {"format": "context", "key": "the menu", "up": "true"}
-    assert s[3].path == "/v1/decisions"
-    assert s[3].body["model"] == "@home-cook:maestro-1/jev-latest"
-    assert s[3].body["input"] == "1 the dinner\n1.1 the menu\n\n1.1 the menu\n1.1.1 a\n1.1.2 b"
-    assert "state_id" not in s[3].body
-    assert s[4].body == {"items": [{"type": "decision", "question": 'Which candidate for "the menu" should be tried first?', "options": ["a", "b"],
-                                    "chosen": "a", "p": {"a": 0.7, "b": 0.3}, "model": "@home-cook:maestro-1/jev-latest", "depends_on": ["the menu"]}]}
-    assert (s[5].method, s[5].url.raw_path.decode(), s[5].body) == ("PATCH", "/v1/states/fs_1/items/a", {"p": 0.7, "decision": "dec_1"})
-    assert (s[6].method, s[6].body) == ("PATCH", {"p": 0.3, "decision": "dec_1"})
+    assert [(x.method, x.path) for x in s] == [("GET", "/v1/states/fs_1/items"), ("POST", "/v1/decisions"), ("PATCH", "/v1/states/fs_1/items/a"), ("PATCH", "/v1/states/fs_1/items/b")]
+    assert s[0].query == {"format": "json", "all": "true"}
+    assert s[1].body == {"model": "@home-cook:maestro-1/jev-latest", "questions": [{"type": "choice", "name": "rank", "instructions": 'Which candidate for "the menu" should be tried first?',
+                         "choices": [{"value": "a", "description": "pasta"}, {"value": "b", "description": "curry"}]}],
+                         "causal_state": {"id": "fs_1", "keys": ["the menu"]}, "depends_on": ["the menu"]}
+    assert s[2].body == {"p": 0.7, "decision": "dec_1"} and s[3].body == {"p": 0.3, "decision": "dec_1"}
     assert r.result[0] == 'Ranked: "a" (p 0.7), "b" (p 0.3).'
     assert r.calls == 1
 
 
-def test_choices_reads_the_items_shows_the_face_the_path_down_and_writes_one_batch(api: Api) -> None:
+def test_choices_names_the_premise_as_the_causal_state_records_nothing_itself_and_writes_one_batch(api: Api) -> None:
     menu = _p("the menu")
     hw = api.client(
         [
             json_reply({"object": "list", "data": [menu]}),
-            json_reply({"text": "1 the menu"}),
-            json_reply({"choices": [{"name": "pasta", "description": "Pasta primavera."}], "usage": {"input_tokens": 5, "output_tokens": 5}}),
+            json_reply({"choices": [{"name": "pasta", "description": "Pasta primavera."}], "usage": {"input_tokens": 5, "output_tokens": 5}, "causal_state": {"written": ["cho_1", "cho_1"]}}),
             json_reply({"object": "list", "data": [menu]}),
+            json_reply({"object": "list", "data": [], "matches": []}),
             json_reply({"object": "state.reply", "text": "ok", "items": [{"type": "premise", "key": "pasta"}]}),
             json_reply({"object": "state.reply", "text": "ok"}),
         ]
     )
     r = run(hw.states.choices("fs_1", "the menu", face="@cook", question="What to cook?", as_="ada"))
     s = api.sent
-    assert s[0].path == "/v1/states/fs_1/items" and s[0].query == {"format": "json", "all": "true"}
-    assert s[1].query == {"format": "context", "key": "the menu", "up": "true"}
-    assert {k: s[2].body[k] for k in ("model", "state")} == {"model": "@cook:maestro-1", "state": "1 the menu"}
-    assert s[2].body["instructions"].startswith("What to cook?\n")
+    assert [(x.method, x.path) for x in s] == [("GET", "/v1/states/fs_1/items"), ("POST", "/v1/choices"), ("GET", "/v1/states/fs_1/items"),
+                                                ("GET", "/v1/states/fs_1/items"), ("POST", "/v1/states/fs_1/items"), ("PATCH", "/v1/states/fs_1/items/the menu")]
+    assert s[1].body["causal_state"] == {"id": "fs_1", "keys": ["the menu"]} and "state" not in s[1].body
+    assert s[1].body["instructions"].startswith("What to cook?\n")
+    assert s[3].query == {"query": "pasta: Pasta primavera.", "format": "json"}
     assert s[4].body == {"items": [{"type": "premise", "key": "pasta", "value": "Pasta primavera.", "or": "the menu", "status": "assumed", "as": "ada"}]}
-    assert s[5].method == "PATCH" and s[5].url.raw_path.decode() == "/v1/states/fs_1/items/the%20menu"
+    assert s[5].url.raw_path.decode() == "/v1/states/fs_1/items/the%20menu"
     assert s[5].body == {"refinement": "complete", "refined_by": "choices", "as": "ada"}
     assert r.result[-1] == 'Wrote 1 candidate(s) under "the menu": "pasta".'
+
+
+def test_the_parts_the_caller_chose_are_sent_in_place_of_the_keys(api: Api) -> None:
+    hw = api.client(
+        [
+            json_reply({"data": [_p("the menu", op="or", candidates=["a", "b"], children=["a", "b"]), _p("a"), _p("b")]}),
+            json_reply({"answers": [{"name": "rank", "type": "choice", "probabilities": [{"value": "a", "probability": 0.5}, {"value": "b", "probability": 0.5}]}]}),
+            json_reply({}),
+        ]
+    )
+    run(hw.states.rank("fs_1", "the menu", face="@cook", parts={"graph": True, "log": True}))
+    assert api.sent[1].body["causal_state"] == {"id": "fs_1", "graph": True, "log": True}
 
 
 def test_a_proposal_whose_key_is_a_premise_elsewhere_is_not_written(api: Api) -> None:
@@ -116,14 +123,38 @@ def test_a_proposal_whose_key_is_a_premise_elsewhere_is_not_written(api: Api) ->
     hw = api.client(
         [
             json_reply(data),
-            json_reply({"text": "1 the menu"}),
             json_reply({"choices": [{"name": "pasta", "description": "Pasta."}], "usage": {"input_tokens": 1, "output_tokens": 1}}),
             json_reply(data),
+            json_reply({"object": "list", "data": [], "matches": []}),
         ]
     )
     r = run(hw.states.choices("fs_1", "the menu", face="@cook", question="q"))
     assert [x for x in api.sent if x.method == "POST" and x.path.endswith("/items")] == []
-    assert any('"pasta" already exists elsewhere' in line for line in r.steps)
+    assert any('"pasta" is "pasta", a premise elsewhere in the state; a premise has one parent' in line for line in r.steps)
+
+
+def test_an_option_that_is_the_same_condition_as_a_premise_elsewhere_by_a_gated_decision_is_not_written(api: Api) -> None:
+    data = {"object": "list", "data": [_p("the menu"), _p("noodles", value="Pasta of any kind.")]}
+    hw = api.client(
+        [
+            json_reply(data),
+            json_reply({"choices": [{"name": "pasta", "description": "Pasta."}]}),
+            json_reply(data),
+            json_reply({"object": "list", "data": [], "matches": [{"key": "noodles", "score": 0.9}]}),
+            json_reply({"id": "fs_1", "input": {"text": "the menu, noodles"}}),
+            json_reply({"answers": [{"name": "q0", "type": "predicate", "probability": 0.8}]}),
+            json_reply({"object": "state.reply", "items": [{"type": "decision", "id": "dec_1"}]}),
+        ]
+    )
+    r = run(hw.states.choices("fs_1", "the menu", face="@cook", question="q"))
+    s = api.sent
+    assert s[4].method == "GET" and s[4].path == "/v1/states/fs_1" and s[4].query == {"format": "input", "keys": ["the menu", "noodles"]}
+    assert s[5].body == {"model": "@cook:maestro-1/clef", "input": "the menu, noodles",
+                         "questions": [{"type": "predicate", "name": "q0", "instructions": 'Is "pasta: Pasta." the same condition as "noodles: Pasta of any kind."?'}]}
+    first = s[6].body["items"][0]
+    assert first["type"] == "decision" and first["gate"] is True and first["depends_on"] == ["the menu", "noodles"]
+    assert len(s) == 7
+    assert any('"pasta" is "noodles", a premise elsewhere in the state (the same condition, p 0.8)' in line for line in r.steps)
 
 
 def test_refine_of_a_test_is_refused_before_any_billed_call(api: Api) -> None:
@@ -143,11 +174,8 @@ def test_refine_asks_what_the_premise_needs_then_writes_one_test(api: Api) -> No
     hw = api.client(
         [
             json_reply({"data": [goal, menu]}),
-            json_reply({"text": "up"}),
-            json_reply({"text": "branch"}),
-            json_reply({"answers": [{"type": "choice", "name": "kind", "choice": "one test settles it", "probabilities": probs}], "usage": {"input_tokens": 1, "output_tokens": 1}}),
-            json_reply({"object": "state.reply", "items": [{"type": "decision", "id": "dec_1"}]}),
-            json_reply({"text": "up"}),
+            json_reply({"answers": [{"type": "choice", "name": "kind", "choice": "one test settles it", "probabilities": probs}], "usage": {"input_tokens": 1, "output_tokens": 1},
+                        "causal_state": {"written": ["dec_1"]}}),
             json_reply({"choices": [{"name": "fits", "description": "Passes only if: the menu feeds six. Reads: the menu."}], "usage": {"input_tokens": 1, "output_tokens": 1}}),
             json_reply({"object": "state.reply", "text": "added"}),
             json_reply({"object": "state.reply", "text": "edited"}),
@@ -155,14 +183,15 @@ def test_refine_asks_what_the_premise_needs_then_writes_one_test(api: Api) -> No
     )
     r = run(hw.states.refine("fs_1", "dinner works", face="@cook"))
     s = api.sent
-    assert s[3].path == "/v1/decisions" and s[3].body["questions"][0]["name"] == "kind"
-    assert s[3].body["input"] == "up\n\nbranch" and "depends_on" not in s[3].body
-    assert s[4].body["items"][0]["depends_on"] == ["dinner works"]
-    assert s[4].body["items"][0]["chosen"] == "one test settles it"
-    assert s[6].body["instructions"].startswith('Before anything is done, "dinner works" has to be settled by one test')
-    assert s[7].path == "/v1/states/fs_1/items"
-    assert s[7].body == {"type": "premise", "key": "the menu feeds six", "value": "the menu feeds six. Reads: the menu.", "description": "the test of dinner works", "role": "test", "and": "dinner works", "on": ["the menu"]}
-    assert s[8].method == "PATCH" and s[8].body == {"refinement": "complete", "refined_by": "refine"}
+    assert s[1].path == "/v1/decisions" and s[1].body["questions"][0]["name"] == "kind"
+    assert s[1].body["causal_state"] == {"id": "fs_1", "keys": ["dinner works"]} and s[1].body["depends_on"] == ["dinner works"]
+    assert "input" not in s[1].body
+    assert s[2].body["causal_state"] == {"id": "fs_1", "keys": ["dinner works"]}
+    assert s[2].body["instructions"].startswith('Before anything is done, "dinner works" has to be settled by one test')
+    assert s[3].path == "/v1/states/fs_1/items"
+    assert s[3].body == {"type": "premise", "key": "the menu feeds six", "value": "the menu feeds six. Reads: the menu.", "description": "the test of dinner works", "role": "test", "and": "dinner works", "on": ["the menu"]}
+    assert s[4].method == "PATCH" and s[4].body == {"refinement": "complete", "refined_by": "refine"}
+    assert len(s) == 5
     assert r.result[1] == 'It reads "the menu".'
     assert r.steps[0] == '"dinner works" needs one test (p 0.8).'
     assert r.calls == 2
@@ -228,6 +257,10 @@ class AlwaysAnd:
                 if r is not None:
                     return r
         item = s.path.split("/items/", 1)[1] if "/items/" in s.path else None
+        if s.method == "GET" and s.path == "/v1/states/fs_1":
+            keys = s.query.get("keys") or []
+            keys = [keys] if isinstance(keys, str) else keys
+            return json_reply({"id": "fs_1", "input": {"text": "the state at " + (", ".join(keys) or "its graph")}})
         if s.method == "GET" and s.path.endswith("/items"):
             if "query" in s.query:
                 return json_reply({"object": "list", "data": [], "matches": []})
@@ -257,7 +290,8 @@ class AlwaysAnd:
             for _ in range(self.fan):
                 self.n += 1
                 choices.append({"name": f"condition {self.n}", "description": f"It holds only if: condition {self.n} is true."})
-            return json_reply({"choices": choices, "question": "Which?", "usage": usage})
+            cs = {"causal_state": {"id": "fs_1", "premises": 1, "written": ["cho_x", "cho_x"]}} if "causal_state" in body else {}
+            return json_reply({"choices": choices, "question": "Which?", "usage": usage, **cs})
         if s.path == "/v1/decisions":
             answers = []
             for q in body["questions"]:
@@ -273,7 +307,12 @@ class AlwaysAnd:
                         {"value": "one test settles it", "probability": 0.03},
                         {"value": "ask the human", "probability": 0.03},
                     ]})
-            return json_reply({"answers": answers, "usage": usage})
+            written = []
+            for _ in answers:
+                self.d += 1
+                written.append(f"dec_{self.d}")
+            cs = {"causal_state": {"id": "fs_1", "premises": 1, "written": written}} if "causal_state" in body else {}
+            return json_reply({"answers": answers, "usage": usage, **cs})
         if s.method == "PATCH" and item is not None:
             p = self.P.get(item)
             if p is not None and isinstance(body.get("refinement"), str):
@@ -340,17 +379,62 @@ def test_the_request_options_go_on_every_request_the_loop_sends(api: Api) -> Non
     assert f.sent and all(s.headers.get("x-trace") == "t1" for s in f.sent)
 
 
-def test_what_a_new_sub_goal_needs_is_decided_once_not_again_when_the_tree_refines_it(api: Api) -> None:
-    f = AlwaysAnd(fan=2)
+def test_one_and_step_sends_the_cli_loops_requests_in_its_order(api: Api) -> None:
+    f = AlwaysAnd(fan=1)
     hw = api.client([f], max_retries=0)
-    _raised(lambda: hw.states.refine("fs_1", GOAL, face="@cook", recursive=True, max_calls=150))
-    asked: dict[str, int] = {}
-    for s in f.model():
-        for q in s.body.get("questions") or []:
-            if q["name"] == "kind":
-                asked[q["instructions"]] = asked.get(q["instructions"], 0) + 1
-    assert len(asked) > 3
-    assert set(asked.values()) == {1}
+    run(hw.states.refine("fs_1", GOAL, face="@cook"))
+
+    def at(x: Sent) -> str:
+        q = "&".join(f"{k}={v}" for k, vs in x.query.items() for v in (vs if isinstance(vs, list) else [vs]))
+        return f"{x.method} {x.path}" + (f"?{q}" if q else "")
+
+    js = "GET /v1/states/fs_1/items?format=json&all=true"
+    judge = ["GET /v1/states/fs_1?format=input&keys=the dinner is planned", "POST /v1/decisions", "POST /v1/states/fs_1/items"]
+
+    def write(n: int) -> list[str]:
+        return [js, f"GET /v1/states/fs_1/items?query=condition {n}: condition {n} is true.&format=json", "POST /v1/states/fs_1/items"]
+
+    assert [at(x) for x in f.sent] == [
+        js, "POST /v1/decisions",
+        "POST /v1/choices", *judge, *write(1),
+        "POST /v1/choices", *judge, *write(2),
+        "POST /v1/choices", *judge, *write(3),
+        "POST /v1/choices", *judge, *write(4),
+        js, "PATCH /v1/states/fs_1/items/the dinner is planned",
+        "POST /v1/decisions", "POST /v1/decisions", "POST /v1/decisions", "POST /v1/decisions",
+    ]
+    model = f.model()
+    for x in model:
+        assert "state" not in x.body
+    assert model[0].body["causal_state"] == {"id": "fs_1", "keys": [GOAL]} and model[0].body["depends_on"] == [GOAL]
+    assert model[1].body["causal_state"] == {"id": "fs_1", "keys": [GOAL]}
+    assert model[-1].body["causal_state"] == {"id": "fs_1", "keys": ["condition 4"]} and model[-1].body["depends_on"] == ["condition 4"]
+    judges = [x for x in model if x.path == "/v1/decisions" and all(q["type"] == "predicate" for q in x.body["questions"])]
+    assert len(judges) == 4
+    for x in judges:
+        assert x.body["input"] == f"the state at {GOAL}" and "causal_state" not in x.body and x.body["model"] == "@cook:maestro-1/clef"
+    recorded = [x for x in f.sent if x.method == "POST" and x.path.endswith("/items") and x.body["items"][0]["type"] == "decision"]
+    assert len(recorded) == 4
+    for x in recorded:
+        for it in x.body["items"]:
+            assert it["gate"] is True and it["depends_on"] == [GOAL] and it["model"] == "@cook:maestro-1/clef"
+
+
+def test_a_refused_write_back_of_a_judge_keeps_what_was_paid_for_and_the_loop_goes_on(api: Api) -> None:
+    f = AlwaysAnd(fan=1)
+    failed: list[bool] = []
+
+    def answer(s: Sent) -> httpx.Response:
+        if not failed and s.method == "POST" and s.path.endswith("/items") and (s.body.get("items") or [{}])[0].get("type") == "decision":
+            failed.append(True)
+            f.sent.append(s)
+            return json_reply({"detail": "model is too long"}, 422)
+        return f(s)
+
+    hw = api.client([answer], max_retries=0)
+    r = run(hw.states.refine("fs_1", GOAL, face="@cook"))
+    assert any("The decision could not be recorded in the state (422: model is too long)." in line for line in r.steps)
+    assert f.P[GOAL]["children"]
 
 
 def _rewritten() -> list[dict[str, Any]]:
@@ -394,19 +478,21 @@ def test_a_sub_goal_with_the_humans_words_about_it_is_never_cut(api: Api) -> Non
     assert [s for s in f.sent if s.method == "DELETE"] == []
 
 
-def test_each_decision_is_sent_the_state_as_text_and_written_back_with_what_it_depends_on(api: Api) -> None:
+def test_the_recheck_asks_with_the_text_a_model_reads_and_records_it_with_gate(api: Api) -> None:
     f = AlwaysAnd(premises=_rewritten(), probability=0.9)
     hw = api.client([f], max_retries=0)
     try:
         run(hw.states.refine("fs_1", GOAL, face="@cook", max_calls=1))
     except HeadwatersError:
         pass
+    read = next(s for s in f.sent if s.method == "GET" and s.path == "/v1/states/fs_1")
+    assert read.query == {"format": "input", "keys": [GOAL, "the guests"]}
     dec = next(s for s in f.sent if s.path == "/v1/decisions")
-    assert "state_id" not in dec.body and "depends_on" not in dec.body
-    assert "the state at the dinner is planned" in dec.body["input"]
+    assert "causal_state" not in dec.body and "depends_on" not in dec.body
+    assert dec.body["input"] == f"the state at {GOAL}, the guests"
     back = next(s for s in f.sent if s.method == "POST" and s.path.endswith("/items"))
     first = back.body["items"][0]
-    assert first["type"] == "decision" and first["options"] == ["true", "false"] and first["chosen"] == "true"
+    assert first["type"] == "decision" and first["options"] == ["true", "false"] and first["chosen"] == "true" and first["gate"] is True
     assert first["depends_on"] == [GOAL, "the guests"] and first["model"] == "@cook:maestro-1/jev-latest"
 
 

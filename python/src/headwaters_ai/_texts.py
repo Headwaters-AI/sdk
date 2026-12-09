@@ -118,11 +118,14 @@ NAME_LINE = (
     "full statement in its description."
 )
 
+#: Is a proposal the same condition as a premise elsewhere in the state?
+SAME = 'Is "{a}" the same condition as "{b}"?'
+
 AT = 0.5
 #: No clear winner among the candidates: the top p below this, or a lead under CLEAR_MARGIN.
 CLEAR_P = 0.6
 CLEAR_MARGIN = 0.2
-#: The search's bar for a match: a "Reads:" name, a repeated test.
+#: The duplicate matcher's bar: a "Reads:" name, a repeated test, a premise elsewhere.
 SIMILAR_AT = 0.85
 DECISION_MODEL = "jev-latest"
 CONDITION_MODEL = "clef"
