@@ -1,16 +1,20 @@
 /**
- * Lifted from the CLI's (hwai) refine loop (state:refine, state:choices and state:decide), with
- * its texts and order unchanged. A fixed loop of billed calls to /v1/choices and /v1/decisions,
- * which read no state: the loop reads the state as a model reads it (GET /v1/states/{id}/items,
- * format context), sends it as the situation, and writes what comes back into the state as items (premises, messages and
- * the decisions it made, each with what it depends on). /v1/states itself calls no model.
+ * Lifted from the CLI's (hwai 0.1.0) refine loop (state:refine, state:choices and state:decide),
+ * with its texts, order and requests unchanged. A fixed loop of billed calls to /v1/choices and
+ * /v1/decisions. Each call names the state as its `causal_state` ({id, keys}: the premises it is
+ * about and what relates to them), and the server writes what the call produced into the state's
+ * log: the `choices` item for what the face proposed and the `decision` item for what was decided.
+ * The loop writes the premises under the one refined, and each candidate's p. The yes or no judges
+ * (necessary? a condition? the same? still needed?) are the loop's own bookkeeping: they are asked
+ * with the exact text a model reads for those keys (GET /v1/states/{id}?format=input), and recorded
+ * with `gate: true`, so a model that later reads the log is never shown them.
  *
  * The loop (keep its order and texts as they are unless a change is measured):
  *   what it needs: a decision judges whether the premise needs AND (conditions that must all
  *       hold), OR (its meanings), a single test, or the human;
  *   AND the face proposes the conditions (shown the premise, not its children); a proposal is
  *       kept only if it passes BOTH judges, necessity and the gate (predicates on clef); then
- *       what was kept is written, less what matches a child already there by key or text; the gap check proposes what the
+ *       what was kept is written, a copy of a child already there matched rather than written; the gap check proposes what the
  *       listed conditions leave out, judged the same way, at most 3 rounds; each new sub-goal
  *       that only the human can settle awaits them, with a question for them;
  *   OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
@@ -23,6 +27,8 @@
  */
 import {Core, RequestOptions, seg} from './core.js'
 import {HwAPIError} from './errors.js'
+import {checkKey} from './causal.js'
+import type {CausalParts, CausalState} from './causal.js'
 
 const STATES_PATH = '/v1/states'
 
@@ -103,11 +109,14 @@ export function named(question: string): string {
   return `${question}\n${NAME_LINE}`
 }
 
+/** Is a proposal the same condition as a premise elsewhere in the state? */
+export const SAME = 'Is "{a}" the same condition as "{b}"?'
+
 export const AT = 0.5
 /** No clear winner among the candidates: the top p below this, or a lead under CLEAR_MARGIN. */
 export const CLEAR_P = 0.6
 export const CLEAR_MARGIN = 0.2
-/** The search's bar for a match: a "Reads:" name, a repeated test. */
+/** The duplicate matcher's bar: a "Reads:" name, a repeated test, a premise elsewhere. */
 export const SIMILAR_AT = 0.85
 export const DECISION_MODEL = 'jev-latest'
 export const CONDITION_MODEL = 'clef'
@@ -281,8 +290,10 @@ export class Loop {
   usage = {input_tokens: 0, output_tokens: 0}
   /** Model calls sent, billed or not: what the budget counts. */
   asked = 0
-  /** What each premise needs, once a decision has said: it is not bought twice in one run. */
-  readonly #kinds = new Map<string, [Kind, number]>()
+  /** What the model calls read from the state, summed over the calls that reported it. */
+  read = {calls: 0, premises: 0, log_items: 0, log_dropped: 0}
+  /** The p of each same-condition decision that kept an option from being written, by the key it matched. */
+  readonly sameP = new Map<string, number>()
   readonly maxCalls: number
   readonly maxTokens: number
   constructor(
@@ -290,9 +301,37 @@ export class Loop {
     readonly as?: string, readonly log: (line: string) => void = () => {},
     readonly decisionModel: string = DECISION_MODEL, readonly conditionModel: string = CONDITION_MODEL,
     budget: Budget = {}, readonly options?: RequestOptions,
+    /** Parts the caller chose: sent in place of the keys of each call. */
+    readonly parts?: CausalParts,
   ) {
     this.maxCalls = limit(budget.maxCalls, DEFAULT_MAX_CALLS, 'maxCalls')
     this.maxTokens = limit(budget.maxTokens, Infinity, 'maxTokens')
+  }
+
+  /** The call's `causal_state`: the state and the keys it is about (the graph when none), or the parts the caller chose. */
+  causal(keys: string[]): CausalState {
+    if (this.parts && Object.keys(this.parts).length > 0) return {id: this.sid, ...this.parts}
+    return keys.length > 0 ? {id: this.sid, keys} : {id: this.sid, graph: true}
+  }
+
+  /** What a model call reported reading, added up; -> the ids it wrote. */
+  private counted(d: Record<string, unknown>): string[] {
+    const c = d.causal_state as {premises?: number; log_items?: number; log_dropped?: number; written?: string[]} | undefined
+    if (!c || typeof c !== 'object') return []
+    this.read.calls++
+    this.read.premises += c.premises ?? 0
+    this.read.log_items += c.log_items ?? 0
+    this.read.log_dropped += c.log_dropped ?? 0
+    return Array.isArray(c.written) ? c.written : []
+  }
+
+  /** The exact text a model would read for these keys (the whole graph with none), without sending it. */
+  async inputText(keys: string[]): Promise<string> {
+    const params: Record<string, string | string[]> = {format: 'input'}
+    if (keys.length > 0) params.keys = keys
+    else params.graph = 'true'
+    const d = await this.send('GET', this.state(''), {params})
+    return String((d.input as {text?: string} | undefined)?.text ?? '')
   }
 
   /** Refuse a model call the budget has no room for, before it is sent. */
@@ -313,6 +352,7 @@ export class Loop {
 
   /** .../items/{key}, the key encoded: a key may hold a `/`. */
   item(key: string): string {
+    checkKey(key)
     return this.state(`/items/${seg(key)}`)
   }
 
@@ -321,7 +361,7 @@ export class Loop {
   }
 
   async send(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', p: string,
-    opts: {body?: Record<string, unknown>; params?: Record<string, string>} = {}): Promise<Record<string, unknown>> {
+    opts: {body?: Record<string, unknown>; params?: Record<string, string | string[]>} = {}): Promise<Record<string, unknown>> {
     const model = p === '/v1/choices' || p === '/v1/decisions'
     // a write of options names no model and calls none; every other call to these routes does
     if (model && opts.body?.model !== undefined) this.spend()
@@ -334,6 +374,24 @@ export class Loop {
       this.usage.output_tokens += u.output_tokens ?? 0
     }
     return got.data
+  }
+
+  /** Items written back, up to 20 a request. A write-back that is refused does not undo what was
+   * asked and paid for: it is said, and the loop goes on. -> each written item's id, in order. */
+  async record(items: Array<Record<string, unknown>>, what: string): Promise<Array<string | undefined>> {
+    const ids: Array<string | undefined> = []
+    for (let i = 0; i < items.length; i += MAX_BATCH) {
+      const part = items.slice(i, i + MAX_BATCH).map((x) => ({...x, ...this.by()}))
+      try {
+        const d = await this.send('POST', this.state('/items'), {body: {items: part}})
+        for (const x of (d.items as Array<{id?: string}>) ?? []) ids.push(x?.id)
+      } catch (err) {
+        if (!(err instanceof HwAPIError)) throw err
+        this.log(`The ${what} could not be recorded in the state (${err.statusCode}: ${err.message}).`)
+        ids.push(...part.map(() => undefined))
+      }
+    }
+    return ids
   }
 
   /** Every premise, by key: a Map, so a key like "constructor" is only ever a premise's. */
@@ -349,104 +407,126 @@ export class Loop {
     return out
   }
 
-  /** The state as a model reads it (GET .../items, format context: each premise with what it
-   * says): whole, one premise's branch, or with `up` the path from its root down to it and the
-   * messages about it. */
-  async text(key?: string, params: {up?: boolean; depth?: number} = {}): Promise<string> {
-    const q: Record<string, string> = {format: 'context'}
-    if (key !== undefined) {
-      q.key = key
-      if (params.up) q.up = 'true'
-      else if (params.depth !== undefined) q.depth = String(params.depth)
-    }
-    const d = await this.send('GET', this.state('/items'), {params: q})
-    return String(d.text ?? '')
-  }
-
-  /** The situation a model call about `key` is shown: the path from its root down to it, then
-   * its branch. Without a key, the whole state. */
-  async situation(key?: string): Promise<string> {
-    if (key === undefined) return this.text()
-    return [await this.text(key, {up: true}), await this.text(key)].filter(Boolean).join('\n\n')
-  }
-
-  /** The face's options for `key`: shown the path down to it, never its children; or with
-   * `see` its branch too (the gap check must see what is already listed). */
-  async propose(key: string, question: string | undefined, max?: number, see = false): Promise<Option[]> {
-    const body: Record<string, unknown> = {model: `${this.face}:maestro-1`,
-      state: see ? await this.situation(key) : await this.text(key, {up: true})}
+  /** /v1/choices about `keys`: the server writes the options into the state's log as a `choices` item. */
+  private async choices(keys: string[], question?: string, max?: number): Promise<Option[]> {
+    const body: Record<string, unknown> = {model: `${this.face}:maestro-1`, causal_state: this.causal(keys)}
     if (question) body.instructions = question
     if (max) body.max_choices = max
     const d = await this.send('POST', '/v1/choices', {body})
+    this.counted(d)
     return ((d.choices as Option[]) ?? []).map((c) => ({name: c.name, description: c.description}))
+  }
+
+  /** The face's options for `key`, shown that premise and what relates to it (what it needs, and what rests on it). */
+  async propose(key: string, question: string | undefined, max?: number): Promise<Option[]> {
+    return this.choices([key], question, max)
   }
 
   /** The face's own question for `key` (no question asked). */
   async ownQuestion(key: string): Promise<string> {
-    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state: await this.text(key, {up: true})}})
+    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, causal_state: this.causal([key])}})
+    this.counted(d)
     return String(d.question ?? '')
   }
 
-  /** The options as premises under `into`, in batches (POST .../items, all or none). An option
-   * whose key or text is a child's already there is matched, not written; one whose key is a
-   * premise elsewhere is refused, since a premise has one parent (as the MCP server writes them). */
+  /** The options as `kind` children of `into` (POST .../items, all or none). An option that says
+   * what a child already there says, or names one, is matched, not written; one that is a premise
+   * elsewhere in the state (by key, or the same condition by a decision) is not written under
+   * `into`, because a premise has one parent. */
   async write(into: string, kind: 'and' | 'or', options: Option[]): Promise<{new: string[]; matched: string[]}> {
     if (options.length === 0) return {new: [], matched: []}
     const P = await this.premises()
-    const kids = P.get(into)?.children ?? []
+    const kids = new Set(P.get(into)?.children ?? [])
     const said = new Map<string, string>()
     for (const c of kids) if (P.get(c)) said.set(norm(String(P.get(c)!.value ?? '')).replace(/[.\s]+$/, ''), c)
-    const matched: string[] = []
     const send: Option[] = []
+    const matched: string[] = []
     for (const o of options) {
       const t = norm(o.description ?? '').replace(/[.\s]+$/, '')
-      const was = kids.includes(o.name) ? o.name : t ? said.get(t) : undefined
+      const was = kids.has(o.name) ? o.name : (t ? said.get(t) : undefined)
       if (was !== undefined) { if (!matched.includes(was)) matched.push(was); continue }
-      if (P.has(o.name) || send.some((x) => x.name === o.name)) {
-        this.log(`"${o.name}" already exists elsewhere in the state, and was not written under "${into}": a premise has one parent.`)
-        continue
-      }
       if (t) said.set(t, o.name)
       send.push(o)
     }
+    const same = await this.sameElsewhere(into, send, P)
+    const items: Array<Record<string, unknown>> = []
     const written: string[] = []
-    for (let i = 0; i < send.length; i += MAX_BATCH) {
-      const items = send.slice(i, i + MAX_BATCH).map((o) => ({type: 'premise', key: o.name, value: o.description || o.name,
-        [kind]: into, status: kind === 'or' ? 'assumed' : 'unresolved', ...this.by()}))
-      await this.send('POST', this.state('/items'), {body: {items}})
-      written.push(...items.map((x) => x.key))
+    for (const o of send) {
+      const k = same.get(o.name) ?? (P.has(o.name) ? o.name : undefined)
+      if (k !== undefined) {
+        const p = this.sameP.get(k)
+        this.log(`"${o.name}" is "${k}", a premise elsewhere in the state${p === undefined ? '' : ` (the same condition, p ${round(p)})`}; ` +
+          `a premise has one parent, so it was not written under "${into}".`)
+        continue
+      }
+      if (written.includes(o.name)) continue
+      written.push(o.name)
+      items.push({type: 'premise', key: o.name, value: o.description || o.name, [kind]: into,
+        status: kind === 'or' ? 'assumed' : 'unresolved', ...this.by()})
+    }
+    for (let i = 0; i < items.length; i += MAX_BATCH) {
+      await this.send('POST', this.state('/items'), {body: {items: items.slice(i, i + MAX_BATCH)}})
     }
     return {new: written, matched}
   }
 
-  /** A decision over the state's text around `dependsOn[0]`; each answer is written back as a
-   * `decision` item that depends on `dependsOn`. */
+  /** State-wide duplicates: an option near a premise outside the target's children and above it
+   * (the state search, at SIMILAR_AT) goes to a billed decision, "is it the same condition?", on
+   * the condition model. -> {option name: the premise it is}. */
+  async sameElsewhere(into: string, options: Option[], P: Map<string, Premise>): Promise<Map<string, string>> {
+    const siblings = new Set(P.get(into)?.children ?? [])
+    const above = new Set<string>([into])
+    const todo = [into]
+    while (todo.length) {
+      const x = todo.pop() as string
+      for (const [k, p] of P) if (p.children.includes(x) && !above.has(k)) { above.add(k); todo.push(k) }
+    }
+    const out = new Map<string, string>()
+    for (const o of options) {
+      const hits = (await this.search(`${o.name}: ${o.description}`))
+        .filter(([k, s]) => s >= SIMILAR_AT && !siblings.has(k) && !above.has(k) && P.has(k))
+      for (const [k] of hits.slice(0, 3)) {
+        const [p] = await this.predicates([fill(SAME, {a: `${o.name}: ${o.description}`, b: `${k}: ${String(P.get(k)!.value ?? '')}`})],
+          [into, k], `${this.face}:maestro-1/${this.conditionModel}`)
+        if (p >= AT) { out.set(o.name, k); this.sameP.set(k, p); break }
+      }
+    }
+    return out
+  }
+
+  /** /v1/decisions about `dependsOn`. A question that needs a real answer (what it needs, which
+   * candidate, which question) names the state as its `causal_state`: the server writes the
+   * `decision` item, and its id is each answer's `decision_id`. The yes or no judges are the loop's
+   * own: asked with the text a model reads for those keys and recorded here with `gate: true`. */
   async decide(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string): Promise<Array<Record<string, unknown>>> {
     return (await this.decided(questions, dependsOn, model)).answers
   }
 
-  /** decide, with the ids of the decision items written back, by question name. */
-  async decided(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string, situation?: string)
-    : Promise<{answers: Array<Record<string, unknown>>; ids: Map<string, string>; items: Map<string, Record<string, unknown>>; response: Record<string, unknown>}> {
+  /** decide, with the whole response. */
+  async decided(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string)
+    : Promise<{answers: Array<Record<string, unknown>>; response: Record<string, unknown>}> {
     const m = model ?? `${this.face}:maestro-1/${this.decisionModel}`
-    const input = situation ?? await this.situation(dependsOn[0])
-    const d = await this.send('POST', '/v1/decisions', {body: {model: m, input, questions}})
+    const gate = questions.every((q) => q.type === 'predicate')
+    if (!gate) {
+      const d = await this.send('POST', '/v1/decisions', {body: {model: m, questions, causal_state: this.causal(dependsOn),
+        ...(dependsOn.length ? {depends_on: dependsOn} : {})}})
+      const written = this.counted(d)
+      const answers = (d.answers as Array<Record<string, unknown>>) ?? []
+      // one decision written for each answered question, in order
+      answers.filter((a) => a.type !== 'refusal').forEach((a, i) => { if (written[i]) a.decision_id = written[i] })
+      return {answers, response: d}
+    }
+    const d = await this.send('POST', '/v1/decisions', {body: {model: m, input: await this.inputText(dependsOn), questions}})
     const answers = (d.answers as Array<Record<string, unknown>>) ?? []
     const byName = new Map(questions.map((q) => [String(q.name), q]))
-    const back: Array<[string, Record<string, unknown>]> = []
+    const back: Array<Record<string, unknown>> = []
     for (const a of answers) {
       const q = byName.get(String(a.name))
       const it = q && a.type !== 'refusal' ? writtenBack(q, a) : undefined
-      if (it) back.push([String(a.name), {...it, model: m, ...(dependsOn.length ? {depends_on: dependsOn} : {}), ...this.by()}])
+      if (it) back.push({...it, model: m, gate: true, ...(dependsOn.length ? {depends_on: dependsOn} : {})})
     }
-    const ids = new Map<string, string>()
-    for (let i = 0; i < back.length; i += MAX_BATCH) {
-      const part = back.slice(i, i + MAX_BATCH)
-      const got = await this.send('POST', this.state('/items'), {body: {items: part.map(([, it]) => it)}})
-      const written = (got.items as Array<{id?: string}>) ?? []
-      part.forEach(([name], j) => { if (written[j]?.id) ids.set(name, written[j].id as string) })
-    }
-    return {answers, ids, items: new Map(back), response: d}
+    await this.record(back, 'decision')
+    return {answers, response: d}
   }
 
   async predicates(texts: string[], dependsOn: string[], model?: string): Promise<number[]> {
@@ -466,9 +546,15 @@ export class Loop {
   }
 
   async choice(name: string, instructions: string, values: Array<[string, string]>, dependsOn: string[]): Promise<Map<string, number>> {
-    const ans = await this.decide([{type: 'choice', name, instructions,
-      choices: values.map(([value, description]) => ({value, description: description.slice(0, 1000)}))}], dependsOn)
-    const a = ans.find((x) => x.name === name)
+    return (await this.choiceAnswer(name, instructions, values, dependsOn)).probs
+  }
+
+  /** One choice question, with the id of the decision the server wrote and the whole response. */
+  async choiceAnswer(name: string, instructions: string, values: Array<[string, string]>, dependsOn: string[], model?: string)
+    : Promise<{probs: Map<string, number>; decision?: string; response: Record<string, unknown>}> {
+    const got = await this.decided([{type: 'choice', name, instructions,
+      choices: values.map(([value, description]) => ({value, description: description.slice(0, 1000)}))}], dependsOn, model)
+    const a = got.answers.find((x) => x.name === name)
     if (!a || a.type === 'refusal') throw new HwAPIError(503, `the decision model gave no answer to ${name}; retry`)
     const probs = new Map<string, number>()
     for (const p of (a.probabilities as Array<{value: string; probability: unknown}>) ?? []) {
@@ -476,18 +562,15 @@ export class Loop {
       if (v === undefined) throw new HwAPIError(503, `the decision model gave no p for "${p.value}" in ${name}; retry`)
       probs.set(p.value, v)
     }
-    return probs
+    return {probs, decision: typeof a.decision_id === 'string' ? a.decision_id : undefined, response: got.response}
   }
 
   /** What the premise needs, and its p. */
   async kind(key: string): Promise<[Kind, number]> {
-    const known = this.#kinds.get(key)
-    if (known) return known
     const probs = await this.choice('kind', fill(KIND, {P: key}), KIND_OPTIONS.map(([, v, d]) => [v, d]), [key])
     const best = byP(probs)[0]
     const k = KIND_OPTIONS.find(([, v]) => v === best)
     if (!k) throw new HwAPIError(503, `the decision model chose no refinement for "${key}"; retry`)
-    this.#kinds.set(key, [k[0], probs.get(best)!])
     return [k[0], probs.get(best)!]
   }
 
@@ -504,9 +587,7 @@ export class Loop {
   async question(key: string, also: string[] = []): Promise<string> {
     const q = fill(AWAIT_QUESTION, {P: key, who: WHO})
     const deps = [key, ...also]
-    const d = await this.send('POST', '/v1/choices', {body: {model: `${this.face}:maestro-1`, state: await this.situation(key),
-      instructions: q, max_choices: AWAIT_MAX}})
-    const opts = ((d.choices as Option[]) ?? [])
+    const opts = await this.choices(deps, q, AWAIT_MAX)
     if (opts.length === 0) throw new HwAPIError(503, `the face proposed no question about "${key}"; retry`)
     let best = opts[0]
     if (opts.length > 1) {
@@ -516,26 +597,32 @@ export class Loop {
     return asked(best)
   }
 
-  /** Change a premise (PATCH .../items/{key}). A `note` is a message item about it. */
+  /** Change a premise (PATCH .../items/{key}). A `note` is a message item about it (under its new key when renamed). */
   async edit(key: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const {note, ...rest} = body
     let out: Record<string, unknown> = {}
     if (Object.keys(rest).length) out = await this.send('PATCH', this.item(key), {body: {...rest, ...this.by()}})
     if (typeof note === 'string' && note) {
-      const about = typeof rest.to === 'string' ? rest.to : key
-      const got = await this.send('POST', this.state('/items'), {body: {type: 'message', role: 'assistant', content: note, about, ...this.by()}})
-      if (!Object.keys(out).length) out = got
+      out = await this.send('POST', this.state('/items'), {body: {type: 'message', role: 'assistant', content: note,
+        about: [typeof rest.to === 'string' ? rest.to : key], ...this.by()}})
     }
     return out
   }
 
   async add(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    checkKey(body.key)
     return this.send('POST', this.state('/items'), {body: {type: 'premise', ...body, ...this.by()}})
+  }
+
+  async remove(key: string): Promise<Record<string, unknown>> {
+    return this.send('DELETE', this.item(key), {params: this.by()})
   }
 
   /** The premises that best match `text`, by meaning: [[key, score]], best first. */
   async search(text: string, within?: string): Promise<Array<[string, number]>> {
-    const d = await this.send('GET', this.state('/items'), {params: {query: text, format: 'json', ...(within ? {key: within} : {})}})
+    const params: Record<string, string> = {query: text, format: 'json'}
+    if (within !== undefined) params.key = within
+    const d = await this.send('GET', this.state('/items'), {params})
     return ((d.matches as Array<{key: string; score: number}>) ?? []).map((m) => [m.key, m.score])
   }
 
@@ -545,30 +632,25 @@ export class Loop {
     return q
   }
 
-  /** Rank an OR premise's candidates: a decision over its path and branch, written back as a
-   * decision item, then each candidate's p on its edge, naming that item (as the MCP server's
-   * maestro_decide does). -> the p written, by candidate. */
+  /** A decision ranks an OR premise's candidates, and each one's p is written on its edge, the
+   * decision the server wrote named as what set it. -> the p written, by candidate. */
   async weigh(key: string, model?: string): Promise<{weights: Map<string, number>; decision?: string; response: Record<string, unknown>}> {
-    const branch = await this.send('GET', this.state('/items'), {params: {key, depth: '1', format: 'json'}})
-    const rows = new Map(((branch.data as Array<Record<string, unknown>>) ?? []).filter((d) => d.type === 'premise').map((d) => [String(d.key), d]))
-    const me = rows.get(key)
-    if (!me) throw new HwAPIError(404, `no premise "${key}" in this state`)
-    const cands = (me.candidates as string[] | null) ?? []
-    if (me.op !== 'or' || cands.length < 2) throw new HwAPIError(422, `"${key}" has no candidates to rank: rank an OR premise with two or more`)
-    const question = {type: 'choice', name: 'rank', instructions: `Which candidate for "${key}" should be tried first?`,
-      choices: cands.map((c) => ({value: c, description: String(rows.get(c)?.value ?? c).slice(0, 2000)}))}
-    const got = await this.decided([question], [key], model)
-    const item = got.items.get('rank')
-    if (!item) throw new HwAPIError(503, 'the ranking was not written: the decision model gave no probabilities; retry')
-    const decision = got.ids.get('rank')
+    const P = await this.premises()
+    const n = P.get(key)
+    if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
+    const cands = (n.candidates ?? n.children ?? []).filter((c) => P.has(c))
+    if (n.op !== 'or' || cands.length < 2) throw new HwAPIError(422, `"${key}" has no candidates to rank: rank an OR premise with two or more`)
+    const {probs, decision, response} = await this.choiceAnswer('rank', `Which candidate for "${key}" should be tried first?`,
+      cands.map((c) => [c, String(P.get(c)!.value ?? c)]), [key], model)
     const weights = new Map<string, number>()
     for (const c of cands) {
-      const p = (item.p as Record<string, number>)[c]
-      if (typeof p !== 'number') continue
+      const p = probs.get(c)
+      if (p === undefined) continue
       await this.send('PATCH', this.item(c), {body: {p, ...(decision ? {decision} : {}), ...this.by()}})
       weights.set(c, p)
     }
-    return {weights, decision, response: got.response}
+    if (weights.size === 0) throw new HwAPIError(503, 'the ranking was not written: the decision model gave no probabilities; retry')
+    return {weights, decision, response}
   }
 }
 
@@ -641,7 +723,7 @@ async function gapLoop(L: Loop, key: string): Promise<{added: string[]; sufficie
   const lines: string[] = []
   let sufficient = false
   for (let round = 1; round <= GAP_ROUNDS; round++) {
-    const gaps = stripOptions(await L.propose(key, named(fill(GAP_PROPOSE, {P: key})), GAP_MAX, true), AND_LEAD)
+    const gaps = stripOptions(await L.propose(key, named(fill(GAP_PROPOSE, {P: key})), GAP_MAX), AND_LEAD)
     const [passing] = await L.judged(key, gaps)
     if (passing.length === 0) { sufficient = true; break }
     const more = await L.write(key, 'and', passing)
@@ -765,7 +847,7 @@ async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<s
         await L.edit(key, {note: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
         out.push(`"${c}" may no longer be needed, but other premises rest on it, so it stays (noted).`)
       } else {
-        await L.send('DELETE', L.item(c), {params: L.as ? {as: L.as} : {}})
+        await L.remove(c)
         out.push(`Cut "${c}": "${key}" no longer needs it as it now reads (p ${round(1 - still[i])}).`)
       }
     }

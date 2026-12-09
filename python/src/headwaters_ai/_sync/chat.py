@@ -7,9 +7,18 @@ from __future__ import annotations
 
 from typing import Any, Literal, Optional, Sequence, Union, overload
 
+from .._causal import check_causal_state
 from .._shared import Req, RequestOptions, as_model, dump
 from ..types import ChatCompletion, ChatCompletionChunk, ChatMessageParam, JSONObject, MessagesMessageParam
 from ._core import Core, Stream
+
+
+def _causal(body: dict[str, Any]) -> None:
+    """A ``causal_state`` the server would refuse (no part named, too many keys) is refused
+    here, before any request. With one, the model reads those parts of the state and what the
+    call produces is written into its log: send only the new messages."""
+    if "causal_state" in body:
+        body["causal_state"] = check_causal_state(body["causal_state"])
 
 
 def _obj(x: Any) -> JSONObject:
@@ -66,6 +75,7 @@ class Completions:
         face's model (``@owner~face:maestro-1/<model>``). With ``stream=True``, an
         iterator of chunks."""
         body = {"model": model, "messages": dump(list(messages)), **dump(fields)}
+        _causal(body)
         if stream:
             body["stream"] = True
             return self._core.stream(
@@ -112,6 +122,7 @@ class Responses:
         self, *, model: str, input: Any, stream: bool = False, options: Optional[RequestOptions] = None, **fields: Any
     ) -> Union[JSONObject, Stream[JSONObject]]:
         body = {"model": model, "input": dump(input), **dump(fields)}
+        _causal(body)
         if stream:
             body["stream"] = True
             return self._core.stream(Req("POST", "/v1/responses", body=body, options=options), _obj)
@@ -171,6 +182,7 @@ class Messages:
         **fields: Any,
     ) -> Union[JSONObject, Stream[JSONObject]]:
         body = {"model": model, "max_tokens": max_tokens, "messages": dump(list(messages)), **dump(fields)}
+        _causal(body)
         if stream:
             body["stream"] = True
             return self._core.stream(Req("POST", "/v1/messages", body=body, options=options), _obj)

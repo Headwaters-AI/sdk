@@ -8,6 +8,7 @@
 
 from . import types
 from ._async import AsyncCore, AsyncHeadwaters, AsyncPager, AsyncStream
+from ._causal import MAX_KEYS, MAX_QUERY_CHARS, NO_PARTS, check_causal_state, check_key, key_problem, parse_causal_state_header
 from ._errors import (
     MAX_RATE_LIMIT_WAIT_S,
     MAX_WARM_UP_WAIT_S,
@@ -31,6 +32,13 @@ from ._version import __version__
 
 __all__ = [
     "Headwaters",
+    "MAX_KEYS",
+    "MAX_QUERY_CHARS",
+    "NO_PARTS",
+    "check_causal_state",
+    "check_key",
+    "key_problem",
+    "parse_causal_state_header",
     "AsyncHeadwaters",
     "HeadwatersError",
     "CompileStopped",

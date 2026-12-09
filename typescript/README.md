@@ -23,8 +23,8 @@ await hw.states.items.add(s.id, [
 ])
 console.log(await hw.states.items.text(s.id))
 
-const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
-const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
+const opts = await hw.maestro.choices({face: '@seed~product-manager', causalState: {id: s.id, graph: true}, question: 'What to check first?'})
+const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', causalState: {id: s.id, graph: true}, options: opts.choices ?? []})
 console.log(pick.answers)
 
 await hw.states.delete(s.id)
@@ -54,7 +54,9 @@ await hw.states.items.delete(s.id, 'curry')
 await hw.states.items.get(s.id)                            // text; {format: 'context' | 'json' | 'problog' | 'dot'}
 await hw.states.items.get(s.id, {key: 'the menu', depth: 1, format: 'json'})   // one branch; {up: true} for the path down to it
 await hw.states.items.text(s.id)                                              // the outline, for a person
-await hw.states.items.context(s.id, {key: 'the menu', up: true})              // what to send a model as the situation
+await hw.states.items.context(s.id, {key: 'the menu', up: true})              // the outline a model was sent before causal states
+await hw.states.get(s.id, {keys: ['the menu'], log: true, limit: 20})        // parts: graph, log, query, keys, synopsis; at: as it stood after an entry
+await hw.states.input(s.id, {keys: ['the menu']})                            // the exact text a model reads for those parts
 await hw.states.synopsis(s.id)
 await hw.states.claim(s.id, {key: 'the dinner is planned', agent: 'planner', ttl_seconds: 600})
 await hw.states.release(s.id, {key: 'the dinner is planned', agent: 'planner'})
@@ -86,11 +88,13 @@ try {
 
 An item is a `premise`, a `message` (`role` user for the human's words, assistant for the agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key or an id of the state, plain or `{key, p, decision, why}`. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision.
 
-No model reads a state. `refine`, `choices` and `rank` read it as a model reads it (format context: each premise with what it says), send it to the face as the situation, and write back what comes of it: the premises, the notes, and each decision with what it depends on. A proposal whose key is already a premise elsewhere in the state is not written (a premise has one parent).
+A premise also takes `kind` (`goal`, `condition`, `fact` or `test`, in place of the older `role` and `origin`), `needs` (`{and: [...]}`, `{or: [...]}`, or the same as text, `'"a" & ("b" | "c")'`), a test's `reads`, and `context` (log item ids, or text); an edit takes `complete` and a new `key`. Its status is `verified`, `refuted` or `open`. A decision written with `gate: true` is the client's own bookkeeping: it stays in the log, and a model that reads the log is never shown it. A key of only dots, or with `[[` or `]]`, is refused before any request.
+
+`refine`, `choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the premises, the notes and each candidate's `p`. Its yes or no checks are asked with the text a model reads for their keys (`states.input`) and written with `gate: true`. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent).
 
 A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the trees' last lines. An add also answers `items` (each item written, as `get` shows it), an edit `item`; both answer `status_changes` (every status the write moved, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is thrown as an `HwAPIError` whose `body` is the server's reply.
 
-Pass `agent` to the client to name the agent writing: it goes on every state request as `X-Headwaters-Agent`, a claim records it, and `hw.states.releaseAll(id)` releases every claim it holds.
+Pass `agent` to the client to name the agent writing: it goes on every request as `X-Headwaters-Agent`, the author of what a call writes to a state (a model call that names a causal state included), a claim records it, and `hw.states.releaseAll(id)` releases every claim it holds.
 
 ## Maestro
 
@@ -108,12 +112,14 @@ await hw.maestro.decide({
 
 `face` is a face (`@alice`, `@owner~alice`), a composite, or a full model string. `decide` runs on `jev-latest` unless you name another `decoder`.
 
-The routes read no state. With `stateId`, the SDK reads the state as a model reads it (format context) and sends it as the situation, then writes the result back: `choices` as a choices item (`choices_item`, and an `id` on each option; with `premise` the face is shown the path down to that premise and nothing is written), `decide` as one decision item per answer (`decision_items`, each resting on `dependsOn`). `decide` with `rank: key` ranks an OR premise's candidates and writes each one's `p`.
+With `causalState`, the face reads the parts of a state you name beside its own input: any mix of `graph`, `log`, `query`, `keys` and `synopsis`. An id with no part is refused before any request. The server writes what the call produced into the state's log: `choices` gives the choices item's id (`choices_item`) and an `id` on each option, `decide` the id of each decision written (`decision_items`, in question order, each resting on `dependsOn`), and both report what was read on `causal_state`. `stateId` with `premise` is short for `causalState: {id, keys: [premise]}`. `decide` with `stateId` and `rank: key` ranks an OR premise's candidates and writes each one's `p`. `systemone` takes the questions keyed by id.
 
 ```ts
-const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
-await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? [], dependsOn: [opts.choices_item!]})
+const opts = await hw.maestro.choices({face: '@seed~product-manager', causalState: {id: s.id, keys: ['the menu']}, question: 'What to check first?'})
+await hw.maestro.decide({face: '@seed~senior-software-engineer', causalState: {id: s.id, keys: ['the menu'], log: true},
+  options: opts.choices ?? [], dependsOn: [opts.choices_item!]})
 await hw.maestro.decide({face: '@seed~editor', stateId: s.id, rank: 'the menu'})
+await hw.maestro.systemone({face: '@seed~editor', causalState: {id: s.id, synopsis: true}, questions: {go: {type: 'noul', instructions: 'Ready to cook?'}}})
 ```
 
 ## Chat
@@ -121,6 +127,8 @@ await hw.maestro.decide({face: '@seed~editor', stateId: s.id, rank: 'the menu'})
 The chat endpoints take and return the formats you already use, and every field of the body is sent as it is, the Headwaters-only ones included (`profile_placement`, `register`, ...).
 
 `model` is the face over the chat model that writes the answer: `@owner~face:maestro-1/<chat model>`, with the chat model from `hw.models.list({kind: 'chat'})`.
+
+`causal_state: {id, ...parts}` has the face read those parts of a state, and the answer is written into its log, so send only the new messages. What was read is on the answer's `causal_state`, and on a stream's `causalState`. A stream stopped part way writes nothing.
 
 ```ts
 const model = hw.maestro.model({owner: 'seed', face: 'editor', decoder: chatModel})

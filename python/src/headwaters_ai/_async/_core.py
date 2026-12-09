@@ -12,6 +12,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Generic, Mapping, Op
 
 import httpx
 
+from .._causal import parse_causal_state_header
 from .._errors import MAX_WARM_UP_WAIT_S, HeadwatersError, parse_retry_after, rate_limit_wait
 from .._shared import (
     BAD,
@@ -94,7 +95,9 @@ class AsyncCore:
             put_header(h, "Accept", accept)
         if req.body is not UNSET and req.files is None:
             put_header(h, "Content-Type", "application/json")
-        if self.agent and req.path.startswith("/v1/states"):
+        # the author of what a call writes: state writes, and what an inference call that names
+        # a causal state writes into its log
+        if self.agent:
             put_header(h, "X-Headwaters-Agent", self.agent)
         return h
 
@@ -184,7 +187,10 @@ class AsyncCore:
                     rate_waited = True
                     await self._pause(wait, "rate_limit", req, timeout, deadline)
                     continue
-            # A 503 that names a wait is refused before any work too (a model warming up).
+            # A 503 that names a wait. A GET, PUT or DELETE is sent again unless the body says
+            # `retryable: false`. A POST or PATCH may already have charged or written when a
+            # handler fails part way, so it is sent again only when the server marks the refusal
+            # as made before any work (`retryable: true`: a model warming up, the account check).
             if (
                 resp.status_code == 503
                 and retry_after is not None
@@ -192,7 +198,8 @@ class AsyncCore:
                 and retries < max_retries
             ):
                 body = parse_json(text)
-                if not (isinstance(body, dict) and body.get("retryable") is False):
+                mark = body.get("retryable") if isinstance(body, dict) else None
+                if (mark is not False) if idempotent else (mark is True):
                     retries += 1
                     warm_waited += retry_after
                     await self._pause(retry_after, "warm_up", req, timeout, deadline)
@@ -234,7 +241,12 @@ class AsyncCore:
             ) from None
         finally:
             await resp.aclose()
-        return read_answer(text, resp.headers.get("x-headwaters-held"), req.check_held, req.where)
+        data = read_answer(text, resp.headers.get("x-headwaters-held"), req.check_held, req.where)
+        # the chat formats carry what was read from a causal state in a header only: give it on the body too
+        read = parse_causal_state_header(resp.headers.get("headwaters-causal-state"))
+        if read and isinstance(data, dict) and "causal_state" not in data:
+            data["causal_state"] = read
+        return data
 
     async def stream(self, req: Req, parse: Callable[[Any], T]) -> AsyncStream[T]:
         """A request whose answer is server-sent events. The timeout is a deadline for the
@@ -269,6 +281,14 @@ class AsyncStream(Generic[T]):
         self._parse = parse
         self._used = False
         self.headers = resp.headers
+
+    @property
+    def causal_state(self) -> Optional[dict[str, int]]:
+        """What the server read from a causal state named on the request (the
+        ``Headwaters-Causal-State`` header), or None when none was named. What the stream
+        produces is written to the state's log when it ends; a stream stopped part way writes
+        nothing."""
+        return parse_causal_state_header(self.headers.get("headwaters-causal-state"))
 
     async def events(self) -> AsyncIterator[ServerSentEvent]:
         """Each event, unparsed, with its ``event`` name: for the formats that name them."""

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional, Sequence, Union, cast
 
+from .._causal import MAX_KEYS, MAX_QUERY_CHARS, check_key
 from .._errors import HeadwatersError
 from .._model import as_face
 from .._shared import Req, RequestOptions, as_model, drop_none, seg
@@ -20,6 +21,7 @@ from ..types import (
     StateItems,
     StateListPage,
     StateObject,
+    StateParts,
     StateReply,
 )
 from ._core import Core, Pager
@@ -55,6 +57,34 @@ def _obj(x: Any) -> dict[str, Any]:
     return x if isinstance(x, dict) else {}
 
 
+def _check_premise(item: Mapping[str, Any]) -> None:
+    """A premise write checked before it is sent: its key (and a new key), and ``kind`` beside
+    the older ``role`` or ``origin``, which the server refuses."""
+    t = item.get("type")
+    if t is not None and t != "premise":
+        return
+    if t is None and "content" in item and "key" not in item:
+        return
+    check_key(item.get("key"))
+    check_key(item.get("to"))
+    if item.get("kind") is not None and (item.get("role") is not None or item.get("origin") is not None):
+        raise ValueError("kind replaces role and origin: send kind alone (goal, condition, fact or test).")
+
+
+def _parts_query(parts: Mapping[str, Any]) -> dict[str, Any]:
+    """The query of a parts read, only what is set: the server refuses a parameter it does not take."""
+    keys = parts.get("keys")
+    if keys is not None:
+        if len(keys) > MAX_KEYS:
+            raise ValueError(f"keys takes at most {MAX_KEYS} keys.")
+        for k in keys:
+            check_key(k)
+    q = parts.get("query")
+    if q is not None and (not q.strip() or len(q) > MAX_QUERY_CHARS):
+        raise ValueError(f"query is text of 1 to {MAX_QUERY_CHARS} characters.")
+    return {k: (list(v) if k == "keys" else v) for k, v in parts.items() if v is not None and v is not False}
+
+
 class Items:
     """The items of a state: its trees of premises, and the messages, decisions and choices
     written to it."""
@@ -73,6 +103,8 @@ class Items:
         may name an earlier one). An item is a ``premise`` (a key that exists is a 409), a
         ``message``, a ``decision`` or a ``choices`` record; with no ``type``, one with
         ``content`` and no ``key`` is a message, anything else a premise. Free."""
+        for i in [item] if isinstance(item, Mapping) else item:
+            _check_premise(i)
         path = self._core.state_path(state_id, "/items")
         body: Any = drop_none(item) if isinstance(item, Mapping) else {"items": [drop_none(i) for i in item]}
         return as_model(StateReply, self._core.request(Req("POST", path, body=body, options=options)))
@@ -85,6 +117,9 @@ class Items:
         ``None`` is sent as null, which clears it. Only premises are edited; a 404 when there is
         none with the key. A note is a message item: ``add(id, {"type": "message", "role":
         "assistant", "content": ..., "about": key})``."""
+        check_key(key)
+        check_key(edit.get("key"))
+        _check_premise({**edit, "type": "premise", "key": None})
         path = self._core.state_path(state_id, f"/items/{seg(key)}")
         return as_model(StateReply, self._core.request(Req("PATCH", path, body=dict(edit), options=options)))
 
@@ -93,6 +128,7 @@ class Items:
     ) -> StateReply:
         """Remove a premise and its edges (the history keeps them). Nothing cascades.
         ``as_`` is sent as ``as``: who writes."""
+        check_key(key)
         path = self._core.state_path(state_id, f"/items/{seg(key)}")
         return as_model(StateReply, self._core.request(Req("DELETE", path, query={"as": as_}, options=options)))
 
@@ -180,13 +216,67 @@ class States:
             return state
         g: dict[str, Any] = {"key": "goal", "value": goal} if isinstance(goal, str) else dict(cast(Mapping[str, Any], goal))
         item = cast(ItemInput, {"type": "premise", **g, "value": g.get("value", g["key"]), "role": "goal"})
-        reply = self.items.add(state.id, item, options=options)
+        try:
+            reply = self.items.add(state.id, item, options=options)
+        except Exception:
+            # the state was made, but not with its goal: close it rather than leave one the caller has no id for
+            try:
+                self.delete(state.id, options=options)
+            except HeadwatersError:
+                pass
+            raise
         state.goal = reply
         return state
 
-    def get(self, state_id: str, *, options: Optional[RequestOptions] = None) -> StateObject:
-        """The state's record."""
-        return as_model(StateObject, self._core.request(Req("GET", self._core.state_path(state_id), options=options)))
+    def get(
+        self,
+        state_id: str,
+        *,
+        graph: Optional[bool] = None,
+        log: Optional[bool] = None,
+        query: Optional[str] = None,
+        keys: Optional[Sequence[str]] = None,
+        synopsis: Optional[bool] = None,
+        at: Optional[str] = None,
+        format: Optional[str] = None,
+        route: Optional[str] = None,
+        after: Optional[str] = None,
+        limit: Optional[int] = None,
+        order: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> StateParts:
+        """The state's record, and the parts asked for (any mix): ``graph`` (every premise in
+        force), ``log`` (a page of it: ``after``, ``limit``, ``order``), ``query`` (the 5
+        premises closest to the text), ``keys`` (those premises, at most 40, and what relates to
+        them), ``synopsis``; ``at`` reads them as they stood after a log entry. With
+        ``format="input"`` (``route`` text or chat), ``input["text"]`` is the exact text a model
+        would read for those parts (``input`` returns it)."""
+        q = _parts_query(
+            {"graph": graph, "log": log, "query": query, "keys": keys, "synopsis": synopsis, "at": at,
+             "format": format, "route": route, "after": after, "limit": limit, "order": order}
+        )
+        return as_model(StateParts, self._core.request(Req("GET", self._core.state_path(state_id), query=q, options=options)))
+
+    def input(
+        self,
+        state_id: str,
+        *,
+        graph: Optional[bool] = None,
+        log: Optional[bool] = None,
+        query: Optional[str] = None,
+        keys: Optional[Sequence[str]] = None,
+        synopsis: Optional[bool] = None,
+        at: Optional[str] = None,
+        route: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
+    ) -> str:
+        """The exact text a model reads for these parts of the state (``get`` with format
+        input), without calling one: what a call naming them as its causal state would be shown."""
+        got = self.get(
+            state_id, graph=graph, log=log, query=query, keys=keys, synopsis=synopsis, at=at, format="input", route=route, options=options
+        )
+        t = (got.input or {}).get("text")
+        return "" if t is None else str(t)
 
     def update(
         self,
@@ -319,19 +409,25 @@ class States:
         condition_model: Optional[str] = None,
         max_calls: Optional[int] = DEFAULT_MAX_CALLS,
         max_tokens: Optional[int] = None,
+        parts: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
     ) -> RefineResult:
         """Refine a premise with a face, as ``hwai state:refine`` does: a decision judges what
         it needs (AND conditions, OR meanings, one test, or the human), and the loop writes one
-        tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit). The
-        face and the decisions read no state: each call is sent the state's text, and each
-        decision is written back as a decision item with what it depends on.
+        tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit). Each
+        model call names the state as its causal state (the premises it is about and what
+        relates to them, or ``parts``), and the server writes what it proposed and decided into
+        the state's log. The yes or no judges are asked with the text a model reads for their
+        keys and recorded with ``gate: true``, so a model that reads the log is never shown them.
 
         Billed per call, and bounded: no model call is sent past ``max_calls`` (default 200;
         None for no limit), or once ``max_tokens`` (input and output together; default none)
         is reached. That stop is a HeadwatersError with code ``budget_exceeded``. A refusal part
         way leaves what was written in the state, and is raised with ``spent``, a RefineResult
-        of what was done and spent until then. ``options`` go on every request the loop sends."""
+        of what was done and spent until then. ``options`` go on every request the loop sends.
+        ``parts`` (graph, log, query, keys, synopsis) are the parts of the state each model call
+        reads, in place of the premises it is about."""
+        check_key(key)
         steps: list[str] = []
 
         def log(line: str) -> None:
@@ -339,7 +435,7 @@ class States:
             if on_step is not None:
                 on_step(line)
 
-        L = Loop(self._core, state_id, as_face(face), as_, log, decision_model, condition_model, max_calls, max_tokens, options)
+        L = Loop(self._core, state_id, as_face(face), as_, log, decision_model, condition_model, max_calls, max_tokens, options, parts)
         if recursive:
             tree: tuple[list[str], list[str], list[str]] = ([], [], [])
 
@@ -367,11 +463,13 @@ class States:
         on_step: Optional[OnStep] = None,
         max_calls: Optional[int] = DEFAULT_MAX_CALLS,
         max_tokens: Optional[int] = None,
+        parts: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
     ) -> RefineResult:
         """A face proposes candidates for an OR premise, written under it, as
         ``hwai state:choices`` does. With ``rank``, a decision then weighs them. Billed per call,
         bounded and reported as ``refine`` is."""
+        check_key(key)
         steps: list[str] = []
 
         def log(line: str) -> None:
@@ -379,7 +477,7 @@ class States:
             if on_step is not None:
                 on_step(line)
 
-        L = Loop(self._core, state_id, as_face(face), as_, log, None, None, max_calls, max_tokens, options)
+        L = Loop(self._core, state_id, as_face(face), as_, log, None, None, max_calls, max_tokens, options, parts)
 
         def go() -> list[str]:
             n = (L.premises()).get(key)
@@ -419,12 +517,15 @@ class States:
         as_: Optional[str] = None,
         max_calls: Optional[int] = DEFAULT_MAX_CALLS,
         max_tokens: Optional[int] = None,
+        parts: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
     ) -> RefineResult:
-        """Rank an OR premise's candidates: a decision over its path and branch, written back as
-        a decision item, then each candidate's p on its edge, naming that item. The p says which
-        to try first; it never prunes. Billed, bounded and reported as ``refine`` is."""
-        L = Loop(self._core, state_id, as_face(face), as_, max_calls=max_calls, max_tokens=max_tokens, options=options)
+        """Rank an OR premise's candidates: a decision that names the premise as its causal
+        state (the server writes it into the log), then each candidate's p on its edge, naming
+        it. The p says which to try first; it never prunes. Billed, bounded and reported as
+        ``refine`` is."""
+        check_key(key)
+        L = Loop(self._core, state_id, as_face(face), as_, max_calls=max_calls, max_tokens=max_tokens, options=options, parts=parts)
 
         def go() -> list[str]:
             return _rank(L, key)

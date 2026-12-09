@@ -1,4 +1,5 @@
 import {Core, RequestOptions, Stream} from '../core.js'
+import {checkCausalState} from '../causal.js'
 import type {
   ChatCompletion,
   ChatCompletionChunk,
@@ -10,13 +11,16 @@ import type {
 
 /**
  * One create method that streams when the body says `stream: true`. Every field
- * of the body is sent as it is, the Headwaters-only ones included.
+ * of the body is sent as it is, the Headwaters-only ones included. A `causal_state` is
+ * checked first: one the server would refuse (no part named, too many keys) is refused
+ * here, before any request.
  */
 function create<T, C>(core: Core, path: string) {
   async function go(body: {stream: true; [k: string]: unknown}, options?: RequestOptions): Promise<Stream<C>>
   async function go(body: {stream?: false | undefined; [k: string]: unknown}, options?: RequestOptions): Promise<T>
   async function go(body: {stream?: boolean; [k: string]: unknown}, options?: RequestOptions): Promise<T | Stream<C>>
   async function go(body: {stream?: boolean; [k: string]: unknown}, options?: RequestOptions): Promise<T | Stream<C>> {
+    if (body.causal_state !== undefined) checkCausalState(body.causal_state)
     if (body.stream) return core.stream<C>({method: 'POST', path, body, options})
     return core.request<T>({method: 'POST', path, body, checkHeld: true, options})
   }

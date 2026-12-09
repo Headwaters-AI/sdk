@@ -13,6 +13,7 @@ import {
   streamErrorOf,
 } from './errors.js'
 import {VERSION} from './version.js'
+import {type CausalStateReport, parseCausalStateHeader} from './causal.js'
 
 export const DEFAULT_BASE_URL = 'https://api.headwaters.ai/v1'
 /** Ten minutes: a model call that runs long is held open by the server for up to five. */
@@ -45,8 +46,10 @@ export interface ClientOptions {
   /** Headers sent with every request. */
   defaultHeaders?: Record<string, string>
   /**
-   * The agent writing to states, sent as `X-Headwaters-Agent` on state requests. A claim
-   * records it, and `states.releaseAll` releases every claim it holds.
+   * The agent writing to states, sent as `X-Headwaters-Agent` on every request. It is the
+   * author of what is written to a state: state writes, and what a model call that names a
+   * `causal_state` writes into its log. A claim records it, and `states.releaseAll` releases
+   * every claim it holds.
    */
   agent?: string
 }
@@ -200,7 +203,9 @@ export class Core {
     putHeader(h, 'Authorization', `Bearer ${this.#apiKey}`)
     if (accept) putHeader(h, 'Accept', accept)
     if (req.body !== undefined && !req.form) putHeader(h, 'Content-Type', 'application/json')
-    if (this.agent && req.path.startsWith('/v1/states')) putHeader(h, 'X-Headwaters-Agent', this.agent)
+    // the author of what a call writes: state writes, and what an inference call that names a
+    // causal state writes into its log
+    if (this.agent) putHeader(h, 'X-Headwaters-Agent', this.agent)
     return h
   }
 
@@ -290,11 +295,14 @@ export class Core {
           continue
         }
       }
-      // A 503 that names a wait is refused before any work too (a model warming up).
+      // A 503 that names a wait. A GET, PUT or DELETE is sent again unless the body says
+      // `retryable: false`. A POST or PATCH may already have charged or written when a handler
+      // fails part way, so it is sent again only when the server marks the refusal as made
+      // before any work (`retryable: true`: a model warming up, the account check).
       if (resp.status === 503 && retryAfter !== undefined && warmWaited + retryAfter <= MAX_WARM_UP_WAIT_S && retries < maxRetries) {
         const body = parseJSON(text)
         const retryable = (body as {retryable?: unknown} | undefined)?.retryable
-        if (retryable !== false) {
+        if (idempotent ? retryable !== false : retryable === true) {
           retries++
           warmWaited += retryAfter
           await pause(retryAfter * 1000, 'warm_up')
@@ -355,6 +363,11 @@ export class Core {
     if (held) {
       const refused = heldError(data)
       if (refused) throw new HwAPIError(refused.status, refused.message, {...refused, request: {method: req.method, path: req.path}})
+    }
+    // the chat formats carry what was read from a causal state in a header only: give it on the body too
+    const read = parseCausalStateHeader(resp.headers.get('headwaters-causal-state'))
+    if (read && data && typeof data === 'object' && !Array.isArray(data) && !('causal_state' in data)) {
+      (data as Record<string, unknown>).causal_state = read
     }
     return data as T
   }
@@ -528,6 +541,13 @@ export class Stream<T> implements AsyncIterable<T> {
    * `link.ctl` is the controller the request was sent with; `link.signal` the caller's, which
    * aborts the stream at any time; `link.idleMs` the longest silence allowed between two chunks.
    */
+  /** What the server read from a causal state named on the request (the `Headwaters-Causal-State`
+   * header), or undefined when none was named. What the stream produces is written to the
+   * state's log when it ends; a stream stopped part way writes nothing. */
+  get causalState(): CausalStateReport | undefined {
+    return parseCausalStateHeader(this.headers.get('headwaters-causal-state'))
+  }
+
   constructor(resp: Response, readonly req: Req, link: {ctl?: AbortController; signal?: AbortSignal; idleMs?: number} = {}) {
     this.#resp = resp
     this.headers = resp.headers

@@ -60,7 +60,47 @@ DecisionAnswer = _g.OpenAIDecisionAnswer
 #: A JSON object whose fields this package does not fix.
 JSONObject = dict[str, Any]
 
-PremiseStatus = Literal["stated", "verified", "assumed", "unresolved", "invalidated", "chosen", "pruned", "retracted"]
+#: ``verified``, ``refuted`` or ``open``; the older words are still taken.
+PremiseStatus = Literal["verified", "refuted", "open", "stated", "assumed", "unresolved", "invalidated", "chosen", "pruned", "retracted"]
+#: What a premise is: what is wanted, what must hold (the default), the person's word, or a check whose result settles it.
+PremiseKind = Literal["goal", "condition", "fact", "test"]
+#: What a premise needs: a group ``{"and": [...]}`` (all of them) or ``{"or": [...]}`` (any
+#: one), whose operands are premise keys, ``{"key", "p"}`` or groups, to any depth; or the same
+#: as text, such as ``'"a" & ("b" | "c")'``.
+PremiseNeeds = Union[str, dict[str, list[Any]]]
+#: What a premise rests on in the log: an item's id (a message, a tool result, a decision or a
+#: set of choices), or text, or ``{"text": ...}``.
+PremiseContext = Union[str, dict[str, str]]
+
+
+class CausalState(TypedDict, total=False):
+    """A state and the parts of it a virtual model reads, beside the call's own input. ``id``
+    and at least one part: an id alone is refused."""
+
+    id: Required[str]
+    #: Every premise in force.
+    graph: bool
+    #: The log, newest first, as much as fits.
+    log: bool
+    #: The 5 premises closest to this text by meaning, and what relates to them. 1 to 2,000 characters.
+    query: str
+    #: These premises and what relates to them. At most 40.
+    keys: list[str]
+    #: Each goal, the facts, and what can be worked on now.
+    synopsis: bool
+
+
+class CausalStateReport(BaseModel):
+    """What a response says about a call that named a causal state: what the model read, and
+    the ids of what the call wrote into the state's log, in order."""
+
+    model_config = ConfigDict(extra="allow")
+    id: Optional[str] = None
+    premises: Optional[int] = None
+    log_items: Optional[int] = None
+    log_dropped: Optional[int] = None
+    tokens: Optional[int] = None
+    written: Optional[list[str]] = None
 #: text: the outline, for a person. context: each premise with what it says, for a model.
 ItemsFormat = Literal["text", "context", "json", "problog", "dot"]
 
@@ -82,8 +122,10 @@ class WeighResult(_Open):
 class DecisionsResponse(_g.OpenAIDecisionsResponse):
     """The decisions answer, with what ``maestro.decide`` adds when it writes back to a state."""
 
-    #: With ``state_id``: the ids (``dec_...``) of the decision items written back, in question order.
+    #: With a causal state: the ids (``dec_...``) of the decisions the server wrote, in question order.
     decision_items: Optional[list[str]] = None
+    #: With a causal state: what the model read from it, and what the call wrote into its log.
+    causal_state: Optional[CausalStateReport] = None
     #: With ``rank``: the weights written.
     weigh: Optional[WeighResult] = None
 
@@ -118,7 +160,15 @@ PremiseItemInput = TypedDict(
         # Its value: any JSON.
         "value": Required[Any],
         "description": str,
-        # goal or test. Left out: a fact.
+        # What it is: goal, condition (the default), fact or test. Not with role or origin.
+        "kind": PremiseKind,
+        # What it needs: a group of premise keys, or the same as text.
+        "needs": PremiseNeeds,
+        # A test only: the keys of the premises it checks.
+        "reads": list[str],
+        # What it rests on in the log: item ids, or text.
+        "context": list[PremiseContext],
+        # goal or test. Left out: a fact. The older name of kind.
         "role": Literal["goal", "test"],
         "status": PremiseStatus,
         "origin": Literal["human", "agent", "tool", "web"],
@@ -183,6 +233,9 @@ DecisionItemInput = TypedDict(
         "depends_on": list[str],
         "why": str,
         "model": str,
+        # The client's own bookkeeping, such as a yes or no check it asks of itself: it stays
+        # in the log, and a model that reads the log is never shown it.
+        "gate": bool,
         "as": str,
     },
     total=False,
@@ -220,6 +273,18 @@ PremiseEdit = TypedDict(
         "value": Any,
         # A new key: its edges, claims and messages follow.
         "to": str,
+        # A new key, as ``to`` says it.
+        "key": str,
+        # What it is: goal, condition, fact or test. Not with role or origin.
+        "kind": PremiseKind,
+        # What it needs: a group of premise keys, or the same as text.
+        "needs": PremiseNeeds,
+        # Replaces the premises a test checks.
+        "reads": list[str],
+        # What it rests on in the log: item ids, or text.
+        "context": list[PremiseContext],
+        # Whether its refinement is complete: True, False, or None (sent as null) to clear it.
+        "complete": Optional[bool],
         "status": PremiseStatus,
         "description": str,
         "await": str,
@@ -307,7 +372,14 @@ class StateReply(_Open):
     #: On an edit: the premise as it is now.
     item: Optional[StateItem] = None
     claim: Optional[dict[str, Any]] = None
-    released: Any = None
+    #: On release: the claims released.
+    released: Optional[list[str]] = None
+    #: The premise written, as it reads now: key, value, kind, status, a test's reads, ``was`` and ``reopened``.
+    reading: Optional[dict[str, Any]] = None
+    #: On add: the reading of each premise written, in order.
+    readings: Optional[list[dict[str, Any]]] = None
+    #: What the write reopened: premise keys that fell from proved to open, then decision ids.
+    reopened: Optional[list[str]] = None
     #: On an add or edit: every status the write moved (an invalidation spreads along the
     #: edges), each ``{kind, key | id, from, to, because}``.
     status_changes: Optional[list[dict[str, Any]]] = None
@@ -335,8 +407,23 @@ class StateObject(_Open):
     name: Optional[str] = None
     #: Up to 1024 characters; ``None`` when unset.
     description: Optional[str] = None
+    status: Optional[str] = None
+    created_at: Optional[str] = None
+    last_used_at: Optional[str] = None
+    expires_at: Optional[str] = None
     #: With ``goal`` on create: the reply to the write that added it.
     goal: Optional[StateReply] = None
+
+
+class StateParts(StateObject):
+    """A state read by its parts (GET /v1/states/{id}): the record, and each part asked for.
+    With ``format="input"``, ``input["text"]`` is what a model would read."""
+
+    graph: Optional[dict[str, Any]] = None
+    log: Optional[dict[str, Any]] = None
+    synopsis: Optional[dict[str, Any]] = None
+    input: Optional[dict[str, Any]] = None
+    summary: Any = None
 
 
 class StateDeleted(_Open):
@@ -384,18 +471,21 @@ class ChoicesResponse(_Open):
     object: Optional[str] = None
     model: Optional[str] = None
     choices: Optional[list[ChoiceOption]] = None
-    #: Written back to a state: the choices item's id (``cho_...``).
+    #: With a causal state: the id (``cho_...``) of the choices the server wrote into its log.
     choices_item: Optional[str] = None
+    #: With a causal state: what the model read from it, and what the call wrote into its log.
+    causal_state: Optional[CausalStateReport] = None
     question: Optional[str] = None
     alternatives: Optional[list[str]] = None
     warnings: Optional[list[str]] = None
     usage: Optional[dict[str, Any]] = None
 
 
-class OptionParam(TypedDict):
-    """An option to pick between: a name and what it is."""
+class OptionParam(TypedDict, total=False):
+    """An option to pick between: a name (or ``value``) and what it is."""
 
     name: str
+    value: str
     description: str
 
 
@@ -432,6 +522,8 @@ class ChatCompletion(_Open):
     model: str = ""
     choices: list[ChatChoice] = []
     usage: Optional[dict[str, Any]] = None
+    #: With a causal state: what the model read from it, and what the call wrote into its log.
+    causal_state: Optional[CausalStateReport] = None
 
 
 class ChatDelta(_Open):

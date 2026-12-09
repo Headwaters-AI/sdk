@@ -13,8 +13,8 @@ async function example(): Promise<void> {
   for await (const st of hw.states.list()) void st.id
   void named, firstName
   const proof = await hw.states.items.get(s.id)
-  const opts = await hw.maestro.choices({face: '@seed~product-manager', stateId: s.id, question: 'What to check first?'})
-  const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: s.id, options: opts.choices ?? []})
+  const opts = await hw.maestro.choices({face: '@seed~product-manager', causalState: {id: s.id, graph: true}, question: 'What to check first?'})
+  const pick = await hw.maestro.decide({face: '@seed~senior-software-engineer', causalState: {id: s.id, graph: true}, options: opts.choices ?? []})
   const reply = await hw.chat.completions.create({model: '@seed~editor:maestro-1/chat', messages: [{role: 'user', content: 'Dinner for six?'}]})
 
   const text: string | undefined = proof.text

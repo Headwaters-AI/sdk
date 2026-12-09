@@ -51,64 +51,95 @@ describe('compile waitUntilDone', () => {
   })
 })
 
-describe('the state loops read the state and write back items', () => {
-  it('states.rank asks a stateless decision over the branch, writes it back, then each p naming it', async () => {
+describe('the state loops name the state as each call\'s causal state', () => {
+  it('states.rank reads the premises, asks a decision that names the premise, then writes each p naming the decision the server wrote', async () => {
     const {hw, sent} = mock([
       json({object: 'list', data: [
         {type: 'premise', key: 'the menu', op: 'or', candidates: ['a', 'b'], children: ['a', 'b']},
-        {type: 'premise', key: 'a', value: 'pasta'}, {type: 'premise', key: 'b', value: 'curry'}]}),
-      json({text: '1 the dinner\n1.1 the menu'}),
-      json({text: '1.1 the menu\n1.1.1 a\n1.1.2 b'}),
-      json({answers: [{name: 'rank', type: 'choice', choice: 'a', probabilities: [{value: 'a', probability: 0.7}, {value: 'b', probability: 0.3}]}], usage: {input_tokens: 10, output_tokens: 2}}),
-      json({object: 'state.reply', text: 'ok', items: [{type: 'decision', id: 'dec_1'}]}),
+        {type: 'premise', key: 'a', value: 'pasta', children: []}, {type: 'premise', key: 'b', value: 'curry', children: []}]}),
+      json({answers: [{name: 'rank', type: 'choice', choice: 'a', probabilities: [{value: 'a', probability: 0.7}, {value: 'b', probability: 0.3}]}],
+        usage: {input_tokens: 10, output_tokens: 2}, causal_state: {id: 'fs_1', premises: 3, log_items: 0, log_dropped: 0, written: ['dec_1']}}),
       json({object: 'state.reply', text: 'ok'}),
       json({object: 'state.reply', text: 'ok'}),
     ])
     const r = await hw.states.rank('fs_1', 'the menu', {face: 'home-cook'})
-    expect(sent[0].path).toBe('/v1/states/fs_1/items')
-    expect(sent[0].query).toEqual({key: 'the menu', depth: '1', format: 'json'})
-    expect(sent[1].query).toEqual({format: 'context', key: 'the menu', up: 'true'})
-    expect(sent[3].path).toBe('/v1/decisions')
-    expect(sent[3].body).toMatchObject({model: '@home-cook:maestro-1/jev-latest', input: '1 the dinner\n1.1 the menu\n\n1.1 the menu\n1.1.1 a\n1.1.2 b'})
-    expect(sent[3].body).not.toHaveProperty('state_id')
-    expect(sent[4].body).toEqual({items: [{type: 'decision', question: 'Which candidate for "the menu" should be tried first?', options: ['a', 'b'],
-      chosen: 'a', p: {a: 0.7, b: 0.3}, model: '@home-cook:maestro-1/jev-latest', depends_on: ['the menu']}]})
-    expect(sent[5]).toMatchObject({method: 'PATCH', path: '/v1/states/fs_1/items/a', body: {p: 0.7, decision: 'dec_1'}})
-    expect(sent[6]).toMatchObject({method: 'PATCH', path: '/v1/states/fs_1/items/b', body: {p: 0.3, decision: 'dec_1'}})
+    expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['GET /v1/states/fs_1/items', 'POST /v1/decisions',
+      'PATCH /v1/states/fs_1/items/a', 'PATCH /v1/states/fs_1/items/b'])
+    expect(sent[0].query).toEqual({format: 'json', all: 'true'})
+    expect(sent[1].body).toEqual({model: '@home-cook:maestro-1/jev-latest', causal_state: {id: 'fs_1', keys: ['the menu']}, depends_on: ['the menu'],
+      questions: [{type: 'choice', name: 'rank', instructions: 'Which candidate for "the menu" should be tried first?',
+        choices: [{value: 'a', description: 'pasta'}, {value: 'b', description: 'curry'}]}]})
+    expect(sent[2].body).toEqual({p: 0.7, decision: 'dec_1'})
+    expect(sent[3].body).toEqual({p: 0.3, decision: 'dec_1'})
     expect(r.result[0]).toBe('Ranked: "a" (p 0.7), "b" (p 0.3).')
     expect(r.calls).toBe(1)
   })
 
-  it('states.choices reads the items as json with all, shows the face the path down to the premise, and writes the candidates as one batch', async () => {
+  it('states.choices names the premise as the causal state, records no choices item itself, and writes the candidates as one batch', async () => {
     const {hw, sent} = mock([
       json({object: 'list', data: [{type: 'premise', key: 'the menu', role: null, origin: 'agent', op: null, children: [], on: []}]}),
-      json({text: '1 the menu'}),
-      json({choices: [{name: 'pasta', description: 'Pasta primavera.'}], usage: {input_tokens: 5, output_tokens: 5}}),
+      json({choices: [{name: 'pasta', description: 'Pasta primavera.'}], usage: {input_tokens: 5, output_tokens: 5}, causal_state: {written: ['cho_1', 'cho_1']}}),
       json({object: 'list', data: [{type: 'premise', key: 'the menu', role: null, origin: 'agent', op: null, children: [], on: []}]}),
+      json({object: 'list', data: [], matches: []}),
       json({object: 'state.reply', text: 'ok', items: [{type: 'premise', key: 'pasta'}]}),
       json({object: 'state.reply', text: 'ok'}),
     ], {})
     const r = await hw.states.choices('fs_1', 'the menu', {face: '@cook', question: 'What to cook?', as: 'ada'})
+    expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['GET /v1/states/fs_1/items', 'POST /v1/choices', 'GET /v1/states/fs_1/items',
+      'GET /v1/states/fs_1/items', 'POST /v1/states/fs_1/items', 'PATCH /v1/states/fs_1/items/the%20menu'])
     expect(sent[0].query).toEqual({format: 'json', all: 'true'})
-    expect(sent[1].query).toEqual({format: 'context', key: 'the menu', up: 'true'})
-    expect(sent[2].body).toMatchObject({model: '@cook:maestro-1', state: '1 the menu'})
-    expect((sent[2].body as {instructions: string}).instructions).toMatch(/^What to cook\?\n/)
+    expect(sent[1].body).toMatchObject({model: '@cook:maestro-1', causal_state: {id: 'fs_1', keys: ['the menu']}})
+    expect(sent[1].body).not.toHaveProperty('state')
+    expect((sent[1].body as {instructions: string}).instructions).toMatch(/^What to cook\?\n/)
+    expect(sent[3].query).toEqual({query: 'pasta: Pasta primavera.', format: 'json'})
     expect(sent[4].body).toEqual({items: [{type: 'premise', key: 'pasta', value: 'Pasta primavera.', or: 'the menu', status: 'assumed', as: 'ada'}]})
-    expect(sent[5]).toMatchObject({method: 'PATCH', path: '/v1/states/fs_1/items/the%20menu', body: {refinement: 'complete', refined_by: 'choices', as: 'ada'}})
+    expect(sent[5].body).toEqual({refinement: 'complete', refined_by: 'choices', as: 'ada'})
     expect(r.result.at(-1)).toBe('Wrote 1 candidate(s) under "the menu": "pasta".')
+  })
+
+  it('the parts the caller chose are sent in place of the keys of each call', async () => {
+    const {hw, sent} = mock([
+      json({object: 'list', data: [{type: 'premise', key: 'the menu', op: 'or', candidates: ['a', 'b'], children: ['a', 'b']},
+        {type: 'premise', key: 'a', children: []}, {type: 'premise', key: 'b', children: []}]}),
+      json({answers: [{name: 'rank', type: 'choice', probabilities: [{value: 'a', probability: 0.5}, {value: 'b', probability: 0.5}]}]}),
+      json(({})),
+    ])
+    await hw.states.rank('fs_1', 'the menu', {face: '@cook', parts: {graph: true, log: true}})
+    expect(sent[1].body).toMatchObject({causal_state: {id: 'fs_1', graph: true, log: true}, depends_on: ['the menu']})
   })
 
   it('a proposal whose key is a premise elsewhere is not written: a premise has one parent', async () => {
     const {hw, sent} = mock([
       json({object: 'list', data: [{type: 'premise', key: 'the menu', origin: 'agent', role: null, op: null, children: [], on: []},
         {type: 'premise', key: 'pasta', origin: 'agent', role: null, op: null, children: [], on: []}]}),
-      json({text: '1 the menu'}),
       json({choices: [{name: 'pasta', description: 'Pasta.'}], usage: {input_tokens: 1, output_tokens: 1}}),
       json({object: 'list', data: [{type: 'premise', key: 'the menu', children: []}, {type: 'premise', key: 'pasta', children: []}]}),
+      json({object: 'list', data: [], matches: []}),
     ])
     const r = await hw.states.choices('fs_1', 'the menu', {face: '@cook', question: 'q'})
     expect(sent.filter((s) => s.method === 'POST' && s.path.endsWith('/items'))).toHaveLength(0)
-    expect(r.steps.join('\n')).toMatch(/"pasta" already exists elsewhere/)
+    expect(r.steps.join('\n')).toMatch(/"pasta" is "pasta", a premise elsewhere in the state; a premise has one parent/)
+  })
+
+  it('an option that is the same condition as a premise elsewhere, by a gated decision, is not written', async () => {
+    const {hw, sent} = mock([
+      json({object: 'list', data: [{type: 'premise', key: 'the menu', op: null, children: [], on: []},
+        {type: 'premise', key: 'noodles', value: 'Pasta of any kind.', children: [], on: []}]}),
+      json({choices: [{name: 'pasta', description: 'Pasta.'}]}),
+      json({object: 'list', data: [{type: 'premise', key: 'the menu', children: []}, {type: 'premise', key: 'noodles', value: 'Pasta of any kind.', children: []}]}),
+      json({object: 'list', data: [], matches: [{key: 'noodles', score: 0.9}]}),
+      json({id: 'fs_1', input: {text: 'the menu, noodles'}}),
+      json({answers: [{name: 'q0', type: 'predicate', probability: 0.8}]}),
+      json({object: 'state.reply', items: [{type: 'decision', id: 'dec_1'}]}),
+    ])
+    const r = await hw.states.choices('fs_1', 'the menu', {face: '@cook', question: 'q'})
+    expect(sent[4]).toMatchObject({method: 'GET', path: '/v1/states/fs_1'})
+    expect(sent[4].query).toEqual({format: 'input', keys: ['the menu', 'noodles']})
+    expect(sent[5].body).toEqual({model: '@cook:maestro-1/clef', input: 'the menu, noodles',
+      questions: [{type: 'predicate', name: 'q0', instructions: 'Is "pasta: Pasta." the same condition as "noodles: Pasta of any kind."?'}]})
+    expect((sent[6].body as {items: Array<Record<string, unknown>>}).items[0]).toMatchObject({type: 'decision', gate: true, depends_on: ['the menu', 'noodles']})
+    expect(sent).toHaveLength(7)
+    expect(r.steps.join('\n')).toMatch(/"pasta" is "noodles", a premise elsewhere in the state \(the same condition, p 0.8\)/)
   })
 })
 
@@ -148,6 +179,9 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Arr
       if (r) return r
     }
     const itemKey = /\/items\/(.+)$/.exec(url.pathname)
+    if (method === 'GET' && url.pathname === '/v1/states/fs_1') {
+      return json({id: 'fs_1', input: {text: `the state at ${url.searchParams.getAll('keys').join(', ') || 'its graph'}`}})
+    }
     if (method === 'GET' && url.pathname.endsWith('/items')) {
       if (url.searchParams.has('query')) return json({object: 'list', data: [], matches: []})
       if (url.searchParams.get('format') === 'context') return json({object: 'state.items', format: 'text', text: `the state at ${url.searchParams.get('key') ?? 'its roots'}`})
@@ -174,7 +208,7 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Arr
         n++
         return {name: `condition ${n}`, description: `It holds only if: condition ${n} is true.`}
       })
-      return json({choices, question: 'Which?', usage})
+      return json({choices, question: 'Which?', usage, ...(body.causal_state ? {causal_state: {id: 'fs_1', premises: 1, log_items: 0, log_dropped: 0, written: ['cho_x', 'cho_x']}} : {})})
     }
     if (url.pathname === '/v1/decisions') {
       const answers = (body.questions as Array<{type: string; name: string}>).map((q) => q.type === 'predicate'
@@ -182,7 +216,7 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Arr
         : {name: q.name, type: 'choice', probabilities: [
           {value: 'split it into conditions', probability: 0.91}, {value: 'pin it to one meaning', probability: 0.03},
           {value: 'one test settles it', probability: 0.03}, {value: 'ask the human', probability: 0.03}]})
-      return json({answers, usage})
+      return json({answers, usage, ...(body.causal_state ? {causal_state: {id: 'fs_1', premises: 1, log_items: 0, log_dropped: 0, written: answers.map(() => `dec_${++d}`)}} : {})})
     }
     if (method === 'PATCH' && itemKey) {
       const p = P.get(decodeURIComponent(itemKey[1]))
@@ -262,17 +296,62 @@ describe('what a state loop may spend', () => {
     expect(f.model()).toHaveLength(3)
   })
 
-  it('what a new sub-goal needs is decided once, not again when the tree refines it', async () => {
-    const f = alwaysAnd({fan: 2})
-    await thrown(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', recursive: true, maxCalls: 150}))
-    const asked = new Map<string, number>()
-    for (const s of f.model()) {
-      for (const q of (s.body.questions as Array<{name: string; instructions: string}> | undefined) ?? []) {
-        if (q.name === 'kind') asked.set(q.instructions, (asked.get(q.instructions) ?? 0) + 1)
-      }
+  it('one AND step sends the CLI loop\'s requests, in its order', async () => {
+    const f = alwaysAnd({fan: 1})
+    const P0 = 'the dinner is planned'
+    await f.hw.states.refine('fs_1', P0, {face: '@cook'})
+    const at = (x: {method: string; path: string; query: URLSearchParams}) => {
+      const q = [...x.query.entries()].map(([k, v]) => `${k}=${v}`).join('&')
+      return `${x.method} ${x.path}${q ? '?' + q : ''}`
     }
-    expect(asked.size).toBeGreaterThan(3)
-    for (const [, times] of asked) expect(times).toBe(1)
+    const json = 'GET /v1/states/fs_1/items?format=json&all=true'
+    const judge = ['GET /v1/states/fs_1?format=input&keys=the dinner is planned', 'POST /v1/decisions', 'POST /v1/states/fs_1/items']
+    const write = (n: number) => [json, `GET /v1/states/fs_1/items?query=condition ${n}: condition ${n} is true.&format=json`, 'POST /v1/states/fs_1/items']
+    expect(f.sent.map(at)).toEqual([
+      json, 'POST /v1/decisions', // what it needs
+      'POST /v1/choices', ...judge, ...write(1), // AND
+      'POST /v1/choices', ...judge, ...write(2), // gap rounds
+      'POST /v1/choices', ...judge, ...write(3),
+      'POST /v1/choices', ...judge, ...write(4),
+      json, 'PATCH /v1/states/fs_1/items/the%20dinner%20is%20planned',
+      'POST /v1/decisions', 'POST /v1/decisions', 'POST /v1/decisions', 'POST /v1/decisions', // what each new sub-goal needs
+    ])
+    const model = f.model()
+    // every choices and every non-yes/no decision names the state, with the keys it is about; none is sent a render
+    for (const s of model) expect(s.body).not.toHaveProperty('state')
+    expect(model[0].body).toMatchObject({causal_state: {id: 'fs_1', keys: [P0]}, depends_on: [P0]})
+    expect(model[1].body).toMatchObject({causal_state: {id: 'fs_1', keys: [P0]}})
+    expect(model.at(-1)!.body).toMatchObject({causal_state: {id: 'fs_1', keys: ['condition 4']}, depends_on: ['condition 4']})
+    // the judges read the text a model reads, and are recorded with gate: true
+    const judges = model.filter((s) => s.path === '/v1/decisions' && (s.body.questions as Array<{type: string}>).every((q) => q.type === 'predicate'))
+    expect(judges).toHaveLength(4)
+    for (const s of judges) {
+      expect(s.body.input).toBe('the state at the dinner is planned')
+      expect(s.body).not.toHaveProperty('causal_state')
+      expect(s.body.model).toBe('@cook:maestro-1/clef')
+    }
+    const recorded = f.sent.filter((s) => s.method === 'POST' && s.path.endsWith('/items') && (s.body.items as Array<{type: string}>)[0].type === 'decision')
+    expect(recorded).toHaveLength(4)
+    for (const s of recorded) {
+      for (const it of s.body.items as Array<Record<string, unknown>>) expect(it).toMatchObject({type: 'decision', gate: true, depends_on: [P0], model: '@cook:maestro-1/clef'})
+    }
+  })
+
+  it('a refused write-back of a judge does not undo what was paid for: it is said, and the loop goes on', async () => {
+    let failed = false
+    const f = alwaysAnd({fan: 1})
+    const base = f.hw.core
+    const send = base.send.bind(base)
+    base.send = async (req, accept) => {
+      if (!failed && req.method === 'POST' && req.path.endsWith('/items') && (req.body as {items?: Array<{type: string}>})?.items?.[0]?.type === 'decision') {
+        failed = true
+        throw new HwAPIError(422, 'model is too long')
+      }
+      return send(req, accept)
+    }
+    const r = await f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'})
+    expect(r.steps.join('\n')).toMatch(/The decision could not be recorded in the state \(422: model is too long\)/)
+    expect(f.P.get('the dinner is planned')?.children.length).toBeGreaterThan(0)
   })
 })
 
@@ -309,15 +388,18 @@ describe('a decision with no p', () => {
     expect(f.sent.filter((s) => s.method === 'DELETE')).toHaveLength(0)
   })
 
-  it('each decision is sent the state as text, never a state id, and written back with what it depends on', async () => {
+  it('the recheck asks its yes or no question with the text a model reads for those keys, and records it with gate: true', async () => {
     const f = alwaysAnd({premises: rewritten(), probability: 0.9})
     await f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', maxCalls: 1}).catch(() => undefined)
+    const read = f.sent.find((s) => s.method === 'GET' && s.path === '/v1/states/fs_1')!
+    expect(read.query.get('format')).toBe('input')
+    expect(read.query.getAll('keys')).toEqual(['the dinner is planned', 'the guests'])
     const dec = f.sent.find((s) => s.path === '/v1/decisions')!
-    expect(dec.body).not.toHaveProperty('state_id')
+    expect(dec.body).not.toHaveProperty('causal_state')
     expect(dec.body).not.toHaveProperty('depends_on')
-    expect(String(dec.body.input)).toContain('the state at the dinner is planned')
+    expect(dec.body.input).toBe('the state at the dinner is planned, the guests')
     const back = f.sent.find((s) => s.method === 'POST' && s.path.endsWith('/items'))!
-    expect((back.body.items as Array<Record<string, unknown>>)[0]).toMatchObject({type: 'decision', options: ['true', 'false'], chosen: 'true',
+    expect((back.body.items as Array<Record<string, unknown>>)[0]).toMatchObject({type: 'decision', options: ['true', 'false'], chosen: 'true', gate: true,
       depends_on: ['the dinner is planned', 'the guests'], model: '@cook:maestro-1/jev-latest'})
   })
 })
