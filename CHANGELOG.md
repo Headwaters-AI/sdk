@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+### 0.5.0
+
+Virtual models can now read a causal state directly, and the SDK keeps every paid answer.
+
+- **Causal state on model calls:** chat, responses, messages, choices, decisions and systemone take `causal_state` with an id and at least one part (`graph`, `log`, `query`, `keys`, `synopsis`). Naming no part is refused before any request. The counts the server reports are returned.
+- **Reading a state:** `states.get` takes the same parts plus `at`; `states.input` returns the exact text a model would receive.
+- **Premises:** writes take `kind`, `needs`, `reads`, `context` and `gate`, and return what the premise was and which premises it reopened. Keys made only of dots, or containing `[[` or `]]`, are refused before any request.
+- **No lost answers:** when recording a paid answer into a state fails, the answer is still returned.
+- **Retries:** a POST or PATCH is resent only when the server marks the refusal as safe to retry.
+- **Agents:** the `agent` you set is sent on every request.
+- **Types:** regenerated from the live API.
+
 ## 0.4.0
 
 **TypeScript (`@headwaters-ai/sdk`)**
