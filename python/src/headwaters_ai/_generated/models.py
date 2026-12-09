@@ -1772,11 +1772,11 @@ class EditItemRequest(BaseModel):
     )
     refinement: Optional[Literal["complete", "incomplete"]] = Field(
         None,
-        description="Whether its children are enough: an AND premise marked incomplete is never proved.",
+        description="Whether its children are enough, as you judge it: a stored flag that never changes a status.",
     )
-    refined_by: Optional[Literal["refine", "choices"]] = Field(
+    refined_by: Optional[Literal["choices"]] = Field(
         None,
-        description="Which path set the refinement; without it, it was set by hand.",
+        description='Which path set the refinement: choices, when it wrote an OR\'s candidates. Left out, you set it. "refine" is refused: refine was removed.',
     )
     said: Optional[str] = Field(
         None,

@@ -7934,15 +7934,15 @@ export interface components {
             /** @description Replaces what it needs: the whole expression. Every child placed under it must be named. */
             needs?: Record<string, never> | string;
             /**
-             * @description Whether its children are enough: an AND premise marked incomplete is never proved.
+             * @description Whether its children are enough, as you judge it: a stored flag that never changes a status.
              * @enum {string|null}
              */
             refinement?: "complete" | "incomplete" | null;
             /**
-             * @description Which path set the refinement; without it, it was set by hand.
+             * @description Which path set the refinement: choices, when it wrote an OR's candidates. Left out, you set it. "refine" is refused: refine was removed.
              * @enum {string}
              */
-            refined_by?: "refine" | "choices";
+            refined_by?: "choices";
             /** @description An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
             said?: string;
             /** @description The writer, which a claim names: the older name of `author`. */
@@ -13423,8 +13423,10 @@ export interface operations {
     delete_item_v1_states__state_id__items__key__delete: {
         parameters: {
             query?: {
-                /** @description The writer: needed to delete inside a branch this writer claimed. */
+                /** @description The older name of `author`. */
                 as?: string | null;
+                /** @description The writer: needed to delete inside a branch this writer claimed. `as` is its older name. */
+                author?: string | null;
             };
             header?: {
                 /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
