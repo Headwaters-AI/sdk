@@ -171,58 +171,157 @@ describe('requests that take more than one call', () => {
     expect(sent[1].body).toEqual({type: 'premise', key: 'goal', value: 'Find why churn jumped in October', role: 'goal'})
   })
 
-  it('maestro.choices in a state sends the state as text, then writes the options back as a choices item', async () => {
+  it('states.create closes the state when its goal is refused, so no state is left without an id', async () => {
+    const {hw, sent} = mock([json({id: S, object: 'state'}), json({detail: 'no'}, {status: 422}), json({id: S, deleted: true})])
+    await expect(hw.states.create({goal: 'g'})).rejects.toThrow()
+    expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /v1/states', `POST /v1/states/${S}/items`, `DELETE /v1/states/${S}`])
+  })
+
+  it('maestro.choices with a causal state names it, writes nothing itself, and reads the option ids the server wrote', async () => {
+    const out = JSON.stringify({options: [{id: 'opt_1', name: 'logs'}]})
     const {hw, sent} = mock([
-      json({object: 'state.items', text: '1 goal'}),
-      json({choices: [{name: 'logs', description: 'read the logs'}]}),
-      json({object: 'state.reply', items: [{type: 'choices', id: 'cho_1', options: [{id: 'opt_1'}]}]}),
+      json({choices: [{name: 'logs', description: 'read the logs'}], causal_state: {id: S, premises: 1, log_items: 0, log_dropped: 0, written: ['cho_1', 'cho_1']}}),
+      json({id: S, log: {data: [{type: 'function_call_output', call_id: 'cho_1', output: out}, {type: 'function_call', call_id: 'cho_1'}]}}),
     ])
-    const r = await hw.maestro.choices({face: '@seed~product-manager', stateId: S, question: 'What to check first?', as: 'ada'})
-    expect(sent[0]).toMatchObject({method: 'GET', path: `/v1/states/${S}/items`})
-    expect(sent[0].query).toEqual({format: 'context'})
-    expect(sent[1].body).toEqual({model: '@seed~product-manager:maestro-1', state: '1 goal', instructions: 'What to check first?'})
-    expect(sent[2].body).toEqual({type: 'choices', model: '@seed~product-manager:maestro-1', options: [{name: 'logs', description: 'read the logs'}], question: 'What to check first?', as: 'ada'})
+    const r = await hw.maestro.choices({face: '@seed~product-manager', causalState: {id: S, graph: true, log: true}, question: 'What to check first?'})
+    expect(sent[0].body).toEqual({model: '@seed~product-manager:maestro-1', causal_state: {id: S, graph: true, log: true}, instructions: 'What to check first?'})
+    expect(sent[1]).toMatchObject({method: 'GET', path: `/v1/states/${S}`})
+    expect(sent[1].query).toEqual({log: 'true', order: 'desc', limit: '20'})
+    expect(sent).toHaveLength(2)
     expect(r.choices_item).toBe('cho_1')
     expect(r.choices?.[0].id).toBe('opt_1')
+    expect(r.causal_state?.premises).toBe(1)
   })
 
-  it('maestro.choices for a premise shows the path down to it, and writes nothing', async () => {
-    const {hw, sent} = mock([json({text: '1 goal'}), json({choices: [{name: 'x', description: 'y'}]})])
-    await hw.maestro.choices({face: '@a', stateId: S, premise: 'goal'})
-    expect(sent).toHaveLength(2)
-    expect(sent[0].query).toEqual({format: 'context', key: 'goal', up: 'true'})
+  it('maestro.choices keeps the paid answer when the id read fails', async () => {
+    const {hw} = mock([json({choices: [{name: 'x', description: 'y'}], causal_state: {written: ['cho_1']}}), json({detail: 'gone'}, {status: 404})])
+    const r = await hw.maestro.choices({face: '@a', stateId: S, premise: 'goal'})
+    expect(r.choices?.[0].name).toBe('x')
+    expect(r.choices_item).toBe('cho_1')
   })
 
-  it('maestro.decide in a state sends the state as input and writes each answer back as a decision item', async () => {
+  it('maestro.choices with stateId and premise reads that premise; stateId alone names no part and is refused before any request', async () => {
+    const {hw, sent} = mock([json({choices: []})])
+    await hw.maestro.choices({face: '@a', stateId: S, premise: 'goal', state: 'my own text'})
+    expect(sent[0].body).toEqual({model: '@a:maestro-1', state: 'my own text', causal_state: {id: S, keys: ['goal']}})
+    await expect(hw.maestro.choices({face: '@a', stateId: S})).rejects.toThrow('Say which parts of the causal state to send: graph, log, query, keys or synopsis (any mix).')
+    await expect(hw.maestro.choices({face: '@a', causalState: {id: S}})).rejects.toThrow(/^Say which parts of the causal state to send: graph, log, query, keys or synopsis \(any mix\)\.$/)
+    await expect(hw.maestro.choices({face: '@a'})).rejects.toThrow(/Describe the state/)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('maestro.decide with a causal state sends it beside depends_on and takes the decision ids from written, in question order', async () => {
     const {hw, sent} = mock([
-      json({text: '1 goal'}),
-      json({model: 'm', answers: [{name: 'pick', type: 'choice', choice: 'logs', probabilities: [{value: 'logs', probability: 0.8}, {value: 'ask', probability: 0.2}]}], usage: {}}),
-      json({object: 'state.reply', items: [{type: 'decision', id: 'dec_1'}]}),
+      json({model: 'm', answers: [
+        {name: 'pick', type: 'choice', choice: 'logs', probabilities: [{value: 'logs', probability: 0.8}, {value: 'ask', probability: 0.2}]},
+        {name: 'q2', type: 'refusal'},
+        {name: 'q3', type: 'predicate', probability: 0.7}],
+      causal_state: {id: S, premises: 1, log_items: 0, log_dropped: 0, written: ['dec_1', 'dec_3']}, usage: {}}),
     ])
-    const r = await hw.maestro.decide({face: '@seed~senior-software-engineer', stateId: S, dependsOn: ['goal'],
-      options: [{name: 'logs', description: 'read the logs'}, {name: 'ask', description: 'ask support'}]})
-    expect(sent[1].body).toEqual({
+    const r = await hw.maestro.decide({face: '@seed~senior-software-engineer', causalState: {id: S, keys: ['goal']}, dependsOn: ['goal'],
+      questions: [{type: 'predicate', name: 'q2', instructions: 'a?'}, {type: 'predicate', name: 'q3', instructions: 'b?'}] as never,
+      options: [{name: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]})
+    expect(sent).toHaveLength(1)
+    expect(sent[0].body).toEqual({
       model: '@seed~senior-software-engineer:maestro-1/jev-latest',
-      input: '1 goal',
-      questions: [{type: 'choice', name: 'pick', instructions: 'Which of these would you pick?', choices: [{value: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]}],
+      questions: [{type: 'predicate', name: 'q2', instructions: 'a?'}, {type: 'predicate', name: 'q3', instructions: 'b?'},
+        {type: 'choice', name: 'pick', instructions: 'Which of these would you pick?', choices: [{value: 'logs', description: 'read the logs'}, {value: 'ask', description: 'ask support'}]}],
+      causal_state: {id: S, keys: ['goal']},
+      depends_on: ['goal'],
     })
-    expect(sent[2].body).toEqual({items: [{type: 'decision', question: 'Which of these would you pick?', options: ['logs', 'ask'], chosen: 'logs',
-      p: {logs: 0.8, ask: 0.2}, model: '@seed~senior-software-engineer:maestro-1/jev-latest', depends_on: ['goal']}]})
-    expect(r.decision_items).toEqual(['dec_1'])
+    expect(r.decision_items).toEqual(['dec_3', 'dec_1'])
   })
 
-  it('maestro.decide rank writes the ranking back and each p, naming it', async () => {
+  it('maestro.decide refuses, before any request, an option with no name or value, no input out of a state, and dependsOn without one', async () => {
+    const {hw, sent} = mock([json({})])
+    await expect(hw.maestro.decide({face: '@a', input: 'x', options: [{name: 'a', description: ''}, {description: 'b'} as never]})).rejects.toThrow(/options\[1\] has no name/)
+    await expect(hw.maestro.decide({face: '@a', questions: [{type: 'predicate', name: 'q', instructions: 'x?'}] as never})).rejects.toThrow(/Describe the state/)
+    await expect(hw.maestro.decide({face: '@a', input: 'x', dependsOn: ['g'], questions: [{type: 'predicate', name: 'q', instructions: 'x?'}] as never})).rejects.toThrow(/dependsOn needs a causal state/)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('maestro.decide rank reads the premises, asks a decision that names the premise, and writes each p naming the decision the server wrote', async () => {
     const {hw, sent} = mock([
-      json({data: [{type: 'premise', key: 'menu', op: 'or', candidates: ['a', 'b']}, {type: 'premise', key: 'a'}, {type: 'premise', key: 'b'}]}),
-      json({text: 'up'}), json({text: 'branch'}),
-      json({answers: [{name: 'rank', type: 'choice', choice: 'b', probabilities: [{value: 'a', probability: 0.4}, {value: 'b', probability: 0.6}]}]}),
-      json({items: [{type: 'decision', id: 'dec_7'}]}), json(reply), json(reply),
+      json({data: [{type: 'premise', key: 'menu', op: 'or', candidates: ['a', 'b'], children: ['a', 'b']}, {type: 'premise', key: 'a', value: 'A', children: []}, {type: 'premise', key: 'b', value: 'B', children: []}]}),
+      json({answers: [{name: 'rank', type: 'choice', choice: 'b', probabilities: [{value: 'a', probability: 0.4}, {value: 'b', probability: 0.6}]}],
+        causal_state: {written: ['dec_7']}}),
+      json(reply), json(reply),
     ])
     const r = await hw.maestro.decide({face: '@alice', stateId: S, rank: 'menu'})
-    expect(sent[3].body).toMatchObject({model: '@alice:maestro-1/jev-latest', input: 'up\n\nbranch'})
-    expect(sent.slice(5).map((x) => [x.method, x.path, x.body])).toEqual([
+    expect(sent[0].query).toEqual({format: 'json', all: 'true'})
+    expect(sent[1].body).toEqual({model: '@alice:maestro-1/jev-latest', causal_state: {id: S, keys: ['menu']}, depends_on: ['menu'],
+      questions: [{type: 'choice', name: 'rank', instructions: 'Which candidate for "menu" should be tried first?', choices: [{value: 'a', description: 'A'}, {value: 'b', description: 'B'}]}]})
+    expect(sent.slice(2).map((x) => [x.method, x.path, x.body])).toEqual([
       ['PATCH', `/v1/states/${S}/items/a`, {p: 0.4, decision: 'dec_7'}], ['PATCH', `/v1/states/${S}/items/b`, {p: 0.6, decision: 'dec_7'}]])
     expect(r.weigh).toEqual({premise: 'menu', kind: 'or', written: true, decision: 'dec_7', weights: {a: 0.4, b: 0.6}})
+  })
+
+  it('maestro.systemone sends the state and the questions keyed by id, with a causal state', async () => {
+    const {hw, sent} = mock([json({answers: {}})])
+    await hw.maestro.systemone({face: '@a', questions: {go: {type: 'noul', instructions: 'Go?'}}, causalState: {id: S, synopsis: true}, dependsOn: ['goal']})
+    expect(sent[0].path).toBe('/v1/systemone')
+    expect(sent[0].body).toEqual({model: '@a:maestro-1/jev-latest', questions: {go: {type: 'noul', instructions: 'Go?'}}, causal_state: {id: S, synopsis: true}, depends_on: ['goal']})
+  })
+
+  it('a causal state the server would refuse is refused on every route before any request', async () => {
+    const {hw, sent} = mock([json({})])
+    const msg = 'Say which parts of the causal state to send: graph, log, query, keys or synopsis (any mix).'
+    const m = [{role: 'user' as const, content: 'hi'}]
+    await expect(hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: m, causal_state: {id: S}})).rejects.toThrow(msg)
+    await expect(hw.responses.create({model: '@a', input: 'x', causal_state: {id: S, keys: []}})).rejects.toThrow(msg)
+    await expect(hw.messages.create({model: '@a', messages: m, max_tokens: 5, causal_state: {id: S, graph: false}})).rejects.toThrow(msg)
+    await expect(hw.maestro.decide({face: '@a', input: 'x', causalState: {id: S}, questions: []})).rejects.toThrow(msg)
+    await expect(hw.chat.completions.create({model: 'm', messages: m, causal_state: {id: S, keys: Array.from({length: 41}, (_, i) => `k${i}`)}})).rejects.toThrow(/at most 40/)
+    await expect(hw.chat.completions.create({model: 'm', messages: m, causal_state: {id: S, query: ''}})).rejects.toThrow(/query is text/)
+    await expect(hw.chat.completions.create({model: 'm', messages: m, causal_state: {id: S, graph: true, depth: 2} as never})).rejects.toThrow(/not depth/)
+    await expect(hw.chat.completions.create({model: 'm', messages: m, causal_state: {id: S, keys: ['..']}})).rejects.toThrow(/not only dots/)
+    expect(sent).toHaveLength(0)
+    await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: m, causal_state: {id: S, log: true}})
+    expect(sent[0].body).toMatchObject({causal_state: {id: S, log: true}})
+  })
+
+  it('a stream says what it read from the causal state, from the header', async () => {
+    const {hw} = mock([sse(['data: [DONE]\n\n'], {'headwaters-causal-state': 'premises=3; log_items=2; log_dropped=1'})])
+    const st = await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: [{role: 'user', content: 'hi'}], stream: true, causal_state: {id: S, graph: true}})
+    expect(st.causalState).toEqual({premises: 3, log_items: 2, log_dropped: 1})
+  })
+
+  it('a premise key of only dots or with [[ or ]] is refused before any request', async () => {
+    const {hw, sent} = mock([json(reply)])
+    const bad = /not only dots, and without \[\[ or \]\]/
+    await expect(hw.states.items.add(S, {key: '...', value: 1})).rejects.toThrow(bad)
+    await expect(hw.states.items.add(S, [{key: 'ok', value: 1}, {key: 'a [[b]]', value: 1}])).rejects.toThrow(bad)
+    await expect(hw.states.items.edit(S, '..', {value: 1})).rejects.toThrow(bad)
+    await expect(hw.states.items.edit(S, 'a', {to: 'x]]'})).rejects.toThrow(bad)
+    await expect(hw.states.items.edit(S, 'a', {key: '.'})).rejects.toThrow(bad)
+    await expect(hw.states.items.delete(S, '[[a')).rejects.toThrow(bad)
+    await expect(hw.states.get(S, {keys: ['a', '..']})).rejects.toThrow(bad)
+    await expect(hw.maestro.choices({face: '@a', stateId: S, premise: '..'})).rejects.toThrow(bad)
+    await expect(hw.states.refine(S, '[[x]]', {face: '@a'})).rejects.toThrow(bad)
+    await expect(hw.states.items.add(S, {key: 'a', value: 1, kind: 'fact', role: 'goal'})).rejects.toThrow(/kind replaces role and origin/)
+    expect(sent).toHaveLength(0)
+    // a message has no key to check
+    await hw.states.items.add(S, {type: 'message', content: '[[a]]'})
+    expect(sent).toHaveLength(1)
+  })
+
+  it('states.get reads the parts asked for, each key a pair of its own, and nothing that is not set', async () => {
+    const {hw, sent} = mock([json({id: S, graph: {premises: []}}), json({id: S, input: {text: 'the text'}})])
+    await hw.states.get(S, {graph: true, keys: ['a', 'b/c'], log: false, at: 'ci_4'})
+    expect(sent[0].path).toBe(`/v1/states/${S}`)
+    expect(sent[0].query).toEqual({graph: 'true', keys: ['a', 'b/c'], at: 'ci_4'})
+    expect(await hw.states.input(S, {keys: ['a']})).toBe('the text')
+    expect(sent[1].query).toEqual({keys: 'a', format: 'input'})
+  })
+
+  it('premise writes take kind, needs, reads, context and complete; a decision takes gate', async () => {
+    const {hw, sent} = mock([json(reply)])
+    await hw.states.items.add(S, [{key: 't', value: 'v', kind: 'test', reads: ['a'], context: ['msg_1', {text: 'why'}]},
+      {key: 'g', value: 'v', kind: 'goal', needs: {and: ['a', {or: ['b', {key: 'c', p: 0.4}]}]}},
+      {type: 'decision', question: 'q', options: ['x'], gate: true}])
+    await hw.states.items.edit(S, 'g', {complete: null, key: 'g2', needs: '"a" & "b"', status: 'refuted'})
+    expect((sent[0].body as {items: unknown[]}).items).toHaveLength(3)
+    expect(sent[1].body).toEqual({complete: null, key: 'g2', needs: '"a" & "b"', status: 'refuted'})
   })
 
   it('states.history pages with after = last_id until has_more is false', async () => {
@@ -277,13 +376,16 @@ describe('requests that take more than one call', () => {
     }
   })
 
-  it('the agent goes on state requests as X-Headwaters-Agent, and nowhere else', async () => {
-    const {hw, sent} = mock([json(reply), json(reply)], {agent: 'ada-9'})
+  it('the agent goes on every request as X-Headwaters-Agent: it authors what an inference call writes too', async () => {
+    const {hw, sent} = mock([json(reply), json({choices: []}), json({data: []})], {agent: 'ada-9'})
     await hw.states.items.add(S, {key: 'a', value: 1})
+    await hw.maestro.choices({face: '@a', causalState: {id: S, graph: true}})
     await hw.models.list()
-    expect(sent[0].headers['X-Headwaters-Agent']).toBe('ada-9')
+    expect(sent.map((x) => x.headers['X-Headwaters-Agent'])).toEqual(['ada-9', 'ada-9', 'ada-9'])
     expect(sent[0].headers['X-Headwaters-Session']).toBeUndefined()
-    expect(sent[1].headers['X-Headwaters-Agent']).toBeUndefined()
+    const {hw: none, sent: s2} = mock([json({data: []})])
+    await none.models.list()
+    expect(s2[0].headers['X-Headwaters-Agent']).toBeUndefined()
   })
 
   it('releaseAll defaults to the client agent', async () => {

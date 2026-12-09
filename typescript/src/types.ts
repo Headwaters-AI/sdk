@@ -6,6 +6,7 @@
  * through.
  */
 import type {components, operations} from './generated/openapi.js'
+import type {CausalState, CausalStateReport} from './causal.js'
 
 type Schemas = components['schemas']
 type QueryOf<Op extends keyof operations> = operations[Op] extends {parameters: {query?: infer Q}} ? NonNullable<Q> : never
@@ -60,12 +61,16 @@ export type ApiKeyEditParams = Schemas['UpdateAPIKeyRequest']
  * this, and writes the decisions back as items).
  */
 export type DecisionsRequest = Schemas['OpenAIDecisionsRequest'] & {
+  /** A state and the parts of it the model reads; what is decided is written into its log. */
+  causal_state?: CausalState
   [field: string]: unknown
 }
 /** The decisions answer, with what `maestro.decide` adds when it writes back to a state. */
 export type DecisionsResponse = Schemas['OpenAIDecisionsResponse'] & {
-  /** With `stateId`: the ids (`dec_...`) of the decision items written back, in question order. */
+  /** With a causal state: the ids (`dec_...`) of the decisions the server wrote, in question order. */
   decision_items?: string[]
+  /** With a causal state: what the model read from it, and what the call wrote into its log. */
+  causal_state?: CausalStateReport
   /** With `rank`: the candidates' weights as written, and the decision item that set them. */
   weigh?: {premise: string; kind: 'or'; written: boolean; decision?: string; weights: Record<string, number>}
   [field: string]: unknown
@@ -74,7 +79,22 @@ export type DecisionQuestion = Schemas['OpenAIDecisionQuestion']
 
 // ---- states (the schema leaves these bodies open) ---------------------------------------------
 
-export type PremiseStatus = 'stated' | 'verified' | 'assumed' | 'unresolved' | 'invalidated' | 'chosen' | 'pruned' | 'retracted'
+/** `verified`, `refuted` or `open`; the older words are still taken. */
+export type PremiseStatus = 'verified' | 'refuted' | 'open' | 'stated' | 'assumed' | 'unresolved' | 'invalidated' | 'chosen' | 'pruned' | 'retracted'
+
+/** What a premise is: what is wanted, what must hold (the default), the person's word, or a check whose result settles it. */
+export type PremiseKind = 'goal' | 'condition' | 'fact' | 'test'
+
+/**
+ * What a premise needs: a group `{and: [...]}` (all of them) or `{or: [...]}` (any one), whose
+ * operands are premise keys, `{key, p}` or groups, to any depth; or the same as text, such as
+ * `"a" & ("b" | "c")`.
+ */
+export type PremiseNeeds = string | {and: NeedsOperand[]} | {or: NeedsOperand[]}
+export type NeedsOperand = string | {key: string; p?: number; decision?: string; why?: string} | {and: NeedsOperand[]} | {or: NeedsOperand[]}
+
+/** What a premise rests on in the log: an item's id (a message, a tool result, a decision or a set of choices), or text. */
+export type PremiseContext = string | {text: string}
 
 /**
  * An input a premise reads: a premise key, or a decision, choices or option id of the
@@ -91,7 +111,15 @@ export interface PremiseItemInput {
   value: unknown
   /** What it means, in plain words. */
   description?: string
-  /** goal or test. Left out: a fact. */
+  /** What it is: goal, condition (the default), fact or test. Not with `role` or `origin`. */
+  kind?: PremiseKind
+  /** What it needs: a group of premise keys, or the same as text. */
+  needs?: PremiseNeeds
+  /** A test only: the keys of the premises it checks. */
+  reads?: string[]
+  /** What it rests on in the log: item ids, or text. */
+  context?: PremiseContext[]
+  /** goal or test. Left out: a fact. The older name of `kind`. */
   role?: 'goal' | 'test'
   status?: PremiseStatus
   /** Who set it: human, agent, tool or web. */
@@ -151,6 +179,8 @@ export interface DecisionItemInput {
   why?: string
   /** What decided it, e.g. the model string sent to /v1/decisions. */
   model?: string
+  /** The client's own bookkeeping, such as a yes or no check it asks of itself: it stays in the log, and a model that reads the log is never shown it. */
+  gate?: boolean
   as?: string
   [field: string]: unknown
 }
@@ -177,6 +207,18 @@ export interface PremiseEdit {
   value?: unknown
   /** A new key: its edges, claims and messages follow. */
   to?: string
+  /** A new key, as `to` says it. */
+  key?: string
+  /** What it is: goal, condition, fact or test. Not with `role` or `origin`. */
+  kind?: PremiseKind
+  /** What it needs: a group of premise keys, or the same as text. */
+  needs?: PremiseNeeds
+  /** Replaces the premises a test checks. */
+  reads?: string[]
+  /** What it rests on in the log: item ids, or text. */
+  context?: PremiseContext[]
+  /** Whether its refinement is complete: true, false, or null to clear it. */
+  complete?: boolean | null
   status?: PremiseStatus
   description?: string
   await?: string
@@ -226,9 +268,10 @@ export interface PremiseItem {
   status?: string
   /** proved, open or refuted. */
   truth?: string
-  /** Its parent's key, and how it sits under it. */
+  /** Its parent's key. */
   parent?: string | null
-  kind?: 'and' | 'or' | null
+  /** What it is (goal, condition, fact or test), when it was written with `kind`. */
+  kind?: string | null
   /** The operator its children share. */
   op?: 'and' | 'or' | null
   children?: string[]
@@ -312,7 +355,14 @@ export interface StateReply {
   /** On an edit: the premise as it is now. */
   item?: PremiseItem
   claim?: Record<string, unknown>
-  released?: unknown
+  /** On release: the claims released. */
+  released?: string[]
+  /** The premise written, as it reads now: key, value, kind, status, a test's reads, `was` and `reopened`. */
+  reading?: Record<string, unknown>
+  /** On add: the reading of each premise written, in order. */
+  readings?: Array<Record<string, unknown>>
+  /** What the write reopened: premise keys that fell from proved to open, then decision ids. */
+  reopened?: string[]
   /** On an add or edit: every status the write moved (an invalidation spreads along the edges). */
   status_changes?: StatusChange[]
   /** On an add or edit: what holds but looks wrong, such as an `or` parent's children's `p` not summing to 1. Never a refusal. */
@@ -360,7 +410,45 @@ export interface StateObject {
   name?: string | null
   /** Up to 1024 characters; null when unset. */
   description?: string | null
+  status?: string
+  created_at?: string
+  last_used_at?: string
+  expires_at?: string
   [field: string]: unknown
+}
+
+/** The parts of a state to read (GET /v1/states/{id}): any mix. Send none for the record and its graph. */
+export interface StatePartsQuery {
+  /** Every premise in force, each with its context. */
+  graph?: boolean
+  /** The log, a page at a time (`after`, `limit`, `order`). */
+  log?: boolean
+  /** The 5 premises closest to this text by meaning, and what relates to them. */
+  query?: string
+  /** These premises (at most 40), and what relates to them. */
+  keys?: string[]
+  /** Each goal, the facts, and what can be worked on now. */
+  synopsis?: boolean
+  /** A log entry's id: read the parts as they stood after it. */
+  at?: string
+  /** json (the default), or input: the exact text a virtual model would read for these parts. */
+  format?: 'json' | 'input'
+  /** With format input: text (choices, decisions) or chat (the messages a chat call receives). */
+  route?: 'text' | 'chat'
+  /** With log: the page after this entry. */
+  after?: string
+  limit?: number
+  order?: 'asc' | 'desc'
+}
+
+/** A state read by its parts: the record, and each part asked for. */
+export interface StateParts extends StateObject {
+  graph?: {premises?: Array<Record<string, unknown>>; not_shown?: number; matches?: Array<{key: string; score: number}>; [field: string]: unknown}
+  log?: {data?: Array<Record<string, unknown>>; first_id?: string | null; last_id?: string | null; has_more?: boolean; [field: string]: unknown}
+  synopsis?: Record<string, unknown>
+  /** With format input: what a model would read. */
+  input?: {text?: string; messages?: unknown; frame?: unknown; log_dropped?: number | null; [field: string]: unknown}
+  summary?: string
 }
 
 /** One write in the state's history. */
@@ -441,8 +529,10 @@ export interface ChoicesResponse {
   object?: string
   model?: string
   choices?: ChoiceOption[]
-  /** Written back to a state: the choices item's id (`cho_...`). */
+  /** With a causal state: the id (`cho_...`) of the choices the server wrote into its log. */
   choices_item?: string
+  /** With a causal state: what the model read from it, and what the call wrote into its log. */
+  causal_state?: CausalStateReport
   question?: string
   alternatives?: string[]
   warnings?: string[]
@@ -463,6 +553,11 @@ export interface ChatCompletionParams {
   model: string
   messages: ChatMessage[]
   stream?: boolean
+  /**
+   * A state and the parts of it the model reads (it needs a face in `model`). What the call
+   * produces is written into its log, so send only the new messages.
+   */
+  causal_state?: CausalState
   [field: string]: unknown
 }
 
@@ -472,6 +567,8 @@ export interface ChatCompletion {
   model: string
   choices: Array<{index: number; message: ChatMessage; finish_reason: string | null; [field: string]: unknown}>
   usage?: Record<string, unknown>
+  /** With a causal state: what the model read from it, and what the call wrote into its log. */
+  causal_state?: CausalStateReport
   [field: string]: unknown
 }
 
@@ -488,6 +585,8 @@ export interface ResponsesParams {
   model: string
   input: unknown
   stream?: boolean
+  /** A state and the parts of it the model reads; what the call produces is written into its log. */
+  causal_state?: CausalState
   [field: string]: unknown
 }
 
@@ -496,6 +595,8 @@ export interface MessagesParams {
   messages: Array<{role: 'user' | 'assistant'; content: unknown}>
   max_tokens: number
   stream?: boolean
+  /** A state and the parts of it the model reads; what the call produces is written into its log. */
+  causal_state?: CausalState
   [field: string]: unknown
 }
 

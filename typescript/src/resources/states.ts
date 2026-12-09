@@ -2,6 +2,8 @@ import {Core, PagePromise, RequestOptions, seg} from '../core.js'
 import {HwAPIError, RefineSpent} from '../errors.js'
 import {asFace} from '../model.js'
 import {Budget, Loop, rank, refine, refineTree, stripOptions, named} from '../refine.js'
+import {MAX_KEYS, MAX_QUERY_CHARS, checkKey} from '../causal.js'
+import type {CausalParts} from '../causal.js'
 import type {
   HistoryItem,
   ItemInput,
@@ -15,6 +17,8 @@ import type {
   StateListParams,
   StateUpdateParams,
   StateObject,
+  StateParts,
+  StatePartsQuery,
   StateReply,
 } from '../types.js'
 
@@ -50,9 +54,40 @@ export interface RefineOptions extends LoopBudget {
   decisionModel?: string
   /** The decision model that judges conditions. Default clef. */
   conditionModel?: string
+  /**
+   * The parts of the state each model call reads (graph, log, query, keys, synopsis). Default:
+   * the premises the call is about and what relates to them.
+   */
+  parts?: CausalParts
 }
 
 export type RefineResult = RefineSpent
+
+/**
+ * A premise write checked before it is sent: its key (and a new key), and `kind` beside the
+ * older `role` or `origin`, which the server refuses.
+ */
+function checkPremise(item: Record<string, unknown>): void {
+  if (item.type !== undefined && item.type !== 'premise') return
+  if (item.type === undefined && item.content !== undefined && item.key === undefined) return
+  checkKey(item.key)
+  checkKey(item.to)
+  if (item.kind !== undefined && (item.role !== undefined || item.origin !== undefined)) {
+    throw new TypeError('kind replaces role and origin: send kind alone (goal, condition, fact or test).')
+  }
+}
+
+/** The query of a parts read, only what is set: the server refuses a parameter it does not take. */
+function partsQuery(parts: StatePartsQuery): Record<string, string | number | boolean | string[]> {
+  if (parts.keys !== undefined) {
+    if (parts.keys.length > MAX_KEYS) throw new TypeError(`keys takes at most ${MAX_KEYS} keys.`)
+    for (const k of parts.keys) checkKey(k)
+  }
+  if (parts.query !== undefined && (!parts.query.trim() || parts.query.length > MAX_QUERY_CHARS)) {
+    throw new TypeError(`query is text of 1 to ${MAX_QUERY_CHARS} characters.`)
+  }
+  return Object.fromEntries(Object.entries(parts).filter(([, v]) => v !== undefined && v !== false)) as Record<string, string | number | boolean | string[]>
+}
 
 /** Run a loop; a refusal part way is thrown with what was done and spent until then. */
 async function spending(L: Loop, steps: string[], run: () => Promise<string[]>, tree?: RefineSpent['tree']): Promise<RefineResult> {
@@ -79,6 +114,7 @@ export class Items {
    * message, anything else a premise. Free.
    */
   async add(stateId: string, item: ItemInput | ItemInput[], options?: RequestOptions): Promise<StateReply> {
+    for (const i of Array.isArray(item) ? item : [item]) checkPremise(i as Record<string, unknown>)
     const body = Array.isArray(item) ? {items: item.map((i) => compact(i as Record<string, unknown>))} : compact(item as Record<string, unknown>)
     return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/items'), body, options})
   }
@@ -90,11 +126,15 @@ export class Items {
    * 'assistant', content, about: key})`.
    */
   async edit(stateId: string, key: string, edit: PremiseEdit, options?: RequestOptions): Promise<StateReply> {
+    checkKey(key)
+    checkKey(edit.key)
+    checkPremise({type: 'premise', ...edit, key: undefined})
     return this.core.request({method: 'PATCH', path: this.core.statePath(stateId, `/items/${seg(key)}`), body: compact(edit), options})
   }
 
   /** Remove a premise and its edges (the history keeps them). Nothing cascades. */
   async delete(stateId: string, key: string, params: {as?: string} = {}, options?: RequestOptions): Promise<StateReply> {
+    checkKey(key)
     return this.core.request({method: 'DELETE', path: this.core.statePath(stateId, `/items/${seg(key)}`), query: {as: params.as}, options})
   }
 
@@ -143,13 +183,35 @@ export class States {
     if (!state || typeof state.id !== 'string') throw new HwAPIError(502, 'The server returned no state id.', {body: state})
     if (goal === undefined) return state
     const g = typeof goal === 'string' ? {key: 'goal', value: goal} : goal
-    const reply = await this.items.add(state.id, {type: 'premise', ...g, value: g.value ?? g.key, role: 'goal'}, options)
+    let reply: StateReply
+    try {
+      reply = await this.items.add(state.id, {type: 'premise', ...g, value: g.value ?? g.key, role: 'goal'}, options)
+    } catch (err) {
+      // the state was made, but not with its goal: close it rather than leave one the caller has no id for
+      await this.delete(state.id, options).catch(() => undefined)
+      throw err
+    }
     return {...state, goal: reply}
   }
 
-  /** The state's record. */
-  async get(stateId: string, options?: RequestOptions): Promise<StateObject> {
-    return this.core.request({method: 'GET', path: this.core.statePath(stateId), options})
+  /**
+   * The state's record, and the parts asked for (any mix): `graph` (every premise in force),
+   * `log` (a page of it: `after`, `limit`, `order`), `query` (the 5 premises closest to the
+   * text), `keys` (those premises and what relates to them), `synopsis`; `at` reads them as
+   * they stood after a log entry. With `format: 'input'`, `input.text` is the exact text a
+   * model would read for those parts (`input` returns it).
+   */
+  async get(stateId: string, parts: StatePartsQuery = {}, options?: RequestOptions): Promise<StateParts> {
+    return this.core.request({method: 'GET', path: this.core.statePath(stateId), query: partsQuery(parts), options})
+  }
+
+  /**
+   * The exact text a model reads for these parts of the state (`get` with format input),
+   * without calling one: what a call naming them as its causal state would be shown.
+   */
+  async input(stateId: string, parts: Omit<StatePartsQuery, 'format' | 'log' | 'after' | 'limit' | 'order'> & {log?: boolean} = {}, options?: RequestOptions): Promise<string> {
+    const got = await this.get(stateId, {...parts, format: 'input'}, options)
+    return String(got.input?.text ?? '')
   }
 
   /**
@@ -230,21 +292,24 @@ export class States {
   /**
    * Refine a premise with a face, as `hwai state:refine` does: a decision judges
    * what it needs (AND conditions, OR meanings, one test, or the human), and the
-   * loop writes one tier of children (`recursive` goes on down). The face and the decisions
-   * read no state: each call is sent the state's text, and each decision is written back as a
-   * decision item with what it depends on. Billed per call, and
+   * loop writes one tier of children (`recursive` goes on down). Each model call names the
+   * state as its causal state (the premises it is about and what relates to them, or `parts`),
+   * and the server writes what it proposed and decided into the state's log. The yes or no
+   * judges are asked with the text a model reads for their keys and recorded with `gate: true`,
+   * so a model that reads the log is never shown them. Billed per call, and
    * bounded by `maxCalls` (default 200) and `maxTokens`. A refusal part way leaves what
    * was written in the state, and is thrown as an HwAPIError whose `spent` says what was
    * done and spent until then. `options` (`signal`, `timeout`, `maxRetries`, `headers`)
    * go on every request the loop sends.
    */
   async refine(stateId: string, key: string, opts: RefineOptions, options?: RequestOptions): Promise<RefineResult> {
+    checkKey(key)
     const steps: string[] = []
     const log = (l: string) => {
       steps.push(l)
       opts.onStep?.(l)
     }
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, opts.decisionModel, opts.conditionModel, opts, options)
+    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, opts.decisionModel, opts.conditionModel, opts, options, opts.parts)
     if (opts.recursive) {
       const tree = {refined: [] as string[], awaits: [] as string[], beyond: [] as string[]}
       return spending(L, steps, async () => {
@@ -263,7 +328,7 @@ export class States {
   async choices(
     stateId: string,
     key: string,
-    opts: {face: string; question?: string; max?: number; rank?: boolean; as?: string; onStep?: (line: string) => void} & LoopBudget,
+    opts: {face: string; question?: string; max?: number; rank?: boolean; as?: string; onStep?: (line: string) => void; parts?: CausalParts} & LoopBudget,
     options?: RequestOptions,
   ): Promise<RefineResult> {
     const steps: string[] = []
@@ -271,7 +336,8 @@ export class States {
       steps.push(l)
       opts.onStep?.(l)
     }
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, undefined, undefined, opts, options)
+    checkKey(key)
+    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, undefined, undefined, opts, options, opts.parts)
     return spending(L, steps, async () => {
       const n = (await L.premises()).get(key)
       if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
@@ -295,12 +361,13 @@ export class States {
   }
 
   /**
-   * Rank an OR premise's candidates: a decision over its path and branch, written back as a
-   * decision item, then each candidate's p on its edge, naming that item. The p says which to
+   * Rank an OR premise's candidates: a decision that names the premise as its causal state
+   * (the server writes it into the log), then each candidate's p on its edge, naming it. The p says which to
    * try first; it never prunes. Billed, bounded and reported as `refine` is.
    */
-  async rank(stateId: string, key: string, opts: {face: string; as?: string} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, undefined, undefined, undefined, opts, options)
+  async rank(stateId: string, key: string, opts: {face: string; as?: string; parts?: CausalParts} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
+    checkKey(key)
+    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, undefined, undefined, undefined, opts, options, opts.parts)
     return spending(L, [], () => rank(L, key))
   }
 }

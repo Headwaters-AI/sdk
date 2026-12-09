@@ -214,12 +214,30 @@ describe('429 and 5xx', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('a POST 503 that names a wait was refused before any work, and is retried after it', async () => {
+  it('a POST 503 marked retryable was refused before any work, and is sent again after its wait', async () => {
     vi.useFakeTimers()
-    const {hw, sent} = mock([json({detail: 'warming up'}, {status: 503, headers: {'retry-after': '3'}}), json({choices: []})])
+    const {hw, sent} = mock([json({detail: 'warming up', retryable: true}, {status: 503, headers: {'retry-after': '3'}}), json({choices: []})])
     const p = hw.maestro.choices({face: '@a', state: 'x'})
     await vi.advanceTimersByTimeAsync(3_100)
     await expect(p).resolves.toEqual({choices: []})
+    expect(sent).toHaveLength(2)
+  })
+
+  it('a POST or PATCH 503 that names a wait but is not marked retryable is not sent again: it may have charged or written', async () => {
+    let {hw, sent} = mock([json({detail: 'busy'}, {status: 503, headers: {'retry-after': '2'}}), json({choices: []})])
+    expect((await refusal(hw.maestro.choices({face: '@a', state: 'x'}))).status).toBe(503)
+    expect(sent).toHaveLength(1)
+    ;({hw, sent} = mock([json({detail: 'busy'}, {status: 503, headers: {'retry-after': '2'}}), json({})]))
+    expect((await refusal(hw.states.items.edit('s1', 'a', {value: 1}))).status).toBe(503)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('a GET 503 that names a wait is sent again, marked or not', async () => {
+    vi.useFakeTimers()
+    const {hw, sent} = mock([json({detail: 'busy'}, {status: 503, headers: {'retry-after': '2'}}), json({data: []})])
+    const p = hw.models.list()
+    await vi.advanceTimersByTimeAsync(2_100)
+    await expect(p).resolves.toEqual({data: []})
     expect(sent).toHaveLength(2)
   })
 
@@ -230,7 +248,7 @@ describe('429 and 5xx', () => {
   })
 
   it('timeout is one deadline: a wait that would pass it is not sat out', async () => {
-    const {hw, sent} = mock([json({detail: 'warming up'}, {status: 503, headers: {'retry-after': '3'}}), json({choices: []})], {timeout: 2000})
+    const {hw, sent} = mock([json({detail: 'warming up', retryable: true}, {status: 503, headers: {'retry-after': '3'}}), json({choices: []})], {timeout: 2000})
     const e = await refusal(hw.maestro.choices({face: '@a', state: 'x'}))
     expect(e.message).toMatch(/Timed out after 2000ms .*a wait of 3s before asking again would pass it/)
     expect(sent).toHaveLength(1)
