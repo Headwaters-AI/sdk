@@ -13423,8 +13423,10 @@ export interface operations {
     delete_item_v1_states__state_id__items__key__delete: {
         parameters: {
             query?: {
-                /** @description The writer: needed to delete inside a branch this writer claimed. */
+                /** @description The older name of `author`. */
                 as?: string | null;
+                /** @description The writer: needed to delete inside a branch this writer claimed. `as` is its older name. */
+                author?: string | null;
             };
             header?: {
                 /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
