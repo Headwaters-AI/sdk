@@ -364,6 +364,11 @@ export class Core {
       const refused = heldError(data)
       if (refused) throw new HwAPIError(refused.status, refused.message, {...refused, request: {method: req.method, path: req.path}})
     }
+    // the chat formats carry what was read from a causal state in a header only: give it on the body too
+    const read = parseCausalStateHeader(resp.headers.get('headwaters-causal-state'))
+    if (read && data && typeof data === 'object' && !Array.isArray(data) && !('causal_state' in data)) {
+      (data as Record<string, unknown>).causal_state = read
+    }
     return data as T
   }
 

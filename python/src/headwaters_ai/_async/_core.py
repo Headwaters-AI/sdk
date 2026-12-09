@@ -241,7 +241,12 @@ class AsyncCore:
             ) from None
         finally:
             await resp.aclose()
-        return read_answer(text, resp.headers.get("x-headwaters-held"), req.check_held, req.where)
+        data = read_answer(text, resp.headers.get("x-headwaters-held"), req.check_held, req.where)
+        # the chat formats carry what was read from a causal state in a header only: give it on the body too
+        read = parse_causal_state_header(resp.headers.get("headwaters-causal-state"))
+        if read and isinstance(data, dict) and "causal_state" not in data:
+            data["causal_state"] = read
+        return data
 
     async def stream(self, req: Req, parse: Callable[[Any], T]) -> AsyncStream[T]:
         """A request whose answer is server-sent events. The timeout is a deadline for the

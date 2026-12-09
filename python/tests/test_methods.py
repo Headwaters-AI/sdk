@@ -331,6 +331,12 @@ def test_a_causal_state_the_server_would_refuse_is_refused_on_every_route_before
     assert api.sent[0].body["causal_state"] == {"id": S, "log": True}
 
 
+def test_a_chat_answer_carries_what_it_read_from_the_causal_state_on_its_body(api: Api) -> None:
+    hw = api.client([json_reply({"id": "c", "object": "chat.completion", "choices": []}, 200, {"headwaters-causal-state": "premises=4; log_items=0; log_dropped=0"})])
+    r = run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=[{"role": "user", "content": "hi"}], causal_state={"id": S, "graph": True}))
+    assert r.causal_state is not None and r.causal_state.premises == 4 and r.causal_state.log_dropped == 0
+
+
 def test_a_stream_says_what_it_read_from_the_causal_state(api: Api) -> None:
     hw = api.client([sse(["data: [DONE]\n\n"], {"headwaters-causal-state": "premises=3; log_items=2; log_dropped=1"})])
     st = run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=[{"role": "user", "content": "hi"}], stream=True, causal_state={"id": S, "graph": True}))

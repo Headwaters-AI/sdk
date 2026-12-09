@@ -280,6 +280,12 @@ describe('requests that take more than one call', () => {
     expect(sent[0].body).toMatchObject({causal_state: {id: S, log: true}})
   })
 
+  it('a chat answer carries what it read from the causal state, from the header, on its body', async () => {
+    const {hw} = mock([json({id: 'c', object: 'chat.completion', choices: []}, {headers: {'headwaters-causal-state': 'premises=4; log_items=0; log_dropped=0'}})])
+    const r = await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: [{role: 'user', content: 'hi'}], causal_state: {id: S, graph: true}})
+    expect(r.causal_state).toEqual({premises: 4, log_items: 0, log_dropped: 0})
+  })
+
   it('a stream says what it read from the causal state, from the header', async () => {
     const {hw} = mock([sse(['data: [DONE]\n\n'], {'headwaters-causal-state': 'premises=3; log_items=2; log_dropped=1'})])
     const st = await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: [{role: 'user', content: 'hi'}], stream: true, causal_state: {id: S, graph: true}})
