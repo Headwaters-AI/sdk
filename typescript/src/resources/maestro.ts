@@ -2,6 +2,7 @@ import {Core, RequestOptions} from '../core.js'
 import {HwAPIError} from '../errors.js'
 import {CHOICES_DECODER, FaceRef, ModelParts, composite, maestroModel, model} from '../model.js'
 import {Loop} from '../refine.js'
+import {authorOf} from './states.js'
 import {NO_PARTS, checkCausalState, checkKey} from '../causal.js'
 import type {CausalState, CausalStateReport} from '../causal.js'
 import type {ChoiceOption, ChoicesResponse, DecisionQuestion, DecisionsResponse, JSONObject} from '../types.js'
@@ -68,6 +69,8 @@ export interface DecideParams {
    */
   rank?: string
   /** With rank: who writes the weights, as a claim names it. */
+  author?: string
+  /** @deprecated The older name of `author`. */
   as?: string
   fast?: boolean
   /** Other fields, sent as they are. */
@@ -182,7 +185,7 @@ export class Maestro {
       if (params.stateId === undefined) throw new TypeError('rank names an OR premise of a state: send stateId too.')
       if (questions.length) throw new TypeError('Send rank or questions, not both.')
       checkKey(params.rank)
-      const L = new Loop(this.core, params.stateId, '', params.as, undefined, undefined, undefined, {}, options)
+      const L = new Loop(this.core, params.stateId, '', authorOf(params), undefined, undefined, undefined, {}, options)
       const w = await L.weigh(params.rank, m)
       return {...(w.response as DecisionsResponse),
         weigh: {premise: params.rank, kind: 'or', written: true, decision: w.decision, weights: Object.fromEntries(w.weights)}}

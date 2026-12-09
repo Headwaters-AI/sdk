@@ -82,7 +82,7 @@ export type DecisionQuestion = Schemas['OpenAIDecisionQuestion']
 /** `verified`, `refuted` or `open`; the older words are still taken. */
 export type PremiseStatus = 'verified' | 'refuted' | 'open' | 'stated' | 'assumed' | 'unresolved' | 'invalidated' | 'chosen' | 'pruned' | 'retracted'
 
-/** What a premise is: what is wanted, what must hold (the default), the person's word, or a check whose result settles it. */
+/** What a premise is: what is wanted, what must hold (the default), a fact (stated by an authority), or a check whose result settles it. */
 export type PremiseKind = 'goal' | 'condition' | 'fact' | 'test'
 
 /**
@@ -93,8 +93,26 @@ export type PremiseKind = 'goal' | 'condition' | 'fact' | 'test'
 export type PremiseNeeds = string | {and: NeedsOperand[]} | {or: NeedsOperand[]}
 export type NeedsOperand = string | {key: string; p?: number; decision?: string; why?: string} | {and: NeedsOperand[]} | {or: NeedsOperand[]}
 
-/** What a premise rests on in the log: an item's id (a message, a tool result, a decision or a set of choices), or text. */
-export type PremiseContext = string | {text: string}
+/** A log item a premise was written from, by reference: nothing is copied. A read fills in its `type`. */
+export interface ContextRef {
+  /** The id of an item of the log: a message, a tool result, an option, a set of choices or a decision. */
+  id: string
+  type?: 'message' | 'said' | 'tool_result' | 'option' | 'choices' | 'decision'
+  /** As a read returns it; not needed on a write. */
+  why_id?: string
+}
+
+/** Free text a premise was written from: a paraphrase or a remark. */
+export interface ContextNote {
+  type: 'note'
+  text: string
+}
+
+/**
+ * What a premise was written from: `{id}` for an item of the log, `{type: 'note', text}` for free
+ * text. A plain string (the older form) is sent typed: an id as `{id}`, anything else as a note.
+ */
+export type PremiseContext = ContextRef | ContextNote | string
 
 /**
  * An input a premise reads: a premise key, or a decision, choices or option id of the
@@ -117,24 +135,28 @@ export interface PremiseItemInput {
   needs?: PremiseNeeds
   /** A test only: the keys of the premises it checks. */
   reads?: string[]
-  /** What it rests on in the log: item ids, or text. */
+  /** What it was written from: log items by reference, and notes. */
   context?: PremiseContext[]
-  /** goal or test. Left out: a fact. The older name of `kind`. */
+  /** Free text it was written from, kept in its `context` as `{type: 'note', text}`. */
+  note?: string
+  /** @deprecated The older name of `kind` (goal or test); sent as `kind` when it comes alone. */
   role?: 'goal' | 'test'
   status?: PremiseStatus
-  /** Who set it: human, agent, tool or web. */
-  origin?: 'human' | 'agent' | 'tool' | 'web'
+  /** @deprecated Use `kind` (fact for an authority's word). Who set it: authority, agent, tool or web (`human` is sent as authority). */
+  origin?: 'authority' | 'human' | 'agent' | 'tool' | 'web'
   /** Its parent's key, as a sub-goal (AND). A premise has one parent. */
   and?: string
   /** Its parent's key, as a candidate (OR). A premise has one parent. */
   or?: string
   /** The inputs it reads (support, not a parent): keys, each plain or weighted. */
   on?: PremiseOn[]
-  /** What it waits on: human, environment, a test's key, or none. */
+  /** What it waits on: authority, environment, a test's key, or none (`human` is sent as authority). */
   await?: string
-  /** The human's words, stored once as a message and linked. */
+  /** An authority's words, stored once as a message and linked, or the id (`msg_...`) of one already in the log. */
   said?: string
   /** Who writes: a write into a branch another has claimed is refused (409). */
+  author?: string
+  /** @deprecated The older name of `author`; sent as `author`. */
   as?: string
   /**
    * The weight of the edge from its parent, 0 to 1: under an `and` parent its importance,
@@ -151,7 +173,7 @@ export interface PremiseItemInput {
   [field: string]: unknown
 }
 
-/** A message: the human's words (`user`) or the agent's note (`assistant`), linked to premises by `about`. */
+/** A message: a user's words (`user`) or an agent's note (`assistant`), linked to premises by `about`. */
 export interface MessageItemInput {
   type: 'message'
   /** Default user. */
@@ -159,6 +181,8 @@ export interface MessageItemInput {
   content: string | Array<{type: 'input_text' | 'output_text' | 'text'; text: string}>
   /** The premise keys it is about; it is shown with them. */
   about?: string | string[]
+  author?: string
+  /** @deprecated The older name of `author`. */
   as?: string
   [field: string]: unknown
 }
@@ -181,6 +205,8 @@ export interface DecisionItemInput {
   model?: string
   /** The client's own bookkeeping, such as a yes or no check it asks of itself: it stays in the log, and a model that reads the log is never shown it. */
   gate?: boolean
+  author?: string
+  /** @deprecated The older name of `author`. */
   as?: string
   [field: string]: unknown
 }
@@ -195,6 +221,8 @@ export interface ChoicesItemInput {
   depends_on?: string[]
   /** What proposed them, e.g. the model string sent to /v1/choices. */
   model?: string
+  author?: string
+  /** @deprecated The older name of `author`. */
   as?: string
   [field: string]: unknown
 }
@@ -215,12 +243,15 @@ export interface PremiseEdit {
   needs?: PremiseNeeds
   /** Replaces the premises a test checks. */
   reads?: string[]
-  /** What it rests on in the log: item ids, or text. */
+  /** What it was changed from: log items by reference, and notes. */
   context?: PremiseContext[]
+  /** Free text it was changed from, kept in its `context` as `{type: 'note', text}`. */
+  note?: string
   /** Whether its refinement is complete: true, false, or null to clear it. */
   complete?: boolean | null
   status?: PremiseStatus
   description?: string
+  /** What it waits on: authority, environment, a test's key, or none (`human` is sent as authority). */
   await?: string
   /** A test's run: the candidate it ran on. */
   tested?: string
@@ -232,7 +263,11 @@ export interface PremiseEdit {
   refinement?: 'complete' | 'incomplete' | null
   /** Which path set the refinement; without it, it was set by hand. */
   refined_by?: 'refine' | 'choices'
+  /** An authority's words behind this change, or the id (`msg_...`) of one already in the log. */
   said?: string
+  /** Who writes. */
+  author?: string
+  /** @deprecated The older name of `author`; sent as `author`. */
   as?: string
   /** Switches every child of this premise to that operator at once. */
   op?: 'and' | 'or'
@@ -246,21 +281,19 @@ export interface PremiseEdit {
   decision?: string
   /** Why the edge holds. */
   why?: string
-  /** goal or test; null makes it a fact. */
+  /** @deprecated The older name of `kind`: goal or test; null makes it a fact. */
   role?: 'goal' | 'test' | null
-  /** Who set it; null clears it. */
-  origin?: 'human' | 'agent' | 'tool' | 'web' | null
+  /** @deprecated Use `kind`. Who set it; null clears it (`human` is sent as authority). */
+  origin?: 'authority' | 'human' | 'agent' | 'tool' | 'web' | null
   /** The resources working on it touches; null clears it. */
   touches?: string[] | null
   [field: string]: unknown
 }
 
-/** A premise, as GET /items shows it. */
+/** A premise, as GET /items with format json shows it (the older shape that route keeps for now). */
 export interface PremiseItem {
   type: 'premise'
   key: string
-  /** Its number in the outline, e.g. "1.2". */
-  number?: string | null
   value?: unknown
   description?: string | null
   role?: 'goal' | 'test' | null
@@ -313,6 +346,8 @@ export interface DecisionItem {
   /** decided, or invalidated when something it depends on is. */
   status?: string
   because?: string
+  /** Who wrote it. */
+  author?: string | null
   [field: string]: unknown
 }
 
@@ -324,6 +359,8 @@ export interface ChoicesItem {
   about?: string[]
   depends_on?: string[] | null
   model?: string | null
+  /** Who wrote it. */
+  author?: string | null
   [field: string]: unknown
 }
 
@@ -332,15 +369,36 @@ export type StateItem = PremiseItem | MessageItem | DecisionItem | ChoicesItem
 
 /** A status a write moved, beyond the item itself. */
 export interface StatusChange {
-  kind: 'premise' | 'decision'
-  /** With kind premise: its key. */
+  type: 'premise' | 'decision'
+  /** With type premise: its key. */
   key?: string
-  /** With kind decision: its id. */
+  /** With type decision: its id. */
   id?: string
   from: string
   to: string
   /** The input whose change moved it; null when the change is the writer's own. */
   because: string | null
+  [field: string]: unknown
+}
+
+/** A premise written, as it reads now. */
+export interface PremiseReading {
+  type: 'premise'
+  key: string
+  value?: unknown
+  kind?: PremiseKind
+  /** verified, refuted or open. */
+  status?: 'verified' | 'refuted' | 'open'
+  needs?: PremiseNeeds
+  /** A test only: what it checks. */
+  reads?: string[]
+  complete?: boolean | null
+  /** Its value before, when the write changed it. */
+  was?: unknown
+  /** What the write reopened. */
+  reopened?: string[]
+  /** What this write references, as a read returns it. */
+  context?: Array<ContextRef | ContextNote>
   [field: string]: unknown
 }
 
@@ -350,17 +408,15 @@ export interface StateReply {
   result?: string
   text: string
   summary?: string[]
-  /** On an add: each item written, as GET shows it, in order. */
-  items?: StateItem[]
-  /** On an edit: the premise as it is now. */
-  item?: PremiseItem
+  /** On an add: each item written, in order: a premise as its `reading`, a record (message, decision, choices) with its id and `author`. */
+  items?: Array<PremiseReading | MessageItem | DecisionItem | ChoicesItem>
   claim?: Record<string, unknown>
   /** On release: the claims released. */
   released?: string[]
-  /** The premise written, as it reads now: key, value, kind, status, a test's reads, `was` and `reopened`. */
-  reading?: Record<string, unknown>
+  /** On add when one premise was written, and on edit: the premise as it reads now. */
+  reading?: PremiseReading
   /** On add: the reading of each premise written, in order. */
-  readings?: Array<Record<string, unknown>>
+  readings?: PremiseReading[]
   /** What the write reopened: premise keys that fell from proved to open, then decision ids. */
   reopened?: string[]
   /** On an add or edit: every status the write moved (an invalidation spreads along the edges). */
@@ -501,7 +557,7 @@ export interface StateCreateParams {
   /** Up to 1024 characters. */
   description?: string
   /**
-   * A goal to start from: a premise with role goal, added once the state is made.
+   * A goal to start from: a premise with kind goal, added once the state is made.
    * A string is its key and value; an object names the key.
    */
   goal?: string | {key: string; value?: unknown; said?: string; description?: string}

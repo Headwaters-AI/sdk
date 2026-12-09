@@ -135,7 +135,7 @@ MAX_BATCH = 20
 #: The most model calls one refine, choices or rank may send, unless the caller says otherwise.
 DEFAULT_MAX_CALLS = 200
 
-KIND_LINE = {"and": "an AND-refinement", "or": "an OR-refinement", "test": "one test", "human": "the human"}
+KIND_LINE = {"and": "an AND-refinement", "or": "an OR-refinement", "test": "one test", "human": "an authority"}
 
 
 def named(question: str) -> str:
@@ -305,5 +305,14 @@ def usable_input(P: Premises, k: str, below: set[str], above: set[str]) -> bool:
     return p.get("role") not in ("goal", "test")
 
 
+#: The origins and message authors that are an authority's words (``human`` is the older name).
+AUTHORITY = ("human", "authority")
+
+
+def is_fact(n: Mapping[str, Any]) -> bool:
+    """A fact: stated by an authority (``origin`` human, its older name, or authority), never refined."""
+    return n.get("role") is None and n.get("origin") in AUTHORITY
+
+
 def stops(n: Mapping[str, Any]) -> bool:
-    return n.get("role") == "test" or (n.get("role") is None and n.get("origin") == "human") or bool(n.get("await"))
+    return n.get("role") == "test" or is_fact(n) or bool(n.get("await"))

@@ -157,7 +157,7 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     // a key with a slash goes in the path, encoded
     await hw.states.items.add(s.id, {key: 'renewals/annual', value: 'annual plans only', and: 'processor move broke renewals'})
     const slashed = await hw.states.items.edit(s.id, 'renewals/annual', {status: 'verified', evidence: 'logs'})
-    expect(slashed.item?.key).toBe('renewals/annual')
+    expect(slashed.reading?.key).toBe('renewals/annual')
 
     // weighted edges: an or parent whose children's p do not sum to 1 is a warning, never a refusal
     const weighted = await hw.states.items.edit(s.id, 'processor move broke renewals', {p: 0.7, why: 'the dates line up'})
@@ -167,11 +167,11 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     const branch = await hw.states.items.text(s.id, {key: 'goal', up: true})
     expect(branch).toContain('started from the SDK smoke test')
 
-    const claim = await hw.states.claim(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke', ttl_seconds: 60})
+    const claim = await hw.states.claim(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke', ttl_seconds: 60})
     expect(claim.object).toBe('state.reply')
-    await hw.states.release(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke'})
-    await hw.states.claim(s.id, {key: 'processor move broke renewals', agent: 'sdk-smoke', ttl_seconds: 60})
-    const all = await hw.states.releaseAll(s.id, {agent: 'sdk-smoke'})
+    await hw.states.release(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke'})
+    await hw.states.claim(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke', ttl_seconds: 60})
+    const all = await hw.states.releaseAll(s.id, {author: 'sdk-smoke'})
     log.release_all = all.released
     expect(all.object).toBe('state.reply')
 

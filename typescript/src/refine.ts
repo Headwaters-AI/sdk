@@ -11,14 +11,14 @@
  *
  * The loop (keep its order and texts as they are unless a change is measured):
  *   what it needs: a decision judges whether the premise needs AND (conditions that must all
- *       hold), OR (its meanings), a single test, or the human;
+ *       hold), OR (its meanings), a single test, or an authority;
  *   AND the face proposes the conditions (shown the premise, not its children); a proposal is
  *       kept only if it passes BOTH judges, necessity and the gate (predicates on clef); then
  *       what was kept is written, a copy of a child already there matched rather than written; the gap check proposes what the
  *       listed conditions leave out, judged the same way, at most 3 rounds; each new sub-goal
- *       that only the human can settle awaits them, with a question for them;
+ *       that only an authority can settle awaits them, with a question for them;
  *   OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
- *       no clear winner the premise awaits the human, with a question for them;
+ *       no clear winner the premise awaits an authority, with a question for them;
  *   test one test that settles it, unless a test already under it says the same; its "Reads:"
  *       names become its inputs, each matched to a premise by meaning;
  *   recheck a goal whose value was rewritten (its refinement reset to incomplete): each AND
@@ -240,12 +240,20 @@ export function clearWinner(probs: Map<string, number>): string | undefined {
 // ---- the calls ------------------------------------------------------------------------------
 
 export type Premise = {
-  key: string; number: string | null; value: unknown; role: string | null; origin: string | null;
+  key: string; value: unknown; role: string | null; origin: string | null;
   status: string; truth: string; op: string | null; children: string[]; on: string[];
   refinement: string | null; await: string | null; candidates?: string[] | null; next_to_try?: string | null
   /** The messages about it (message items whose `about` names it). */
   messages?: Array<{role: string; author: string}>
 }
+
+/** A fact: stated by an authority (`origin` human, its older name, or authority), never refined. */
+export function isFact(n: Premise): boolean {
+  return n.role === null && (n.origin === 'human' || n.origin === 'authority')
+}
+
+/** The message authors that are an authority's words (`human` is the older name). */
+const AUTHORITY = new Set(['human', 'authority'])
 
 /** An answered /v1/decisions question as a `decision` item to write back: its options, the
  * one chosen and each one's p (as the MCP server writes them). Undefined for an answer with none. */
@@ -298,7 +306,7 @@ export class Loop {
   readonly maxTokens: number
   constructor(
     readonly client: Core, readonly sid: string, readonly face: string,
-    readonly as?: string, readonly log: (line: string) => void = () => {},
+    readonly author?: string, readonly log: (line: string) => void = () => {},
     readonly decisionModel: string = DECISION_MODEL, readonly conditionModel: string = CONDITION_MODEL,
     budget: Budget = {}, readonly options?: RequestOptions,
     /** Parts the caller chose: sent in place of the keys of each call. */
@@ -356,8 +364,9 @@ export class Loop {
     return this.state(`/items/${seg(key)}`)
   }
 
+  /** Who writes, on every POST and PATCH body. */
   private by(): Record<string, string> {
-    return this.as ? {as: this.as} : {}
+    return this.author ? {author: this.author} : {}
   }
 
   async send(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', p: string,
@@ -583,7 +592,7 @@ export class Loop {
     return [kept, opts.filter((o) => !kept.includes(o)).map((o) => o.name)]
   }
 
-  /** The questions to put to the human, and a decision picks one. */
+  /** The questions to put to an authority, and a decision picks one. */
   async question(key: string, also: string[] = []): Promise<string> {
     const q = fill(AWAIT_QUESTION, {P: key, who: WHO})
     const deps = [key, ...also]
@@ -597,14 +606,14 @@ export class Loop {
     return asked(best)
   }
 
-  /** Change a premise (PATCH .../items/{key}). A `note` is a message item about it (under its new key when renamed). */
+  /** Change a premise (PATCH .../items/{key}). A `message` is an agent's message item about it (under its new key when renamed). */
   async edit(key: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const {note, ...rest} = body
+    const {message, ...rest} = body
     let out: Record<string, unknown> = {}
     if (Object.keys(rest).length) out = await this.send('PATCH', this.item(key), {body: {...rest, ...this.by()}})
-    if (typeof note === 'string' && note) {
-      out = await this.send('POST', this.state('/items'), {body: {type: 'message', role: 'assistant', content: note,
-        about: [typeof rest.to === 'string' ? rest.to : key], ...this.by()}})
+    if (typeof message === 'string' && message) {
+      out = await this.send('POST', this.state('/items'), {body: {type: 'message', role: 'assistant', content: message,
+        about: [typeof rest.key === 'string' ? rest.key : key], ...this.by()}})
     }
     return out
   }
@@ -614,8 +623,9 @@ export class Loop {
     return this.send('POST', this.state('/items'), {body: {type: 'premise', ...body, ...this.by()}})
   }
 
+  /** The delete route takes the writer as `as` only: its query has no `author`. */
   async remove(key: string): Promise<Record<string, unknown>> {
-    return this.send('DELETE', this.item(key), {params: this.by()})
+    return this.send('DELETE', this.item(key), {params: this.author ? {as: this.author} : {}})
   }
 
   /** The premises that best match `text`, by meaning: [[key, score]], best first. */
@@ -626,9 +636,10 @@ export class Loop {
     return ((d.matches as Array<{key: string; score: number}>) ?? []).map((m) => [m.key, m.score])
   }
 
-  async awaitHuman(key: string, also: string[] = []): Promise<string> {
+  /** The premise awaits an authority, and the question put to them is a message about it. */
+  async awaitAuthority(key: string, also: string[] = []): Promise<string> {
     const q = await this.question(key, also)
-    await this.edit(key, {await: 'human', note: q})
+    await this.edit(key, {await: 'authority', message: q})
     return q
   }
 
@@ -662,18 +673,18 @@ export async function refine(L: Loop, key: string): Promise<string[]> {
   const n = P.get(key)
   if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
   if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: it is a leaf, settled by its runs (state:edit --status --tested)`)
-  if (n.role === null && n.origin === 'human') throw new HwAPIError(422, `"${key}" is the human's word, an axiom: nothing refines it`)
+  if (isFact(n)) throw new HwAPIError(422, `"${key}" is a fact, stated by an authority: nothing refines it`)
   if (n.refinement === 'incomplete' && n.op === 'and' && n.children.length > 0) return recheck(L, key, P)
   // a premise already refined one way keeps its one operator: no needs decision, the same kind again
   if (n.op === 'and') return refineAnd(L, key)
   if (n.op === 'or') return refineOr(L, key)
   const [kind, p] = await L.kind(key)
-  L.log(`"${key}" needs ${({and: 'an AND-refinement', or: 'an OR-refinement', test: 'one test', human: 'the human'})[kind]} (p ${round(p)}).`)
+  L.log(`"${key}" needs ${({and: 'an AND-refinement', or: 'an OR-refinement', test: 'one test', human: 'an authority'})[kind]} (p ${round(p)}).`)
   if (kind === 'and') return refineAnd(L, key)
   if (kind === 'or') return refineOr(L, key)
   if (kind === 'test') return refineTest(L, key, P)
-  const q = await L.awaitHuman(key)
-  return [`Only the human can settle "${key}": it awaits their answer to: ${q}`]
+  const q = await L.awaitAuthority(key)
+  return [`Only an authority can settle "${key}": it awaits their answer to: ${q}`]
 }
 
 /** A p the decision model sent: a finite number in [0, 1], or undefined for none. */
@@ -704,8 +715,8 @@ async function refineAnd(L: Loop, key: string): Promise<string[]> {
   for (const c of [...w.new, ...gap.added]) {
     const [ck, cp] = await L.kind(c)
     if (ck === 'human') {
-      const q = await L.awaitHuman(c)
-      out.push(`Only the human can settle "${c}" (p ${round(cp)}): it awaits their answer to: ${q}`)
+      const q = await L.awaitAuthority(c)
+      out.push(`Only an authority can settle "${c}" (p ${round(cp)}): it awaits their answer to: ${q}`)
     } else if (ck === 'or') {
       out.push(`"${c}" needs alternatives (state:refine "${c}").`)
     }
@@ -753,15 +764,15 @@ async function refineOr(L: Loop, key: string): Promise<string[]> {
 }
 
 /** A decision ranks the candidates: the top one is next to try, and its tests settle it. With
- * `awaitOnTie` (refine's meanings, where which meaning is meant is the human's to say), no clear winner
- * makes the premise await the human. */
+ * `awaitOnTie` (refine's meanings, where which meaning is meant is an authority's to say), no clear winner
+ * makes the premise await an authority. */
 export async function rank(L: Loop, key: string, awaitOnTie = false): Promise<string[]> {
   const probs = (await L.weigh(key)).weights
   const order = byP(probs)
   const out = [`Ranked: ${order.map((k) => `"${k}" (p ${round(probs.get(k)!)})`).join(', ')}.`]
   if (awaitOnTie && !clearWinner(probs)) {
-    const q = await L.awaitHuman(key)
-    out.push(`No candidate is clearly ahead, so only the human can settle which is meant: "${key}" awaits their answer to: ${q}`)
+    const q = await L.awaitAuthority(key)
+    out.push(`No candidate is clearly ahead, so only an authority can settle which is meant: "${key}" awaits their answer to: ${q}`)
   }
   return out
 }
@@ -797,7 +808,7 @@ async function refineTest(L: Loop, key: string, P: Map<string, Premise>): Promis
   }
   let tk = name
   for (let i = 2; P.has(tk); i++) tk = `${name} (${i})`
-  await L.add({key: tk, value: desc, description: `the test of ${key}`, role: 'test', and: key, ...(ins.length ? {on: ins} : {})})
+  await L.add({key: tk, value: desc, description: `the test of ${key}`, kind: 'test', and: key, ...(ins.length ? {reads: ins} : {})})
   await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
   return [`"${key}" is settled by one test, "${tk}": ${desc}`,
     ins.length ? `It reads ${ins.map((x) => `"${x}"`).join(', ')}.` : 'It reads no premise of this state.',
@@ -834,17 +845,18 @@ function ancestors(P: Map<string, Premise>, k: string): string[] {
 async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<string[]> {
   const out: string[] = []
   const now = String(P.get(key)!.value ?? '')
-  // only what the agent wrote is cut: never a test, the human's word or what they said, or a
+  // only what the agent wrote is cut: never a test, an authority's word or what they said, or a
   // sub-goal that has its own refinement
-  const human = (c: string) => P.get(c)!.origin === 'human' || (P.get(c)!.messages ?? []).some((m) => m.author === 'human' || m.role === 'user')
-  const kids = P.get(key)!.children.filter((c) => P.get(c) && P.get(c)!.role !== 'test' && !human(c) && P.get(c)!.children.length === 0)
+  const authority = (c: string) => isFact(P.get(c)!) || AUTHORITY.has(String(P.get(c)!.origin)) ||
+    (P.get(c)!.messages ?? []).some((m) => AUTHORITY.has(m.author) || m.role === 'user')
+  const kids = P.get(key)!.children.filter((c) => P.get(c) && P.get(c)!.role !== 'test' && !authority(c) && P.get(c)!.children.length === 0)
   if (kids.length) {
     const still = await L.predicates(kids.map((c) => fill(RECHECK, {P: key, new: now, k: c, v: String(P.get(c)!.value ?? '')})), [key, ...kids])
     for (const [i, c] of kids.entries()) {
       if (1 - still[i] < AT) continue
       const shared = [...P.values()].some((p) => p.key !== key && (p.children.includes(c) || p.on.includes(c)))
       if (shared) {
-        await L.edit(key, {note: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
+        await L.edit(key, {message: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
         out.push(`"${c}" may no longer be needed, but other premises rest on it, so it stays (noted).`)
       } else {
         await L.remove(c)
@@ -862,7 +874,7 @@ async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<s
 // ---- state:refine -r ------------------------------------------------------------------------
 
 /** state:refine -r : breadth first from `root`, down to `depth` levels below it. A
- * branch stops at a test, the human's fact or an await; on an OR premise only its next candidate
+ * branch stops at a test, a fact or an await; on an OR premise only its next candidate
  * (the highest p not refuted) is refined. A premise already refined is not refined again: its
  * children are visited. `depth` Infinity: no limit. -> {refined, awaits, beyond: the premises the
  * depth limit left unrefined, when it stopped the walk before every branch ended}. */
@@ -918,5 +930,5 @@ export async function refineTree(L: Loop, root: string, depth: number, log: (lin
 }
 
 function stops(n: Premise): boolean {
-  return n.role === 'test' || (n.role === null && n.origin === 'human') || Boolean(n.await)
+  return n.role === 'test' || isFact(n) || Boolean(n.await)
 }

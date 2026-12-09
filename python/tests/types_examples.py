@@ -42,7 +42,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.states.delete(s.id)
 
     # states
-    hw.states.items.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
+    hw.states.items.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "kind": "goal"})
     one: StateReply = hw.states.items.add(s.id, {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"})
     many: StateReply = hw.states.items.add(
         s.id,
@@ -67,9 +67,12 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     warned: list[str] | None = w.warnings
     hw.states.items.edit(s.id, "d", {"role": None, "origin": None, "touches": None})
     hw.states.fork(s.id, name="plan B")
-    hw.states.claim(s.id, key="the dinner is planned", agent="planner", ttl_seconds=600)
-    hw.states.release(s.id, key="the dinner is planned", agent="planner")
-    hw.states.release_all(s.id, agent="planner")
+    hw.states.claim(s.id, key="the dinner is planned", author="planner", ttl_seconds=600)
+    hw.states.release(s.id, key="the dinner is planned", author="planner")
+    hw.states.release_all(s.id, author="planner")
+    hw.states.items.edit(s.id, "the guests", {"kind": "fact", "said": "msg_1", "note": "a remark", "context": [{"id": "dec_1"}, {"type": "note", "text": "t"}], "await": "authority", "author": "planner"})
+    now = w.reading.status if w.reading is not None else None
+    assert now in (None, "verified", "refuted", "open")
     r = hw.states.refine(s.id, "the dinner is planned", face="@editor")
     lines: list[str] = r.result
     hw.states.choices(s.id, "the menu", face="@editor", rank=True)

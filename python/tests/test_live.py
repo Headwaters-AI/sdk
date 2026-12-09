@@ -231,7 +231,7 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
     # a key with a slash goes in the path, encoded
     hw.states.items.add(s.id, {"key": "renewals/annual", "value": "annual plans only", "and": "processor move broke renewals"})
     slashed = hw.states.items.edit(s.id, "renewals/annual", {"status": "verified", "evidence": "logs"})
-    assert slashed.item is not None and slashed.item.key == "renewals/annual"
+    assert slashed.reading is not None and slashed.reading.key == "renewals/annual"
 
     # weighted edges: an or parent whose children's p do not sum to 1 is a warning, never a refusal
     weighted = hw.states.items.edit(s.id, "processor move broke renewals", {"p": 0.7, "why": "the dates line up"})
@@ -240,11 +240,11 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
     hw.states.items.edit(s.id, "pricing change scared renewals", {"p": 0.3, "on": [{"key": "processor move broke renewals", "p": 0.5}], "touches": ["billing"]})
     assert "started from the Python SDK smoke test" in hw.states.items.text(s.id, key="goal", up=True)
 
-    claim = hw.states.claim(s.id, key="processor move broke renewals", agent="sdk-py-smoke", ttl_seconds=60)
+    claim = hw.states.claim(s.id, key="processor move broke renewals", author="sdk-py-smoke", ttl_seconds=60)
     assert claim.object == "state.reply"
-    hw.states.release(s.id, key="processor move broke renewals", agent="sdk-py-smoke")
-    hw.states.claim(s.id, key="processor move broke renewals", agent="sdk-py-smoke", ttl_seconds=60)
-    released = hw.states.release_all(s.id, agent="sdk-py-smoke")
+    hw.states.release(s.id, key="processor move broke renewals", author="sdk-py-smoke")
+    hw.states.claim(s.id, key="processor move broke renewals", author="sdk-py-smoke", ttl_seconds=60)
+    released = hw.states.release_all(s.id, author="sdk-py-smoke")
     LOG["release_all"] = released.released
     assert released.object == "state.reply"
 

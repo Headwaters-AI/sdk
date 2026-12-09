@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import re
+
 from typing import Any, Awaitable, Callable, Mapping, Optional, Sequence, Union, cast
 
 from .._causal import MAX_KEYS, MAX_QUERY_CHARS, check_key
 from .._errors import HeadwatersError
 from .._model import as_face
 from .._shared import Req, RequestOptions, as_model, drop_none, seg
-from .._texts import DEFAULT_MAX_CALLS, named, strip_options
+from .._texts import DEFAULT_MAX_CALLS, is_fact, named, strip_options
 from ..types import (
     GoalParams,
     HistoryItem,
@@ -70,6 +72,49 @@ def _check_premise(item: Mapping[str, Any]) -> None:
         raise ValueError("kind replaces role and origin: send kind alone (goal, condition, fact or test).")
 
 
+#: A log item id (msg_..., dec_..., cho_..., opt_..., a tool result's): what a ``context`` entry references.
+_LOG_ID = re.compile(r"^[a-z]{2,4}_[A-Za-z0-9_-]+$")
+
+
+def _one(new: Optional[str], old: Optional[str], new_name: str, old_name: str) -> Optional[str]:
+    """One name for one field: ``new``, or ``old``, its older name; a ValueError when both differ."""
+    if new is not None and old is not None and new != old:
+        raise ValueError(f"{new_name} and {old_name} both name who writes: send {new_name} alone ({old_name} is its older name).")
+    return new if new is not None else old
+
+
+def _current(item: Mapping[str, Any]) -> dict[str, Any]:
+    """An item as it is sent, under the current names (#2404): ``author`` for ``as``,
+    ``authority`` for ``human`` in ``await`` and ``origin``, ``kind`` for a lone ``role``, and
+    ``context`` typed: an id as ``{"id"}``, free text as ``{"type": "note", "text"}``."""
+    out = dict(item)
+    if "as" in out:
+        out["author"] = _one(out.get("author"), out.pop("as"), "author", "as")
+    # a message's role is user or assistant: only a premise's is the older name of kind
+    t = out.get("type")
+    if not (t == "premise" or (t is None and not ("content" in out and "key" not in out))):
+        return out
+    if out.get("await") == "human":
+        out["await"] = "authority"
+    if out.get("origin") == "human":
+        out["origin"] = "authority"
+    if out.get("role") is not None and "origin" not in out and "kind" not in out:
+        out["kind"] = out.pop("role")
+    ctx = out.get("context")
+    if isinstance(ctx, list):
+        out["context"] = [
+            c if not isinstance(c, str) else {"id": c.strip()} if _LOG_ID.match(c.strip()) else {"type": "note", "text": c} for c in ctx
+        ]
+    return out
+
+
+def _edit_body(edit: Mapping[str, Any]) -> dict[str, Any]:
+    """A premise edit under the current names: as ``_current`` sends a premise, with no ``type``."""
+    out = _current({**edit, "type": "premise"})
+    out.pop("type", None)
+    return out
+
+
 def _parts_query(parts: Mapping[str, Any]) -> dict[str, Any]:
     """The query of a parts read, only what is set: the server refuses a parameter it does not take."""
     keys = parts.get("keys")
@@ -105,31 +150,37 @@ class AsyncItems:
         for i in [item] if isinstance(item, Mapping) else item:
             _check_premise(i)
         path = self._core.state_path(state_id, "/items")
-        body: Any = drop_none(item) if isinstance(item, Mapping) else {"items": [drop_none(i) for i in item]}
+        body: Any = drop_none(_current(item)) if isinstance(item, Mapping) else {"items": [drop_none(_current(i)) for i in item]}
         return as_model(StateReply, await self._core.request(Req("POST", path, body=body, options=options)))
 
     async def edit(
         self, state_id: str, key: str, edit: PremiseEdit, *, options: Optional[RequestOptions] = None
     ) -> StateReply:
         """Change one premise: a new value, a status, a test's run, its parent and the edge's
-        weight (``p``, ``decision``, ``why``), its role, origin or ``touches``. A field set to
-        ``None`` is sent as null, which clears it. Only premises are edited; a 404 when there is
-        none with the key. A note is a message item: ``add(id, {"type": "message", "role":
-        "assistant", "content": ..., "about": key})``."""
+        weight (``p``, ``decision``, ``why``), its kind or ``touches``, or a ``note`` (free text
+        it was changed from, kept in its context). A field set to ``None`` is sent as null, which
+        clears it. Only premises are edited; a 404 when there is none with the key."""
         check_key(key)
         check_key(edit.get("key"))
         _check_premise({**edit, "type": "premise", "key": None})
         path = self._core.state_path(state_id, f"/items/{seg(key)}")
-        return as_model(StateReply, await self._core.request(Req("PATCH", path, body=dict(edit), options=options)))
+        return as_model(StateReply, await self._core.request(Req("PATCH", path, body=_edit_body(edit), options=options)))
 
     async def delete(
-        self, state_id: str, key: str, *, as_: Optional[str] = None, options: Optional[RequestOptions] = None
+        self,
+        state_id: str,
+        key: str,
+        *,
+        author: Optional[str] = None,
+        as_: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
     ) -> StateReply:
         """Remove a premise and its edges (the history keeps them). Nothing cascades.
-        ``as_`` is sent as ``as``: who writes."""
+        ``author``: who deletes, needed inside a branch they claimed (the route's query names it
+        ``as``). ``as_`` is its older name."""
         check_key(key)
         path = self._core.state_path(state_id, f"/items/{seg(key)}")
-        return as_model(StateReply, await self._core.request(Req("DELETE", path, query={"as": as_}, options=options)))
+        return as_model(StateReply, await self._core.request(Req("DELETE", path, query={"as": _one(author, as_, "author", "as_")}, options=options)))
 
     async def get(
         self,
@@ -179,7 +230,7 @@ class AsyncItems:
         options: Optional[RequestOptions] = None,
     ) -> str:
         """The state as a model reads it (``get`` with format context): each premise with its
-        role, status and what it says, then the messages about them. What to send a model as
+        kind, status and what it says, then the messages about them. What to send a model as
         the situation: whole, or one branch."""
         got = await self.get(state_id, format="context", key=key, depth=depth, up=up, query=query, all=all, options=options)
         return got.text or ""
@@ -214,7 +265,7 @@ class AsyncStates:
         if goal is None:
             return state
         g: dict[str, Any] = {"key": "goal", "value": goal} if isinstance(goal, str) else dict(cast(Mapping[str, Any], goal))
-        item = cast(ItemInput, {"type": "premise", **g, "value": g.get("value", g["key"]), "role": "goal"})
+        item = cast(ItemInput, {"type": "premise", **g, "value": g.get("value", g["key"]), "kind": "goal"})
         try:
             reply = await self.items.add(state.id, item, options=options)
         except Exception:
@@ -367,29 +418,44 @@ class AsyncStates:
         state_id: str,
         *,
         key: str,
-        agent: str,
+        author: Optional[str] = None,
         ttl_seconds: Optional[int] = None,
+        agent: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateReply:
-        """``agent`` claims the branch of ``key`` for ``ttl_seconds`` (default 30 minutes).
-        Claiming again renews it."""
-        body = drop_none({"key": key, "agent": agent, "ttl_seconds": ttl_seconds})
+        """``author`` claims the branch of ``key`` for ``ttl_seconds`` (default 30 minutes).
+        Claiming again renews it. ``agent`` is its older name."""
+        who = _one(author, agent, "author", "agent")
+        if who is None:
+            raise ValueError("claim needs author: who holds the claim.")
+        body = drop_none({"key": key, "author": who, "ttl_seconds": ttl_seconds})
         return as_model(StateReply, await self._core.request(Req("POST", self._core.state_path(state_id, "/claim"), body=body, options=options)))
 
     async def release(
-        self, state_id: str, *, key: str, agent: Optional[str] = None, options: Optional[RequestOptions] = None
+        self,
+        state_id: str,
+        *,
+        key: str,
+        author: Optional[str] = None,
+        agent: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
     ) -> StateReply:
-        """Release the claims on ``key`` (only ``agent``'s, when given)."""
-        body = drop_none({"key": key, "agent": agent})
+        """Release the claims on ``key`` (only ``author``'s, when given; ``agent`` is its older name)."""
+        body = drop_none({"key": key, "author": _one(author, agent, "author", "agent")})
         return as_model(StateReply, await self._core.request(Req("POST", self._core.state_path(state_id, "/release"), body=body, options=options)))
 
     async def release_all(
-        self, state_id: str, *, agent: Optional[str] = None, options: Optional[RequestOptions] = None
+        self,
+        state_id: str,
+        *,
+        author: Optional[str] = None,
+        agent: Optional[str] = None,
+        options: Optional[RequestOptions] = None,
     ) -> StateReply:
-        """Release every claim ``agent`` holds in the state (default: the client's ``agent``).
-        POST .../release-all."""
-        a = agent or self._core.agent
-        body = {"agent": a} if a else {}
+        """Release every claim ``author`` holds in the state (default: the client's ``agent``;
+        ``agent=`` here is the older name of ``author``). POST .../release-all."""
+        a = _one(author, agent, "author", "agent") or self._core.agent
+        body = {"author": a} if a else {}
         return as_model(
             StateReply, await self._core.request(Req("POST", self._core.state_path(state_id, "/release-all"), body=body, options=options))
         )
@@ -400,6 +466,7 @@ class AsyncStates:
         key: str,
         *,
         face: str,
+        author: Optional[str] = None,
         as_: Optional[str] = None,
         recursive: bool = False,
         depth: Optional[int] = 3,
@@ -412,7 +479,7 @@ class AsyncStates:
         options: Optional[RequestOptions] = None,
     ) -> RefineResult:
         """Refine a premise with a face, as ``hwai state:refine`` does: a decision judges what
-        it needs (AND conditions, OR meanings, one test, or the human), and the loop writes one
+        it needs (AND conditions, OR meanings, one test, or an authority), and the loop writes one
         tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit). Each
         model call names the state as its causal state (the premises it is about and what
         relates to them, or ``parts``), and the server writes what it proposed and decided into
@@ -434,7 +501,7 @@ class AsyncStates:
             if on_step is not None:
                 on_step(line)
 
-        L = AsyncLoop(self._core, state_id, as_face(face), as_, log, decision_model, condition_model, max_calls, max_tokens, options, parts)
+        L = AsyncLoop(self._core, state_id, as_face(face), _one(author, as_, "author", "as_"), log, decision_model, condition_model, max_calls, max_tokens, options, parts)
         if recursive:
             tree: tuple[list[str], list[str], list[str]] = ([], [], [])
 
@@ -458,6 +525,7 @@ class AsyncStates:
         question: Optional[str] = None,
         max: Optional[int] = None,
         rank: bool = False,
+        author: Optional[str] = None,
         as_: Optional[str] = None,
         on_step: Optional[OnStep] = None,
         max_calls: Optional[int] = DEFAULT_MAX_CALLS,
@@ -476,7 +544,7 @@ class AsyncStates:
             if on_step is not None:
                 on_step(line)
 
-        L = AsyncLoop(self._core, state_id, as_face(face), as_, log, None, None, max_calls, max_tokens, options, parts)
+        L = AsyncLoop(self._core, state_id, as_face(face), _one(author, as_, "author", "as_"), log, None, None, max_calls, max_tokens, options, parts)
 
         async def go() -> list[str]:
             n = (await L.premises()).get(key)
@@ -484,8 +552,8 @@ class AsyncStates:
                 raise HeadwatersError(404, f'no premise "{key}" in this state')
             if n.get("role") == "test":
                 raise HeadwatersError(422, f'"{key}" is a test: a test has no alternatives; it is settled by its status')
-            if n.get("role") is None and n.get("origin") == "human":
-                raise HeadwatersError(422, f'"{key}" is the human\'s word, an axiom: it has no alternatives')
+            if is_fact(n):
+                raise HeadwatersError(422, f'"{key}" is a fact, stated by an authority: it has no alternatives')
             if n.get("op") == "and":
                 raise HeadwatersError(422, f'"{key}" is an AND premise: a premise has one operator, so it takes no OR child')
             out: list[str] = []
@@ -513,6 +581,7 @@ class AsyncStates:
         key: str,
         *,
         face: str,
+        author: Optional[str] = None,
         as_: Optional[str] = None,
         max_calls: Optional[int] = DEFAULT_MAX_CALLS,
         max_tokens: Optional[int] = None,
@@ -524,7 +593,7 @@ class AsyncStates:
         it. The p says which to try first; it never prunes. Billed, bounded and reported as
         ``refine`` is."""
         check_key(key)
-        L = AsyncLoop(self._core, state_id, as_face(face), as_, max_calls=max_calls, max_tokens=max_tokens, options=options, parts=parts)
+        L = AsyncLoop(self._core, state_id, as_face(face), _one(author, as_, "author", "as_"), max_calls=max_calls, max_tokens=max_tokens, options=options, parts=parts)
 
         async def go() -> list[str]:
             return await _rank(L, key)

@@ -33,9 +33,11 @@ const cases: Case[] = [
   {name: 'states.history', call: (hw) => hw.states.history(S).then((p) => p), method: 'GET', path: `/v1/states/${S}/history`, query: {order: 'asc', limit: '100'}, replies: [json({data: [], has_more: false})]},
   {name: 'states.history desc', call: (hw) => hw.states.history(S, {order: 'desc', limit: 5}).then((p) => p), method: 'GET', path: `/v1/states/${S}/history`, query: {order: 'desc', limit: '5'}, replies: [json({data: [], has_more: false})]},
   {name: 'states.fork', call: (hw) => hw.states.fork(S, {at: 'itm_9', name: 'copy'}), method: 'POST', path: `/v1/states/${S}/fork`, body: {at: 'itm_9', name: 'copy'}},
-  {name: 'states.claim', call: (hw) => hw.states.claim(S, {key: 'goal', agent: 'ada', ttl_seconds: 60}), method: 'POST', path: `/v1/states/${S}/claim`, body: {key: 'goal', agent: 'ada', ttl_seconds: 60}, replies: [json(reply)]},
+  {name: 'states.claim', call: (hw) => hw.states.claim(S, {key: 'goal', author: 'ada', ttl_seconds: 60}), method: 'POST', path: `/v1/states/${S}/claim`, body: {key: 'goal', author: 'ada', ttl_seconds: 60}, replies: [json(reply)]},
+  {name: 'states.claim, agent (the older name) is sent as author', call: (hw) => hw.states.claim(S, {key: 'goal', agent: 'ada'}), method: 'POST', path: `/v1/states/${S}/claim`, body: {key: 'goal', author: 'ada'}, replies: [json(reply)]},
+  {name: 'states.release', call: (hw) => hw.states.release(S, {key: 'goal', author: 'ada'}), method: 'POST', path: `/v1/states/${S}/release`, body: {key: 'goal', author: 'ada'}, replies: [json(reply)]},
   {name: 'states.release', call: (hw) => hw.states.release(S, {key: 'goal'}), method: 'POST', path: `/v1/states/${S}/release`, body: {key: 'goal'}, replies: [json(reply)]},
-  {name: 'states.releaseAll', call: (hw) => hw.states.releaseAll(S, {agent: 'ada'}), method: 'POST', path: `/v1/states/${S}/release-all`, body: {agent: 'ada'}, replies: [json(reply)]},
+  {name: 'states.releaseAll', call: (hw) => hw.states.releaseAll(S, {author: 'ada'}), method: 'POST', path: `/v1/states/${S}/release-all`, body: {author: 'ada'}, replies: [json(reply)]},
   {name: 'states.releaseAll, the header names the agent', call: (hw) => hw.states.releaseAll(S), method: 'POST', path: `/v1/states/${S}/release-all`, body: {}, replies: [json(reply)]},
   {name: 'items.add a premise', call: (hw) => hw.states.items.add(S, {key: 'renewals broke', value: 'after the move', or: 'goal', on: undefined}), method: 'POST', path: `/v1/states/${S}/items`, body: {key: 'renewals broke', value: 'after the move', or: 'goal'}, replies: [json(reply)]},
   {
@@ -62,8 +64,11 @@ const cases: Case[] = [
     replies: [json(reply)],
   },
   {name: 'items.edit, the key in the path', call: (hw) => hw.states.items.edit(S, 'a/b c', {status: 'verified', evidence: 'logs'}), method: 'PATCH', path: `/v1/states/${S}/items/a%2Fb%20c`, body: {status: 'verified', evidence: 'logs'}, replies: [json(reply)]},
-  {name: 'items.edit role, origin, touches', call: (hw) => hw.states.items.edit(S, 'goal', {role: null, origin: 'human', touches: null, p: 0.5}), method: 'PATCH', path: `/v1/states/${S}/items/goal`, body: {role: null, origin: 'human', touches: null, p: 0.5}, replies: [json(reply)]},
-  {name: 'items.delete', call: (hw) => hw.states.items.delete(S, 'old key', {as: 'ada'}), method: 'DELETE', path: `/v1/states/${S}/items/old%20key`, query: {as: 'ada'}, body: undefined, replies: [json(reply)]},
+  {name: 'items.edit role, origin (human sent as authority), touches', call: (hw) => hw.states.items.edit(S, 'goal', {role: null, origin: 'human', touches: null, p: 0.5}), method: 'PATCH', path: `/v1/states/${S}/items/goal`, body: {role: null, origin: 'authority', touches: null, p: 0.5}, replies: [json(reply)]},
+  {name: 'items.edit: as and await human are sent as author and authority; a note; context typed', call: (hw) => hw.states.items.edit(S, 'goal', {await: 'human', as: 'ada', note: 'a remark', context: ['msg_h1', 'free text', {id: 'dec_1'}]}), method: 'PATCH', path: `/v1/states/${S}/items/goal`,
+    body: {await: 'authority', author: 'ada', note: 'a remark', context: [{id: 'msg_h1'}, {type: 'note', text: 'free text'}, {id: 'dec_1'}]}, replies: [json(reply)]},
+  {name: 'items.add: a lone role is sent as kind, as as author', call: (hw) => hw.states.items.add(S, {key: 't', value: 'x', role: 'test', as: 'ada'}), method: 'POST', path: `/v1/states/${S}/items`, body: {key: 't', value: 'x', kind: 'test', author: 'ada'}, replies: [json(reply)]},
+  {name: 'items.delete', call: (hw) => hw.states.items.delete(S, 'old key', {author: 'ada'}), method: 'DELETE', path: `/v1/states/${S}/items/old%20key`, query: {as: 'ada'}, body: undefined, replies: [json(reply)]},
   {name: 'items.get', call: (hw) => hw.states.items.get(S), method: 'GET', path: `/v1/states/${S}/items`, query: {}},
   {name: 'items.get a branch as json', call: (hw) => hw.states.items.get(S, {key: 'goal', depth: 2, format: 'json', all: true}), method: 'GET', path: `/v1/states/${S}/items`, query: {key: 'goal', depth: '2', format: 'json', all: 'true'}},
   {name: 'items.get a search', call: (hw) => hw.states.items.get(S, {query: 'renewals', up: true, key: 'goal'}), method: 'GET', path: `/v1/states/${S}/items`, query: {query: 'renewals', up: 'true', key: 'goal'}},
@@ -168,7 +173,7 @@ describe('requests that take more than one call', () => {
     expect(s.goal?.text).toBe('ok')
     expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['POST /v1/states', `POST /v1/states/${S}/items`])
     expect(sent[0].body).toEqual({})
-    expect(sent[1].body).toEqual({type: 'premise', key: 'goal', value: 'Find why churn jumped in October', role: 'goal'})
+    expect(sent[1].body).toEqual({type: 'premise', key: 'goal', value: 'Find why churn jumped in October', kind: 'goal'})
   })
 
   it('states.create closes the state when its goal is refused, so no state is left without an id', async () => {
@@ -397,7 +402,7 @@ describe('requests that take more than one call', () => {
   it('releaseAll defaults to the client agent', async () => {
     const {hw, sent} = mock([json(reply)], {agent: 'ada-9'})
     await hw.states.releaseAll(S)
-    expect(sent[0].body).toEqual({agent: 'ada-9'})
+    expect(sent[0].body).toEqual({author: 'ada-9'})
   })
 
   it('defaultHeaders go on every request, and cannot replace the key', async () => {

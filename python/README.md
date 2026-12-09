@@ -52,21 +52,22 @@ asyncio.run(main())
 
 A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
 
-An item is a dict, because some of its keys (`and`, `or`, `as`, `await`) are Python keywords. Where a method takes one of those as an argument, it is spelled with a trailing underscore (`as_`).
+An item is a dict, because some of its keys (`and`, `or`, `await`) are Python keywords.
 
 ```python
 s = hw.states.create()                                     # or goal="...", name="...", description="..."
-hw.states.items.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "role": "goal"})
+hw.states.items.add(s.id, {"key": "the dinner is planned", "value": "A dinner for six", "kind": "goal"})
 hw.states.items.add(s.id, [                                # up to 20 in one write, all or none
-    {"key": "the guests", "value": "Six, one vegan", "and": "the dinner is planned"},
+    {"key": "the guests", "value": "Six, one vegan", "kind": "fact", "said": "Six of us, one vegan.", "and": "the dinner is planned"},
     {"key": "the menu", "value": "What to cook", "and": "the dinner is planned"},
-    {"key": "pasta", "value": "Pasta primavera", "or": "the menu", "p": 0.6, "why": "easy to make vegan", "on": ["the guests"]},
-    {"key": "curry", "value": "A vegetable curry", "or": "the menu", "p": 0.4, "on": [{"key": "the guests", "p": 0.8}]},
+    {"key": "pasta", "value": "Pasta primavera", "or": "the menu", "p": 0.6, "why": "easy to make vegan", "note": "the guests asked for it"},
+    {"key": "curry", "value": "A vegetable curry", "or": "the menu", "p": 0.4},
+    {"key": "each dish is vegan", "value": "Passes if no dish has animal products", "kind": "test", "and": "the menu", "reads": ["the guests"]},
 ])
 hw.states.items.add(s.id, {"type": "message", "role": "assistant", "content": "Saturday works best", "about": "the dinner is planned"})
 hw.states.items.add(s.id, {"type": "decision", "question": "Which dish?", "options": ["pasta", "curry"], "chosen": "pasta",
                            "p": {"pasta": 0.7, "curry": 0.3}, "depends_on": ["the guests"]})
-hw.states.items.edit(s.id, "the guests", {"status": "verified", "evidence": "confirmed by email"})
+hw.states.items.edit(s.id, "each dish is vegan", {"status": "verified", "note": "checked each recipe"})
 hw.states.items.delete(s.id, "curry")
 
 hw.states.items.get(s.id)                                  # text; format="context" | "json" | "problog" | "dot"
@@ -76,9 +77,9 @@ hw.states.items.context(s.id, key="the menu", up=True)    # the outline a model 
 hw.states.get(s.id, keys=["the menu"], log=True, limit=20)  # parts: graph, log, query, keys, synopsis; at: as it stood after an entry
 hw.states.input(s.id, keys=["the menu"])                   # the exact text a model reads for those parts
 hw.states.synopsis(s.id)
-hw.states.claim(s.id, key="the dinner is planned", agent="planner", ttl_seconds=600)
-hw.states.release(s.id, key="the dinner is planned", agent="planner")
-hw.states.release_all(s.id, agent="planner")               # every claim the agent holds
+hw.states.claim(s.id, key="the dinner is planned", author="planner", ttl_seconds=600)
+hw.states.release(s.id, key="the dinner is planned", author="planner")
+hw.states.release_all(s.id, author="planner")              # every claim the author holds
 
 hw.states.update(s.id, name="Dinner party", description="Planning a dinner for six")   # "" clears one
 hw.states.list(q="dinner friday").page()                  # your states, newest first; q: every word, name first
@@ -104,13 +105,13 @@ except HeadwatersError as err:
     print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
 ```
 
-An item is a `premise`, a `message` (`role` user for the human's words, assistant for the agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. An input in `on` is a key or an id of the state, plain or `{"key", "p", "decision", "why"}`. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision. In `items.edit`, a field set to `None` is sent as null, which clears it (`role`, `origin`, `touches`).
+An item is a `premise`, a `message` (`role` user for a user's words, assistant for an agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision. Every write takes `"author"`, who writes it, as a claim names it (`author=` on `refine`, `choices`, `rank`, `claim` and `delete`). In `items.edit`, a field set to `None` is sent as null, which clears it (`touches`, `complete`).
 
-A premise also takes `kind` (`goal`, `condition`, `fact` or `test`, in place of the older `role` and `origin`), `needs` (`{"and": [...]}`, `{"or": [...]}`, or the same as text, `'"a" & ("b" | "c")'`), a test's `reads`, and `context` (log item ids, or text); an edit takes `complete` and a new `key`. Its status is `verified`, `refuted` or `open`. A decision written with `"gate": True` is the client's own bookkeeping: it stays in the log, and a model that reads the log is never shown it. A key of only dots, or with `[[` or `]]`, is refused before any request.
+A premise takes `kind` (`goal`, `condition`, `fact` or `test`; a fact is stated by an authority, with their words in `said`), `needs` (`{"and": [...]}`, `{"or": [...]}`, or the same as text, `'"a" & ("b" | "c")'`), a test's `reads`, `context` (what it was written from: `{"id"}` for a log item, `{"type": "note", "text"}` for free text) and `note` (free text, kept in its context as a note); an edit takes `complete` and a new `key`. `await` is `authority`, `environment`, a test's key or `none`. The older names still work and are sent under the new ones: `"as"` and `as_=` (author), `"role"` (kind), `human` (authority), a plain string in `context`; a claim's `agent=` is sent as `author`. Its status is `verified`, `refuted` or `open`. A decision written with `"gate": True` is the client's own bookkeeping: it stays in the log, and a model that reads the log is never shown it. A key of only dots, or with `[[` or `]]`, is refused before any request.
 
-`refine`, `choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the premises, the notes and each candidate's `p`. Its yes or no checks are asked with the text a model reads for their keys (`states.input`) and written with `gate: true`. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent).
+`refine`, `choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the premises, its messages and each candidate's `p`, by `author`. A premise only an authority can settle awaits them, with the question to put to them as a message about it. Its yes or no checks are asked with the text a model reads for their keys (`states.input`) and written with `gate: true`. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent).
 
-A write answers a `StateReply` (`object="state.reply"`, `text`, ...), where `text` is the result and the trees' last lines. An add also answers `items` (each item written, as `get` shows it), an edit `item`; both answer `status_changes` (every status the write moved, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is raised as a `HeadwatersError` whose `body` is the server's reply.
+A write answers a `StateReply` (`object="state.reply"`, `text`, ...), where `text` is the result and the trees' last lines. A premise write answers `reading` (the premise as it reads now: `key`, `value`, `kind`, `status`, `needs`, `reads`, `complete`, `was`, `reopened`, `context`), and an add of several `readings`; an add also answers `items` (each record written with its id and `author`). Both answer `status_changes` (every status the write moved, each `{type, key | id, from, to, because}`, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is raised as a `HeadwatersError` whose `body` is the server's reply.
 
 Pass `agent=` to the client to name the agent writing: it goes on every request as `X-Headwaters-Agent`, the author of what a call writes to a state (a model call that names a causal state included), a claim records it, and `hw.states.release_all(id)` releases every claim it holds.
 

@@ -1,7 +1,7 @@
 import {Core, PagePromise, RequestOptions, seg} from '../core.js'
 import {HwAPIError, RefineSpent} from '../errors.js'
 import {asFace} from '../model.js'
-import {Budget, Loop, rank, refine, refineTree, stripOptions, named} from '../refine.js'
+import {Budget, Loop, isFact, rank, refine, refineTree, stripOptions, named} from '../refine.js'
 import {MAX_KEYS, MAX_QUERY_CHARS, checkKey} from '../causal.js'
 import type {CausalParts} from '../causal.js'
 import type {
@@ -43,6 +43,8 @@ export interface RefineOptions extends LoopBudget {
   /** The face that refines it: `@alias`, `@owner~alias`, or a composite. */
   face: string
   /** Who writes, as a claim names it. */
+  author?: string
+  /** @deprecated The older name of `author`. */
   as?: string
   /** Go on down the tree, breadth first. */
   recursive?: boolean
@@ -75,6 +77,51 @@ function checkPremise(item: Record<string, unknown>): void {
   if (item.kind !== undefined && (item.role !== undefined || item.origin !== undefined)) {
     throw new TypeError('kind replaces role and origin: send kind alone (goal, condition, fact or test).')
   }
+}
+
+/** A log item id (msg_..., dec_..., cho_..., opt_..., a tool result's): what a `context` entry references. */
+const LOG_ID = /^[a-z]{2,4}_[A-Za-z0-9_-]+$/
+
+/** `author`, or `as`, its older name: one name, or a TypeError when both are given and differ. */
+export function authorOf(p: {author?: string; as?: string}): string | undefined {
+  if (p.author !== undefined && p.as !== undefined && p.author !== p.as) {
+    throw new TypeError('author and as both name who writes: send author alone (as is its older name).')
+  }
+  return p.author ?? p.as
+}
+
+/**
+ * An item as it is sent, under the current names (#2404): `author` for `as`, `authority` for
+ * `human` in `await` and `origin`, `kind` for a lone `role`, and `context` typed: an id as
+ * `{id}`, free text as `{type: 'note', text}`.
+ */
+export function current(item: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {...item}
+  if (out.as !== undefined) {
+    out.author = authorOf(out as {author?: string; as?: string})
+    delete out.as
+  }
+  // a message's `role` is user or assistant: only a premise's is the older name of `kind`
+  const premise = out.type === 'premise' || (out.type === undefined && !(out.content !== undefined && out.key === undefined))
+  if (!premise) return out
+  if (out.await === 'human') out.await = 'authority'
+  if (out.origin === 'human') out.origin = 'authority'
+  if (out.role !== undefined && out.role !== null && out.origin === undefined && out.kind === undefined) {
+    out.kind = out.role
+    delete out.role
+  }
+  if (Array.isArray(out.context)) {
+    out.context = out.context.map((c) => (typeof c !== 'string' ? c : LOG_ID.test(c.trim()) ? {id: c.trim()} : {type: 'note', text: c}))
+  }
+  return out
+}
+
+/** Who holds a claim: `author`, or `agent`, its older name; a TypeError when both differ. */
+function holder(author?: string, agent?: string): string | undefined {
+  if (author !== undefined && agent !== undefined && author !== agent) {
+    throw new TypeError('author and agent both name who holds the claim: send author alone (agent is its older name).')
+  }
+  return author ?? agent
 }
 
 /** The query of a parts read, only what is set: the server refuses a parameter it does not take. */
@@ -119,27 +166,29 @@ export class Items {
    */
   async add(stateId: string, item: ItemInput | ItemInput[], options?: RequestOptions): Promise<StateReply> {
     for (const i of Array.isArray(item) ? item : [item]) checkPremise(i as Record<string, unknown>)
-    const body = Array.isArray(item) ? {items: item.map((i) => compact(i as Record<string, unknown>))} : compact(item as Record<string, unknown>)
+    const body = Array.isArray(item) ? {items: item.map((i) => compact(current(i as Record<string, unknown>)))} : compact(current(item as Record<string, unknown>))
     return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/items'), body, options})
   }
 
   /**
    * Change one premise: a new value, a status, a test's run, its parent and the edge's weight
-   * (`p`, `decision`, `why`), its role, origin or `touches`. Only premises are edited; a 404
-   * when there is none with the key. A note is a message item: `add(id, {type: 'message', role:
-   * 'assistant', content, about: key})`.
+   * (`p`, `decision`, `why`), its kind or `touches`, or a `note` (free text it was changed from,
+   * kept in its context). Only premises are edited; a 404 when there is none with the key.
    */
   async edit(stateId: string, key: string, edit: PremiseEdit, options?: RequestOptions): Promise<StateReply> {
     checkKey(key)
     checkKey(edit.key)
     checkPremise({type: 'premise', ...edit, key: undefined})
-    return this.core.request({method: 'PATCH', path: this.core.statePath(stateId, `/items/${seg(key)}`), body: compact(edit), options})
+    return this.core.request({method: 'PATCH', path: this.core.statePath(stateId, `/items/${seg(key)}`), body: compact(current(edit)), options})
   }
 
-  /** Remove a premise and its edges (the history keeps them). Nothing cascades. */
-  async delete(stateId: string, key: string, params: {as?: string} = {}, options?: RequestOptions): Promise<StateReply> {
+  /**
+   * Remove a premise and its edges (the history keeps them). Nothing cascades. `author`: who
+   * deletes, needed inside a branch they claimed (the route's query names it `as`).
+   */
+  async delete(stateId: string, key: string, params: {author?: string; /** @deprecated The older name of `author`. */ as?: string} = {}, options?: RequestOptions): Promise<StateReply> {
     checkKey(key)
-    return this.core.request({method: 'DELETE', path: this.core.statePath(stateId, `/items/${seg(key)}`), query: {as: params.as}, options})
+    return this.core.request({method: 'DELETE', path: this.core.statePath(stateId, `/items/${seg(key)}`), query: {as: authorOf(params)}, options})
   }
 
   /**
@@ -159,7 +208,7 @@ export class Items {
   }
 
   /**
-   * The state as a model reads it (`get` with format context): each premise with its role,
+   * The state as a model reads it (`get` with format context): each premise with its kind,
    * status and what it says, then the messages about them. What to send a model as the
    * situation: whole, or one branch.
    */
@@ -189,7 +238,7 @@ export class States {
     const g = typeof goal === 'string' ? {key: 'goal', value: goal} : goal
     let reply: StateReply
     try {
-      reply = await this.items.add(state.id, {type: 'premise', ...g, value: g.value ?? g.key, role: 'goal'}, options)
+      reply = await this.items.add(state.id, {type: 'premise', ...g, value: g.value ?? g.key, kind: 'goal'}, options)
     } catch (err) {
       // the state was made, but not with its goal: close it rather than leave one the caller has no id for
       await this.delete(state.id, options).catch(() => undefined)
@@ -274,28 +323,30 @@ export class States {
     )
   }
 
-  /** `agent` claims the branch of `key` for `ttl_seconds` (default 30 minutes). Claiming again renews it. */
-  async claim(stateId: string, params: {key: string; agent: string; ttl_seconds?: number}, options?: RequestOptions): Promise<StateReply> {
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/claim'), body: compact(params), options})
+  /** `author` claims the branch of `key` for `ttl_seconds` (default 30 minutes). Claiming again renews it. */
+  async claim(stateId: string, params: {key: string; author?: string; /** @deprecated The older name of `author`. */ agent?: string; ttl_seconds?: number}, options?: RequestOptions): Promise<StateReply> {
+    const {agent, ...rest} = params
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/claim'), body: compact({...rest, author: holder(params.author, agent)}), options})
   }
 
-  /** Release the claims on `key` (only `agent`'s, when given). */
-  async release(stateId: string, params: {key: string; agent?: string}, options?: RequestOptions): Promise<StateReply> {
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release'), body: compact(params), options})
+  /** Release the claims on `key` (only `author`'s, when given). */
+  async release(stateId: string, params: {key: string; author?: string; /** @deprecated The older name of `author`. */ agent?: string}, options?: RequestOptions): Promise<StateReply> {
+    const {agent, ...rest} = params
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release'), body: compact({...rest, author: holder(params.author, agent)}), options})
   }
 
   /**
-   * Release every claim `agent` holds in the state (default: the client's `agent`). POST
+   * Release every claim `author` holds in the state (default: the client's `agent`). POST
    * .../release-all.
    */
-  async releaseAll(stateId: string, params: {agent?: string} = {}, options?: RequestOptions): Promise<StateReply> {
-    const agent = params.agent ?? this.core.agent
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release-all'), body: agent ? {agent} : {}, options})
+  async releaseAll(stateId: string, params: {author?: string; /** @deprecated The older name of `author`. */ agent?: string} = {}, options?: RequestOptions): Promise<StateReply> {
+    const author = holder(params.author, params.agent) ?? this.core.agent
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release-all'), body: author ? {author} : {}, options})
   }
 
   /**
    * Refine a premise with a face, as `hwai state:refine` does: a decision judges
-   * what it needs (AND conditions, OR meanings, one test, or the human), and the
+   * what it needs (AND conditions, OR meanings, one test, or an authority), and the
    * loop writes one tier of children (`recursive` goes on down). Each model call names the
    * state as its causal state (the premises it is about and what relates to them, or `parts`),
    * and the server writes what it proposed and decided into the state's log. The yes or no
@@ -313,7 +364,7 @@ export class States {
       steps.push(l)
       opts.onStep?.(l)
     }
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, opts.decisionModel, opts.conditionModel, opts, options, opts.parts)
+    const L = new Loop(this.core, stateId, asFace(opts.face), authorOf(opts), log, opts.decisionModel, opts.conditionModel, opts, options, opts.parts)
     if (opts.recursive) {
       const tree = {refined: [] as string[], awaits: [] as string[], beyond: [] as string[]}
       return spending(L, steps, async () => {
@@ -332,7 +383,7 @@ export class States {
   async choices(
     stateId: string,
     key: string,
-    opts: {face: string; question?: string; max?: number; rank?: boolean; as?: string; onStep?: (line: string) => void; parts?: CausalParts} & LoopBudget,
+    opts: {face: string; question?: string; max?: number; rank?: boolean; author?: string; /** @deprecated The older name of `author`. */ as?: string; onStep?: (line: string) => void; parts?: CausalParts} & LoopBudget,
     options?: RequestOptions,
   ): Promise<RefineResult> {
     const steps: string[] = []
@@ -341,12 +392,12 @@ export class States {
       opts.onStep?.(l)
     }
     checkKey(key)
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, log, undefined, undefined, opts, options, opts.parts)
+    const L = new Loop(this.core, stateId, asFace(opts.face), authorOf(opts), log, undefined, undefined, opts, options, opts.parts)
     return spending(L, steps, async () => {
       const n = (await L.premises()).get(key)
       if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
       if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: a test has no alternatives; it is settled by its status`)
-      if (n.role === null && n.origin === 'human') throw new HwAPIError(422, `"${key}" is the human's word, an axiom: it has no alternatives`)
+      if (isFact(n)) throw new HwAPIError(422, `"${key}" is a fact, stated by an authority: it has no alternatives`)
       if (n.op === 'and') throw new HwAPIError(422, `"${key}" is an AND premise: a premise has one operator, so it takes no OR child`)
       const out: string[] = []
       let q = opts.question
@@ -369,9 +420,9 @@ export class States {
    * (the server writes it into the log), then each candidate's p on its edge, naming it. The p says which to
    * try first; it never prunes. Billed, bounded and reported as `refine` is.
    */
-  async rank(stateId: string, key: string, opts: {face: string; as?: string; parts?: CausalParts} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
+  async rank(stateId: string, key: string, opts: {face: string; author?: string; /** @deprecated The older name of `author`. */ as?: string; parts?: CausalParts} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
     checkKey(key)
-    const L = new Loop(this.core, stateId, asFace(opts.face), opts.as, undefined, undefined, undefined, opts, options, opts.parts)
+    const L = new Loop(this.core, stateId, asFace(opts.face), authorOf(opts), undefined, undefined, undefined, opts, options, opts.parts)
     return spending(L, [], () => rank(L, key))
   }
 }
