@@ -100,12 +100,17 @@ async function example(): Promise<void> {
   await live.abort()
 
   // weighted edges, a note, and what a premise write reports
-  const w = await hw.states.items.add(s.id, {key: 'd', value: 'v', or: 'goal', p: 0.5, decision: 'dec_1', why: 'w', on: ['a', {key: 'b', p: 0.2}], touches: ['repo']})
+  const w = await hw.states.items.add(s.id, {key: 'd', value: 'v', or: 'goal', p: 0.5, decision: 'dec_1', why: 'w', on: ['a', {key: 'b', p: 0.2}], touches: ['repo'], author: 'ada'})
   const moved: string | undefined = w.status_changes?.[0]?.to
+  const what: 'premise' | 'decision' | undefined = w.status_changes?.[0]?.type
   const warned: string[] | undefined = w.warnings
+  const now: 'verified' | 'refuted' | 'open' | undefined = w.reading?.status
+  const was: unknown = w.readings?.[0]?.was
   await hw.states.items.edit(s.id, 'd', {role: null, origin: null, touches: null})
-  await hw.states.releaseAll(s.id, {agent: 'ada'})
-  void moved, warned
+  await hw.states.items.edit(s.id, 'd', {kind: 'fact', said: 'msg_1', note: 'a remark', context: [{id: 'dec_1'}, {type: 'note', text: 't'}], await: 'authority', author: 'ada'})
+  await hw.states.releaseAll(s.id, {author: 'ada'})
+  await hw.states.claim(s.id, {key: 'd', author: 'ada'})
+  void moved, what, warned, now, was
 
   // @ts-expect-error: a premise needs a key
   await hw.states.items.add(s.id, {value: 'x'})

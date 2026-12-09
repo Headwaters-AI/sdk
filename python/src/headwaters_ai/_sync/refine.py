@@ -12,14 +12,14 @@ exact text a model reads for those keys (GET /v1/states/{id}?format=input), and 
 
 The loop:
   what it needs: a decision judges whether the premise needs AND (conditions that must all
-      hold), OR (its meanings), a single test, or the human;
+      hold), OR (its meanings), a single test, or an authority;
   AND the face proposes the conditions (shown the premise, not its children); a proposal is
       kept only if it passes BOTH judges, necessity and the gate; then what was kept is
       written, a copy of a child already there matched rather than written; the gap check proposes what the listed conditions leave
-      out, judged the same way, at most 3 rounds; each new sub-goal that only the human can
+      out, judged the same way, at most 3 rounds; each new sub-goal that only an authority can
       settle awaits them, with a question for them;
   OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
-      no clear winner the premise awaits the human, with a question for them;
+      no clear winner the premise awaits an authority, with a question for them;
   test one test that settles it, unless a test already under it says the same; its "Reads:"
       names become its inputs, each matched to a premise by meaning;
   recheck a goal whose value was rewritten (its refinement reset to incomplete): each AND
@@ -59,7 +59,7 @@ class Loop:
         core: Core,
         sid: str,
         face: str,
-        as_: Optional[str] = None,
+        author: Optional[str] = None,
         log: Log = _nolog,
         decision_model: Optional[str] = None,
         condition_model: Optional[str] = None,
@@ -74,7 +74,7 @@ class Loop:
         self.core = core
         self.sid = sid
         self.face = face
-        self.as_ = as_
+        self.author = author
         self.log = log
         self.decision_model = decision_model or tx.DECISION_MODEL
         self.condition_model = condition_model or tx.CONDITION_MODEL
@@ -130,8 +130,9 @@ class Loop:
         check_key(key)
         return self._state(f"/items/{seg(key)}")
 
-    def _as(self) -> dict[str, str]:
-        return {"as": self.as_} if self.as_ else {}
+    def _by(self) -> dict[str, str]:
+        """Who writes, on every POST and PATCH body."""
+        return {"author": self.author} if self.author else {}
 
     def _spend(self) -> None:
         """Refuse a model call the budget has no room for, before it is sent."""
@@ -179,7 +180,7 @@ class Loop:
         id, in order."""
         ids: list[Optional[str]] = []
         for i in range(0, len(items), tx.MAX_BATCH):
-            part = [{**x, **self._as()} for x in items[i : i + tx.MAX_BATCH]]
+            part = [{**x, **self._by()} for x in items[i : i + tx.MAX_BATCH]]
             try:
                 d = self.send("POST", self._state("/items"), {"items": part})
                 for x in _list(d.get("items")):
@@ -279,7 +280,7 @@ class Loop:
                     "value": o.get("description") or o["name"],
                     kind: into,
                     "status": "assumed" if kind == "or" else "unresolved",
-                    **self._as(),
+                    **self._by(),
                 }
             )
         for i in range(0, len(items), tx.MAX_BATCH):
@@ -425,7 +426,7 @@ class Loop:
         return kept, [o["name"] for o in opts if not any(o is k for k in kept)]
 
     def question(self, key: str, also: Sequence[str] = ()) -> str:
-        """The questions to put to the human, and a decision picks one."""
+        """The questions to put to an authority, and a decision picks one."""
         q = tx.fill(tx.AWAIT_QUESTION, {"P": key, "who": tx.WHO})
         deps = [key, *also]
         opts = self._choices(deps, q, tx.AWAIT_MAX)
@@ -440,24 +441,25 @@ class Loop:
         return tx.asked(dict(best))
 
     def edit(self, key: str, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Change a premise (PATCH .../items/{key}). A ``note`` is a message item about it (under
-        its new key when renamed)."""
-        rest = {k: v for k, v in body.items() if k != "note"}
-        note = body.get("note")
+        """Change a premise (PATCH .../items/{key}). A ``message`` is an agent's message item about
+        it (under its new key when renamed)."""
+        rest = {k: v for k, v in body.items() if k != "message"}
+        message = body.get("message")
         out: dict[str, Any] = {}
         if rest:
-            out = self.send("PATCH", self.item(key), {**rest, **self._as()})
-        if isinstance(note, str) and note:
-            about = rest["to"] if isinstance(rest.get("to"), str) else key
-            out = self.send("POST", self._state("/items"), {"type": "message", "role": "assistant", "content": note, "about": [about], **self._as()})
+            out = self.send("PATCH", self.item(key), {**rest, **self._by()})
+        if isinstance(message, str) and message:
+            about = rest["key"] if isinstance(rest.get("key"), str) else key
+            out = self.send("POST", self._state("/items"), {"type": "message", "role": "assistant", "content": message, "about": [about], **self._by()})
         return out
 
     def add(self, body: Mapping[str, Any]) -> dict[str, Any]:
         check_key(body.get("key"))
-        return self.send("POST", self._state("/items"), {"type": "premise", **body, **self._as()})
+        return self.send("POST", self._state("/items"), {"type": "premise", **body, **self._by()})
 
     def remove(self, key: str) -> dict[str, Any]:
-        return self.send("DELETE", self.item(key), params=self._as())
+        """The delete route takes the writer as ``as`` only: its query has no ``author``."""
+        return self.send("DELETE", self.item(key), params={"as": self.author} if self.author else {})
 
     def search(self, text: str, within: Optional[str] = None) -> list[tuple[str, float]]:
         """The premises that best match ``text``, by meaning: [(key, score)], best first."""
@@ -467,9 +469,10 @@ class Loop:
         d = self.send("GET", self._state("/items"), params=params)
         return [(str(m.get("key")), float(m.get("score") or 0)) for m in _list(d.get("matches")) if isinstance(m, dict)]
 
-    def await_human(self, key: str, also: Sequence[str] = ()) -> str:
+    def await_authority(self, key: str, also: Sequence[str] = ()) -> str:
+        """The premise awaits an authority, and the question put to them is a message about it."""
         q = self.question(key, also)
-        self.edit(key, {"await": "human", "note": q})
+        self.edit(key, {"await": "authority", "message": q})
         return q
 
     def weigh(self, key: str, model: Optional[str] = None) -> dict[str, Any]:
@@ -496,7 +499,7 @@ class Loop:
             p = probs.get(c)
             if p is None:
                 continue
-            self.send("PATCH", self.item(c), {"p": p, **({"decision": decision} if decision else {}), **self._as()})
+            self.send("PATCH", self.item(c), {"p": p, **({"decision": decision} if decision else {}), **self._by()})
             weights[c] = p
         if not weights:
             raise HeadwatersError(503, "the ranking was not written: the decision model gave no probabilities; retry")
@@ -569,8 +572,8 @@ def refine(L: Loop, key: str) -> list[str]:
         raise HeadwatersError(404, f'no premise "{key}" in this state')
     if n.get("role") == "test":
         raise HeadwatersError(422, f'"{key}" is a test: it is a leaf, settled by its runs (state:edit --status --tested)')
-    if n.get("role") is None and n.get("origin") == "human":
-        raise HeadwatersError(422, f'"{key}" is the human\'s word, an axiom: nothing refines it')
+    if tx.is_fact(n):
+        raise HeadwatersError(422, f'"{key}" is a fact, stated by an authority: nothing refines it')
     if n.get("refinement") == "incomplete" and n.get("op") == "and" and tx.children(P, key):
         return _recheck(L, key, P)
     # a premise already refined one way keeps its one operator: no needs decision, the same kind again
@@ -586,8 +589,8 @@ def refine(L: Loop, key: str) -> list[str]:
         return _refine_or(L, key)
     if kind == "test":
         return _refine_test(L, key, P)
-    q = L.await_human(key)
-    return [f'Only the human can settle "{key}": it awaits their answer to: {q}']
+    q = L.await_authority(key)
+    return [f'Only an authority can settle "{key}": it awaits their answer to: {q}']
 
 
 def _quoted(keys: Sequence[str]) -> str:
@@ -609,8 +612,8 @@ def _refine_and(L: Loop, key: str) -> list[str]:
     for c in [*new, *added]:
         ck, cp = L.kind(c)
         if ck == "human":
-            q = L.await_human(c)
-            out.append(f'Only the human can settle "{c}" (p {tx.p_round(cp)}): it awaits their answer to: {q}')
+            q = L.await_authority(c)
+            out.append(f'Only an authority can settle "{c}" (p {tx.p_round(cp)}): it awaits their answer to: {q}')
         elif ck == "or":
             out.append(f'"{c}" needs alternatives (state:refine "{c}").')
     if empty:
@@ -666,14 +669,14 @@ def _refine_or(L: Loop, key: str) -> list[str]:
 
 def rank(L: Loop, key: str, await_on_tie: bool = False) -> list[str]:
     """A decision ranks the candidates: the top one is next to try, and its tests settle it.
-    With ``await_on_tie`` (refine's meanings, where which meaning is meant is the human's to
-    say), no clear winner makes the premise the human."""
+    With ``await_on_tie`` (refine's meanings, where which meaning is meant is an authority's to
+    say), no clear winner makes the premise an authority."""
     probs: dict[str, float] = (L.weigh(key))["weights"]
     order = sorted(probs, key=lambda k: -probs[k])
     out = ["Ranked: " + ", ".join(f'"{k}" (p {tx.p_round(probs[k])})' for k in order) + "."]
     if await_on_tie and not tx.clear_winner(probs):
-        q = L.await_human(key)
-        out.append(f'No candidate is clearly ahead, so only the human can settle which is meant: "{key}" awaits their answer to: {q}')
+        q = L.await_authority(key)
+        out.append(f'No candidate is clearly ahead, so only an authority can settle which is meant: "{key}" awaits their answer to: {q}')
     return out
 
 
@@ -715,9 +718,9 @@ def _refine_test(L: Loop, key: str, P: Premises) -> list[str]:
     while tk in P:
         tk = f"{name} ({i})"
         i += 1
-    body: dict[str, Any] = {"key": tk, "value": desc, "description": f"the test of {key}", "role": "test", "and": key}
+    body: dict[str, Any] = {"key": tk, "value": desc, "description": f"the test of {key}", "kind": "test", "and": key}
     if ins:
-        body["on"] = ins
+        body["reads"] = ins
     L.add(body)
     L.edit(key, {"refinement": "complete", "refined_by": "refine"})
     out = [
@@ -735,13 +738,15 @@ def _recheck(L: Loop, key: str, P: Premises) -> list[str]:
     out: list[str] = []
     now = _str(P[key].get("value"))
 
-    # only what the agent wrote is cut: never a test, the human's word or what they said, or a
+    # only what the agent wrote is cut: never a test, an authority's word or what they said, or a
     # sub-goal that has its own refinement
-    def human(c: str) -> bool:
+    def authority(c: str) -> bool:
         msgs = P[c].get("messages") or []
-        return P[c].get("origin") == "human" or any(isinstance(m, dict) and (m.get("author") == "human" or m.get("role") == "user") for m in msgs)
+        return tx.is_fact(P[c]) or P[c].get("origin") in tx.AUTHORITY or any(
+            isinstance(m, dict) and (m.get("author") in tx.AUTHORITY or m.get("role") == "user") for m in msgs
+        )
 
-    kids = [c for c in tx.children(P, key) if c in P and P[c].get("role") != "test" and not human(c) and not tx.children(P, c)]
+    kids = [c for c in tx.children(P, key) if c in P and P[c].get("role") != "test" and not authority(c) and not tx.children(P, c)]
     if kids:
         still = L.predicates(
             [tx.fill(tx.RECHECK, {"P": key, "new": now, "k": c, "v": _str(P[c].get("value"))}) for c in kids], [key, *kids]
@@ -755,7 +760,7 @@ def _recheck(L: Loop, key: str, P: Premises) -> list[str]:
             if shared:
                 L.edit(
                     key,
-                    {"note": f'"{c}" may no longer be needed for "{key}" as it now reads (p {tx.p_round(1 - still[i])}); other premises rest on it, so it stays.'},
+                    {"message": f'"{c}" may no longer be needed for "{key}" as it now reads (p {tx.p_round(1 - still[i])}); other premises rest on it, so it stays.'},
                 )
                 out.append(f'"{c}" may no longer be needed, but other premises rest on it, so it stays (noted).')
             else:
@@ -782,7 +787,7 @@ def refine_tree(
     into: Optional[tuple[list[str], list[str], list[str]]] = None,
 ) -> tuple[list[str], list[str], list[str]]:
     """state:refine -r : breadth first from ``root``, down to ``depth`` levels below it (None:
-    no limit). A branch stops at a test, the human's fact or an await; on an OR premise only its
+    no limit). A branch stops at a test, a fact or an await; on an OR premise only its
     next candidate is refined. A premise already refined is not refined again: its children are
     visited. -> (refined, awaits, beyond). ``into`` is filled in place, so a caller holds what was
     done when a refusal stops the walk."""

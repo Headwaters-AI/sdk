@@ -49,9 +49,11 @@ CASES = [
     Case("states.history", lambda hw: hw.states.history(S).page(), "GET", f"/v1/states/{S}/history", query={"order": "asc", "limit": "100"}, reply={"data": [], "has_more": False}),
     Case("states.history desc", lambda hw: hw.states.history(S, order="desc", limit=5).page(), "GET", f"/v1/states/{S}/history", query={"order": "desc", "limit": "5"}, reply={"data": [], "has_more": False}),
     Case("states.fork", lambda hw: hw.states.fork(S, at="itm_9", name="copy"), "POST", f"/v1/states/{S}/fork", body={"at": "itm_9", "name": "copy"}, reply={"id": "fs_2"}),
-    Case("states.claim", lambda hw: hw.states.claim(S, key="goal", agent="ada", ttl_seconds=60), "POST", f"/v1/states/{S}/claim", body={"key": "goal", "agent": "ada", "ttl_seconds": 60}, reply=REPLY),
+    Case("states.claim", lambda hw: hw.states.claim(S, key="goal", author="ada", ttl_seconds=60), "POST", f"/v1/states/{S}/claim", body={"key": "goal", "author": "ada", "ttl_seconds": 60}, reply=REPLY),
+    Case("states.claim, agent= (the older name) is sent as author", lambda hw: hw.states.claim(S, key="goal", agent="ada"), "POST", f"/v1/states/{S}/claim", body={"key": "goal", "author": "ada"}, reply=REPLY),
+    Case("states.release", lambda hw: hw.states.release(S, key="goal", author="ada"), "POST", f"/v1/states/{S}/release", body={"key": "goal", "author": "ada"}, reply=REPLY),
     Case("states.release", lambda hw: hw.states.release(S, key="goal"), "POST", f"/v1/states/{S}/release", body={"key": "goal"}, reply=REPLY),
-    Case("states.release_all", lambda hw: hw.states.release_all(S, agent="ada"), "POST", f"/v1/states/{S}/release-all", body={"agent": "ada"}, reply=REPLY),
+    Case("states.release_all", lambda hw: hw.states.release_all(S, author="ada"), "POST", f"/v1/states/{S}/release-all", body={"author": "ada"}, reply=REPLY),
     Case("states.release_all, the header names the agent", lambda hw: hw.states.release_all(S), "POST", f"/v1/states/{S}/release-all", body={}, reply=REPLY),
     Case("items.add a premise", lambda hw: hw.states.items.add(S, {"key": "renewals broke", "value": "after the move", "or": "goal", "on": None}), "POST", f"/v1/states/{S}/items", body={"key": "renewals broke", "value": "after the move", "or": "goal"}, reply=REPLY),
     Case(
@@ -78,8 +80,18 @@ CASES = [
         reply=REPLY,
     ),
     Case("items.edit, the key in the path", lambda hw: hw.states.items.edit(S, "a/b c", {"status": "verified", "evidence": "logs"}), "PATCH", f"/v1/states/{S}/items/a/b c", body={"status": "verified", "evidence": "logs"}, reply=REPLY),
-    Case("items.edit sends None as null", lambda hw: hw.states.items.edit(S, "goal", {"role": None, "origin": "human", "touches": None, "p": 0.5}), "PATCH", f"/v1/states/{S}/items/goal", body={"role": None, "origin": "human", "touches": None, "p": 0.5}, reply=REPLY),
-    Case("items.delete", lambda hw: hw.states.items.delete(S, "old key", as_="ada"), "DELETE", f"/v1/states/{S}/items/old key", query={"as": "ada"}, no_body=True, reply=REPLY),
+    Case("items.edit sends None as null, origin human as authority", lambda hw: hw.states.items.edit(S, "goal", {"role": None, "origin": "human", "touches": None, "p": 0.5}), "PATCH", f"/v1/states/{S}/items/goal", body={"role": None, "origin": "authority", "touches": None, "p": 0.5}, reply=REPLY),
+    Case(
+        "items.edit: as and await human are sent as author and authority; a note; context typed",
+        lambda hw: hw.states.items.edit(S, "goal", {"await": "human", "as": "ada", "note": "a remark", "context": ["msg_h1", "free text", {"id": "dec_1"}]}),
+        "PATCH",
+        f"/v1/states/{S}/items/goal",
+        body={"await": "authority", "author": "ada", "note": "a remark", "context": [{"id": "msg_h1"}, {"type": "note", "text": "free text"}, {"id": "dec_1"}]},
+        reply=REPLY,
+    ),
+    Case("items.add: a lone role is sent as kind, as as author", lambda hw: hw.states.items.add(S, {"key": "t", "value": "x", "role": "test", "as": "ada"}), "POST", f"/v1/states/{S}/items", body={"key": "t", "value": "x", "kind": "test", "author": "ada"}, reply=REPLY),
+    Case("items.add: a message keeps its role", lambda hw: hw.states.items.add(S, {"type": "message", "role": "assistant", "content": "hi", "about": "goal", "as": "ada"}), "POST", f"/v1/states/{S}/items", body={"type": "message", "role": "assistant", "content": "hi", "about": "goal", "author": "ada"}, reply=REPLY),
+    Case("items.delete", lambda hw: hw.states.items.delete(S, "old key", author="ada"), "DELETE", f"/v1/states/{S}/items/old key", query={"as": "ada"}, no_body=True, reply=REPLY),
     Case("items.get", lambda hw: hw.states.items.get(S), "GET", f"/v1/states/{S}/items", query={}),
     Case("items.get a branch as json", lambda hw: hw.states.items.get(S, key="goal", depth=2, format="json", all=True), "GET", f"/v1/states/{S}/items", query={"format": "json", "key": "goal", "depth": "2", "all": "true"}),
     Case("items.get a search", lambda hw: hw.states.items.get(S, query="renewals", up=True, key="goal"), "GET", f"/v1/states/{S}/items", query={"key": "goal", "up": "true", "query": "renewals"}),
@@ -182,7 +194,7 @@ def test_create_with_a_goal_adds_the_goal_premise(api: Api) -> None:
     assert s.goal is not None and s.goal.text == "ok"
     assert [f"{x.method} {x.path}" for x in api.sent] == ["POST /v1/states", f"POST /v1/states/{S}/items"]
     assert api.sent[0].body == {}
-    assert api.sent[1].body == {"type": "premise", "key": "goal", "value": "Find why churn jumped in October", "role": "goal"}
+    assert api.sent[1].body == {"type": "premise", "key": "goal", "value": "Find why churn jumped in October", "kind": "goal"}
 
 
 def test_a_key_goes_in_the_path_encoded(api: Api) -> None:
@@ -472,7 +484,7 @@ def test_the_agent_goes_on_every_request_it_authors_what_an_inference_call_write
 def test_release_all_defaults_to_the_client_agent(api: Api) -> None:
     hw = api.client([json_reply(REPLY)], agent="ada-9")
     run(hw.states.release_all(S))
-    assert api.sent[0].body == {"agent": "ada-9"}
+    assert api.sent[0].body == {"author": "ada-9"}
 
 
 def test_default_headers_go_on_every_request_and_cannot_replace_the_key(api: Api) -> None:

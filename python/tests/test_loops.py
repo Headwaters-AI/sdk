@@ -93,16 +93,16 @@ def test_choices_names_the_premise_as_the_causal_state_records_nothing_itself_an
             json_reply({"object": "state.reply", "text": "ok"}),
         ]
     )
-    r = run(hw.states.choices("fs_1", "the menu", face="@cook", question="What to cook?", as_="ada"))
+    r = run(hw.states.choices("fs_1", "the menu", face="@cook", question="What to cook?", author="ada"))
     s = api.sent
     assert [(x.method, x.path) for x in s] == [("GET", "/v1/states/fs_1/items"), ("POST", "/v1/choices"), ("GET", "/v1/states/fs_1/items"),
                                                 ("GET", "/v1/states/fs_1/items"), ("POST", "/v1/states/fs_1/items"), ("PATCH", "/v1/states/fs_1/items/the menu")]
     assert s[1].body["causal_state"] == {"id": "fs_1", "keys": ["the menu"]} and "state" not in s[1].body
     assert s[1].body["instructions"].startswith("What to cook?\n")
     assert s[3].query == {"query": "pasta: Pasta primavera.", "format": "json"}
-    assert s[4].body == {"items": [{"type": "premise", "key": "pasta", "value": "Pasta primavera.", "or": "the menu", "status": "assumed", "as": "ada"}]}
+    assert s[4].body == {"items": [{"type": "premise", "key": "pasta", "value": "Pasta primavera.", "or": "the menu", "status": "assumed", "author": "ada"}]}
     assert s[5].url.raw_path.decode() == "/v1/states/fs_1/items/the%20menu"
-    assert s[5].body == {"refinement": "complete", "refined_by": "choices", "as": "ada"}
+    assert s[5].body == {"refinement": "complete", "refined_by": "choices", "author": "ada"}
     assert r.result[-1] == 'Wrote 1 candidate(s) under "the menu": "pasta".'
 
 
@@ -189,7 +189,7 @@ def test_refine_asks_what_the_premise_needs_then_writes_one_test(api: Api) -> No
     assert s[2].body["causal_state"] == {"id": "fs_1", "keys": ["dinner works"]}
     assert s[2].body["instructions"].startswith('Before anything is done, "dinner works" has to be settled by one test')
     assert s[3].path == "/v1/states/fs_1/items"
-    assert s[3].body == {"type": "premise", "key": "the menu feeds six", "value": "the menu feeds six. Reads: the menu.", "description": "the test of dinner works", "role": "test", "and": "dinner works", "on": ["the menu"]}
+    assert s[3].body == {"type": "premise", "key": "the menu feeds six", "value": "the menu feeds six. Reads: the menu.", "description": "the test of dinner works", "kind": "test", "and": "dinner works", "reads": ["the menu"]}
     assert s[4].method == "PATCH" and s[4].body == {"refinement": "complete", "refined_by": "refine"}
     assert len(s) == 5
     assert r.result[1] == 'It reads "the menu".'
@@ -508,3 +508,39 @@ def test_a_key_that_is_not_in_the_state_is_a_404_with_no_billed_call(api: Api, k
         e = _raised(lambda: call(hw))
         assert e.status == 404
         assert f.model() == [] and e.spent.calls == 0
+
+
+# ---- the names a loop writes (#2404) ---------------------------------------------------------
+
+
+def test_a_premise_only_an_authority_can_settle_awaits_an_authority_by_author(api: Api) -> None:
+    venue = _p("the venue", value="A venue for 40")
+    probs = [{"value": "ask the human", "probability": 0.8}, {"value": "split it into conditions", "probability": 0.2}]
+    hw = api.client(
+        [
+            json_reply({"data": [venue]}),
+            json_reply({"answers": [{"type": "choice", "name": "kind", "choice": "ask the human", "probabilities": probs}], "usage": {"input_tokens": 1, "output_tokens": 1}}),
+            json_reply({"choices": [{"name": "Ask", "description": 'Ask the human: "Is it step-free?", because only they know.'}], "usage": {"input_tokens": 1, "output_tokens": 1}}),
+            json_reply({"object": "state.reply", "text": "edited"}),
+            json_reply({"object": "state.reply", "text": "added"}),
+        ]
+    )
+    r = run(hw.states.refine("fs_1", "the venue", face="@cook", as_="lead"))
+    s = api.sent
+    assert s[3].method == "PATCH" and s[3].body == {"await": "authority", "author": "lead"}
+    assert s[4].body == {"type": "message", "role": "assistant", "content": "Is it step-free?", "about": ["the venue"], "author": "lead"}
+    assert r.result == ['Only an authority can settle "the venue": it awaits their answer to: Is it step-free?']
+    assert r.steps[0] == '"the venue" needs an authority (p 0.8).'
+    assert not any("as" in (x.body or {}) for x in s if isinstance(x.body, dict))
+
+
+@pytest.mark.parametrize("origin", ["human", "authority"])
+def test_a_fact_is_refused_in_the_new_words_before_any_billed_call(api: Api, origin: str) -> None:
+    from headwaters_ai import HeadwatersError
+
+    hw = api.client([json_reply({"data": [_p("the team", origin=origin)]})])
+    with pytest.raises(HeadwatersError) as ei:
+        run(hw.states.refine("fs_1", "the team", face="@cook"))
+    assert ei.value.status == 422
+    assert '"the team" is a fact, stated by an authority: nothing refines it' in str(ei.value)
+    assert [x.path for x in api.sent] == ["/v1/states/fs_1/items"]

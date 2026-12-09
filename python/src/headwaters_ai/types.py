@@ -62,14 +62,16 @@ JSONObject = dict[str, Any]
 
 #: ``verified``, ``refuted`` or ``open``; the older words are still taken.
 PremiseStatus = Literal["verified", "refuted", "open", "stated", "assumed", "unresolved", "invalidated", "chosen", "pruned", "retracted"]
-#: What a premise is: what is wanted, what must hold (the default), the person's word, or a check whose result settles it.
+#: What a premise is: what is wanted, what must hold (the default), a fact (stated by an authority), or a check whose result settles it.
 PremiseKind = Literal["goal", "condition", "fact", "test"]
 #: What a premise needs: a group ``{"and": [...]}`` (all of them) or ``{"or": [...]}`` (any
 #: one), whose operands are premise keys, ``{"key", "p"}`` or groups, to any depth; or the same
 #: as text, such as ``'"a" & ("b" | "c")'``.
 PremiseNeeds = Union[str, dict[str, list[Any]]]
-#: What a premise rests on in the log: an item's id (a message, a tool result, a decision or a
-#: set of choices), or text, or ``{"text": ...}``.
+#: What a premise was written from: ``{"id": ...}`` for an item of the log (a message, a tool
+#: result, an option, a set of choices or a decision; a read fills in its ``type``), or
+#: ``{"type": "note", "text": ...}`` for free text. A plain string (the older form) is sent
+#: typed: an id as ``{"id"}``, anything else as a note.
 PremiseContext = Union[str, dict[str, str]]
 
 
@@ -166,23 +168,28 @@ PremiseItemInput = TypedDict(
         "needs": PremiseNeeds,
         # A test only: the keys of the premises it checks.
         "reads": list[str],
-        # What it rests on in the log: item ids, or text.
+        # What it was written from: log items by reference, and notes.
         "context": list[PremiseContext],
-        # goal or test. Left out: a fact. The older name of kind.
+        # Free text it was written from, kept in its context as {"type": "note", "text"}.
+        "note": str,
+        # Deprecated: the older name of kind (goal or test); sent as kind when it comes alone.
         "role": Literal["goal", "test"],
         "status": PremiseStatus,
-        "origin": Literal["human", "agent", "tool", "web"],
+        # Deprecated: use kind. Who set it (human is sent as authority).
+        "origin": Literal["authority", "human", "agent", "tool", "web"],
         # Its parent's key, as a sub-goal (AND). A premise has one parent.
         "and": str,
         # Its parent's key, as a candidate (OR). A premise has one parent.
         "or": str,
         # The inputs it reads (support, not a parent): keys, each plain or weighted.
         "on": list[PremiseOn],
-        # What it waits on: human, environment, a test's key, or none.
+        # What it waits on: authority, environment, a test's key, or none (human is sent as authority).
         "await": str,
-        # The human's words, stored once as a message and linked.
+        # An authority's words, stored once as a message and linked, or the id (msg_...) of one in the log.
         "said": str,
         # Who writes: a write into a branch another has claimed is refused (409).
+        "author": str,
+        # Deprecated: the older name of author; sent as author.
         "as": str,
         # The weight of the edge from its parent, 0 to 1: under an ``and`` parent its
         # importance, under an ``or`` parent its probability.
@@ -203,7 +210,7 @@ class TextPart(TypedDict):
     text: str
 
 
-#: A message: the human's words (``user``, the default) or the agent's note (``assistant``),
+#: A message: a user's words (``user``, the default) or an agent's note (``assistant``),
 #: linked to premises by ``about``.
 MessageItemInput = TypedDict(
     "MessageItemInput",
@@ -213,6 +220,8 @@ MessageItemInput = TypedDict(
         "content": Required[Union[str, list[TextPart]]],
         # The premise keys it is about; it is shown with them.
         "about": Union[str, list[str]],
+        "author": str,
+        # Deprecated: the older name of author.
         "as": str,
     },
     total=False,
@@ -236,6 +245,8 @@ DecisionItemInput = TypedDict(
         # The client's own bookkeeping, such as a yes or no check it asks of itself: it stays
         # in the log, and a model that reads the log is never shown it.
         "gate": bool,
+        "author": str,
+        # Deprecated: the older name of author.
         "as": str,
     },
     total=False,
@@ -257,6 +268,8 @@ ChoicesItemInput = TypedDict(
         "about": Union[str, list[str]],
         "depends_on": list[str],
         "model": str,
+        "author": str,
+        # Deprecated: the older name of author.
         "as": str,
     },
     total=False,
@@ -281,12 +294,15 @@ PremiseEdit = TypedDict(
         "needs": PremiseNeeds,
         # Replaces the premises a test checks.
         "reads": list[str],
-        # What it rests on in the log: item ids, or text.
+        # What it was changed from: log items by reference, and notes.
         "context": list[PremiseContext],
+        # Free text it was changed from, kept in its context as {"type": "note", "text"}.
+        "note": str,
         # Whether its refinement is complete: True, False, or None (sent as null) to clear it.
         "complete": Optional[bool],
         "status": PremiseStatus,
         "description": str,
+        # What it waits on: authority, environment, a test's key, or none (human is sent as authority).
         "await": str,
         # A test's run: the candidate it ran on.
         "tested": str,
@@ -297,7 +313,11 @@ PremiseEdit = TypedDict(
         "refinement": Optional[Literal["complete", "incomplete"]],
         # Which path set the refinement; without it, it was set by hand.
         "refined_by": Literal["refine", "choices"],
+        # An authority's words behind this change, or the id (msg_...) of one in the log.
         "said": str,
+        # Who writes.
+        "author": str,
+        # Deprecated: the older name of author; sent as author.
         "as": str,
         # Switches every child of this premise to that operator at once.
         "op": Literal["and", "or"],
@@ -311,10 +331,10 @@ PremiseEdit = TypedDict(
         "decision": str,
         # Why the edge holds.
         "why": str,
-        # goal or test; None (sent as null) makes it a fact.
+        # Deprecated: the older name of kind. goal or test; None (sent as null) makes it a fact.
         "role": Optional[Literal["goal", "test"]],
-        # Who set it; None clears it.
-        "origin": Optional[Literal["human", "agent", "tool", "web"]],
+        # Deprecated: use kind. Who set it; None clears it (human is sent as authority).
+        "origin": Optional[Literal["authority", "human", "agent", "tool", "web"]],
         # The resources working on it touches; None clears it.
         "touches": Optional[list[str]],
     },
@@ -358,6 +378,30 @@ class StateItem(_Open):
     options: Any = None
     chosen: Optional[str] = None
     depends_on: Optional[list[str]] = None
+    #: Who wrote a record (message, decision, choices).
+    author: Optional[str] = None
+
+
+class PremiseReading(_Open):
+    """A premise written, as it reads now."""
+
+    type: str = "premise"
+    key: Optional[str] = None
+    value: Any = None
+    #: goal, condition, fact or test.
+    kind: Optional[str] = None
+    #: verified, refuted or open.
+    status: Optional[str] = None
+    needs: Any = None
+    #: A test only: what it checks.
+    reads: Optional[list[str]] = None
+    complete: Optional[bool] = None
+    #: Its value before, when the write changed it.
+    was: Any = None
+    #: What the write reopened.
+    reopened: Optional[list[str]] = None
+    #: What this write references, as a read returns it: ``{"id", "type"}`` or ``{"type": "note", "text"}``.
+    context: Optional[list[dict[str, Any]]] = None
 
 
 class StateReply(_Open):
@@ -367,21 +411,20 @@ class StateReply(_Open):
     result: Optional[str] = None
     text: str = ""
     summary: Optional[list[str]] = None
-    #: On an add: each item written, as GET shows it, in order.
+    #: On an add: each item written, in order: a premise as its reading, a record (message,
+    #: decision, choices) with its ``id`` and ``author``. Read a premise from ``reading`` / ``readings``.
     items: Optional[list[StateItem]] = None
-    #: On an edit: the premise as it is now.
-    item: Optional[StateItem] = None
     claim: Optional[dict[str, Any]] = None
     #: On release: the claims released.
     released: Optional[list[str]] = None
-    #: The premise written, as it reads now: key, value, kind, status, a test's reads, ``was`` and ``reopened``.
-    reading: Optional[dict[str, Any]] = None
+    #: On add when one premise was written, and on edit: the premise as it reads now.
+    reading: Optional[PremiseReading] = None
     #: On add: the reading of each premise written, in order.
-    readings: Optional[list[dict[str, Any]]] = None
+    readings: Optional[list[PremiseReading]] = None
     #: What the write reopened: premise keys that fell from proved to open, then decision ids.
     reopened: Optional[list[str]] = None
     #: On an add or edit: every status the write moved (an invalidation spreads along the
-    #: edges), each ``{kind, key | id, from, to, because}``.
+    #: edges), each ``{type, key | id, from, to, because}`` (``type`` premise or decision).
     status_changes: Optional[list[dict[str, Any]]] = None
     #: On an add or edit: what holds but looks wrong, such as an ``or`` parent's children's
     #: ``p`` not summing to 1. Never a refusal.

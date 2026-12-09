@@ -84,7 +84,7 @@ describe('the state loops name the state as each call\'s causal state', () => {
       json({object: 'state.reply', text: 'ok', items: [{type: 'premise', key: 'pasta'}]}),
       json({object: 'state.reply', text: 'ok'}),
     ], {})
-    const r = await hw.states.choices('fs_1', 'the menu', {face: '@cook', question: 'What to cook?', as: 'ada'})
+    const r = await hw.states.choices('fs_1', 'the menu', {face: '@cook', question: 'What to cook?', author: 'ada'})
     expect(sent.map((x) => `${x.method} ${x.path}`)).toEqual(['GET /v1/states/fs_1/items', 'POST /v1/choices', 'GET /v1/states/fs_1/items',
       'GET /v1/states/fs_1/items', 'POST /v1/states/fs_1/items', 'PATCH /v1/states/fs_1/items/the%20menu'])
     expect(sent[0].query).toEqual({format: 'json', all: 'true'})
@@ -92,8 +92,8 @@ describe('the state loops name the state as each call\'s causal state', () => {
     expect(sent[1].body).not.toHaveProperty('state')
     expect((sent[1].body as {instructions: string}).instructions).toMatch(/^What to cook\?\n/)
     expect(sent[3].query).toEqual({query: 'pasta: Pasta primavera.', format: 'json'})
-    expect(sent[4].body).toEqual({items: [{type: 'premise', key: 'pasta', value: 'Pasta primavera.', or: 'the menu', status: 'assumed', as: 'ada'}]})
-    expect(sent[5].body).toEqual({refinement: 'complete', refined_by: 'choices', as: 'ada'})
+    expect(sent[4].body).toEqual({items: [{type: 'premise', key: 'pasta', value: 'Pasta primavera.', or: 'the menu', status: 'assumed', author: 'ada'}]})
+    expect(sent[5].body).toEqual({refinement: 'complete', refined_by: 'choices', author: 'ada'})
     expect(r.result.at(-1)).toBe('Wrote 1 candidate(s) under "the menu": "pasta".')
   })
 
@@ -153,7 +153,7 @@ type FakePremise = {
  * passes every condition, and whose face proposes `fan` new conditions to every question: a
  * tree that never ends. Each model call reports 100 input and 10 output tokens.
  */
-function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Array<Record<string, unknown>>; probability?: unknown; onModelCall?: (n: number) => Response | void} = {}) {
+function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Array<Record<string, unknown>>; probability?: unknown; onModelCall?: (n: number) => Response | void; pick?: string} = {}) {
   const fan = opts.fan ?? 8
   const P = new Map<string, FakePremise>()
   const messages: Array<Record<string, unknown>> = [...(opts.messages ?? [])]
@@ -194,7 +194,8 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Arr
         if (it.type === 'decision') { out.push({type: 'decision', id: `dec_${++d}`}); continue }
         if (it.type === 'message') { messages.push({...it, about: [it.about]}); out.push({type: 'message', id: `msg_${messages.length}`}); continue }
         const parent = (it.and ?? it.or) as string | undefined
-        P.set(String(it.key), premise(String(it.key), {value: String(it.value), role: (it.role as string) ?? null}))
+        // the json read keeps the older shape: a `kind` of goal or test reads back as its `role`
+        P.set(String(it.key), premise(String(it.key), {value: String(it.value), role: (it.role as string) ?? (['goal', 'test'].includes(String(it.kind)) ? String(it.kind) : null)}))
         if (parent && P.get(parent)) {
           P.get(parent)!.op = it.and !== undefined ? 'and' : 'or'
           P.get(parent)!.children.push(String(it.key))
@@ -213,14 +214,14 @@ function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Arr
     if (url.pathname === '/v1/decisions') {
       const answers = (body.questions as Array<{type: string; name: string}>).map((q) => q.type === 'predicate'
         ? {name: q.name, type: 'predicate', probability: 'probability' in opts ? opts.probability : 0.9}
-        : {name: q.name, type: 'choice', probabilities: [
-          {value: 'split it into conditions', probability: 0.91}, {value: 'pin it to one meaning', probability: 0.03},
-          {value: 'one test settles it', probability: 0.03}, {value: 'ask the human', probability: 0.03}]})
+        : {name: q.name, type: 'choice', probabilities: (q as unknown as {choices?: Array<{value: string}>}).choices?.map((c, i) => ({value: c.value,
+          probability: c.value === (opts.pick ?? 'split it into conditions') || (opts.pick === undefined && i === 0 && q.name !== 'kind') ? 0.91 : 0.03})) ?? []})
       return json({answers, usage, ...(body.causal_state ? {causal_state: {id: 'fs_1', premises: 1, log_items: 0, log_dropped: 0, written: answers.map(() => `dec_${++d}`)}} : {})})
     }
     if (method === 'PATCH' && itemKey) {
       const p = P.get(decodeURIComponent(itemKey[1]))
       if (p && typeof body.refinement === 'string') p.refinement = body.refinement
+      if (p && typeof body.await === 'string') p.await = body.await
       return json({object: 'state.reply', text: 'ok'})
     }
     if (method === 'DELETE' && itemKey) {
@@ -427,5 +428,37 @@ describe('premise keys are only ever premises', () => {
     const r = await f.hw.states.refine('fs_1', 'constructor', {face: '@cook'})
     expect(r.calls).toBeGreaterThan(0)
     expect(f.P.get('constructor')?.children.length).toBeGreaterThan(0)
+  })
+})
+
+describe('the names a loop writes (#2404)', () => {
+  const old = (sent: Array<{body: Record<string, unknown>}>) => sent.some((x) => JSON.stringify(x.body).match(/"as":|"await":"human"|"role":"(goal|test)"|"origin":|"on":/))
+
+  it('a premise only an authority can settle awaits an authority, by author, its question a message about it', async () => {
+    const f = alwaysAnd({pick: 'ask the human', premises: [{key: 'the venue', role: null} as FakePremise]})
+    const r = await f.hw.states.refine('fs_1', 'the venue', {face: '@cook', author: 'lead'})
+    const patch = f.sent.find((x) => x.method === 'PATCH')
+    expect(patch?.body).toEqual({await: 'authority', author: 'lead'})
+    expect(f.messages.at(-1)).toMatchObject({type: 'message', role: 'assistant', author: 'lead'})
+    expect(r.result.join('\n')).toMatch(/Only an authority can settle "the venue"/)
+    expect(r.result.join('\n')).not.toMatch(/human/)
+    expect(old(f.sent)).toBe(false)
+  })
+
+  it('a test is written with kind test (not role), by author', async () => {
+    const f = alwaysAnd({fan: 1, pick: 'one test settles it', premises: [{key: 'the venue', role: null} as FakePremise]})
+    await f.hw.states.refine('fs_1', 'the venue', {face: '@cook', as: 'lead'})
+    const add = f.sent.find((x) => x.method === 'POST' && x.path.endsWith('/items') && (x.body as {type?: string}).type === 'premise')
+    expect(add?.body).toMatchObject({type: 'premise', kind: 'test', and: 'the venue', author: 'lead'})
+    expect(old(f.sent)).toBe(false)
+  })
+
+  it('a fact (stated by an authority, under either name) is refused in the new words, nothing billed', async () => {
+    for (const origin of ['human', 'authority']) {
+      const f = alwaysAnd({premises: [{key: 'the team', role: null, origin} as FakePremise]})
+      const e = await thrown(f.hw.states.refine('fs_1', 'the team', {face: '@cook'}))
+      expect(e.message).toBe('"the team" is a fact, stated by an authority: nothing refines it')
+      expect(f.model()).toHaveLength(0)
+    }
   })
 })

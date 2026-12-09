@@ -138,6 +138,7 @@ class Maestro:
         question: Optional[str] = None,
         depends_on: Optional[Sequence[str]] = None,
         rank: Optional[str] = None,
+        author: Optional[str] = None,
         as_: Optional[str] = None,
         fast: bool = False,
         extra: Optional[Mapping[str, Any]] = None,
@@ -152,7 +153,8 @@ class Maestro:
         of it the face reads (any mix of graph, log, query, keys, synopsis; at least one); the
         server writes each answer into its log (``decision_items``, in question order), resting
         on ``depends_on``. With ``state_id`` and ``rank`` (an OR premise's key) instead of
-        questions, its candidates are ranked and each one's p written (``weigh``), as ``as_``.
+        questions, its candidates are ranked and each one's p written (``weigh``), by ``author``
+        (``as_`` is its older name).
         ``request_options`` are the per-request overrides, named so here because ``options``
         are the options to pick between."""
         qs: list[Any] = [dump(q) for q in (questions or [])]
@@ -184,7 +186,9 @@ class Maestro:
             if qs:
                 raise ValueError("Send rank or questions, not both.")
             check_key(rank)
-            L = Loop(self._core, state_id, "", as_, options=request_options)
+            if author is not None and as_ is not None and author != as_:
+                raise ValueError("author and as_ both name who writes: send author alone (as_ is its older name).")
+            L = Loop(self._core, state_id, "", author if author is not None else as_, options=request_options)
             w = L.weigh(rank, m)
             res = as_model(DecisionsResponse, w["response"])
             res.weigh = WeighResult(premise=rank, kind="or", written=True, decision=w["decision"], weights=w["weights"])
