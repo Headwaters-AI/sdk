@@ -10,7 +10,7 @@ from .._model import CHOICES_DECODER, CompositeOp, MaestroName, composite, maest
 from .._shared import Req, RequestOptions, as_model, dump
 from ..types import CausalState, ChoicesResponse, DecisionQuestion, DecisionsResponse, JSONObject, OptionParam, WeighResult
 from ._core import Core
-from .refine import Loop
+from .loop import Loop
 
 
 def _causal_of(

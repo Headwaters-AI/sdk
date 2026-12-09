@@ -51,8 +51,8 @@ class HeadwatersError(Exception):
     hint: Optional[str]
     body: Any
     request: Optional[dict[str, str]]
-    #: On a refusal part way through ``states.refine``, ``choices`` or ``rank``: a
-    #: ``RefineResult`` of what the loop had done and spent until then (its steps, billed
+    #: On a refusal part way through ``states.choices`` or ``states.rank``: a
+    #: ``LoopResult`` of what the loop had done and spent until then (its steps, billed
     #: calls and tokens). What it wrote stays in the state.
     spent: Any
 

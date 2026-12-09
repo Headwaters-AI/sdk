@@ -311,8 +311,8 @@ PremiseEdit = TypedDict(
         # Replaces its inputs.
         "on": list[PremiseOn],
         "refinement": Optional[Literal["complete", "incomplete"]],
-        # Which path set the refinement; without it, it was set by hand.
-        "refined_by": Literal["refine", "choices"],
+        # Which path set the refinement: choices, when it wrote an OR's candidates. Left out, you set it.
+        "refined_by": Literal["choices"],
         # An authority's words behind this change, or the id (msg_...) of one in the log.
         "said": str,
         # Who writes.
@@ -591,13 +591,9 @@ class ChatCompletionChunk(_Open):
 # ---- the loops --------------------------------------------------------------------------------
 
 
-class RefineTree(_Open):
-    refined: list[str] = []
-    awaits: list[str] = []
-    beyond: list[str] = []
+class LoopResult(_Open):
+    """What ``states.choices`` and ``states.rank`` did and spent."""
 
-
-class RefineResult(_Open):
     #: What it did, in lines.
     result: list[str] = []
     #: Each step, in order.
@@ -605,8 +601,10 @@ class RefineResult(_Open):
     #: How many billed calls it made.
     calls: int = 0
     usage: dict[str, int] = {}
-    #: With recursive: the premises refined, those awaiting the human, and those the depth limit left.
-    tree: Optional[RefineTree] = None
+
+
+#: Deprecated: the older name of ``LoopResult``.
+RefineResult = LoopResult
 
 
 __all__ = [n for n in dir() if not n.startswith("_") and n not in ("annotations", "Any", "Literal", "Optional", "Union", "BaseModel", "ConfigDict", "Required", "TypedDict")]

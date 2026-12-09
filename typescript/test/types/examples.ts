@@ -1,6 +1,6 @@
 // The issue's examples, compiled under tsc --strict. Never run: types only.
 import {Headwaters, HwAPIError} from '../../src/index.js'
-import type {ChatCompletion, ChatCompletionChunk, Face, StateItem, StateReply, Stream} from '../../src/index.js'
+import type {ChatCompletion, ChatCompletionChunk, Face, LoopResult, StateItem, StateReply, Stream} from '../../src/index.js'
 
 async function example(): Promise<void> {
   const hw = new Headwaters({apiKey: process.env.HEADWATERS_API_KEY}) // baseURL defaults to https://api.headwaters.ai/v1
@@ -82,7 +82,7 @@ async function example(): Promise<void> {
   // a loop's budget and request options, and what a refusal part way says it spent
   const ctl = new AbortController()
   try {
-    const r = await hw.states.refine(s.id, 'k', {face: '@cook', recursive: true, depth: Infinity, maxCalls: 50, maxTokens: 100_000}, {signal: ctl.signal})
+    const r: LoopResult = await hw.states.choices(s.id, 'k', {face: '@cook', maxCalls: 50, maxTokens: 100_000}, {signal: ctl.signal})
     const calls: number = r.calls
     void calls
     await hw.states.choices(s.id, 'k', {face: '@cook', maxCalls: 5}, {timeout: 1000})

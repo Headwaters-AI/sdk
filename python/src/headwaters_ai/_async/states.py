@@ -14,9 +14,8 @@ from ..types import (
     HistoryItem,
     ItemInput,
     ItemsFormat,
+    LoopResult,
     PremiseEdit,
-    RefineResult,
-    RefineTree,
     StateDeleted,
     StateHistoryPage,
     StateItems,
@@ -26,8 +25,8 @@ from ..types import (
     StateReply,
 )
 from ._core import AsyncCore, AsyncPager
-from .refine import AsyncLoop, refine, refine_tree
-from .refine import rank as _rank
+from .loop import AsyncLoop
+from .loop import rank as _rank
 
 OnStep = Callable[[str], None]
 #: What a loop reports, in lines.
@@ -38,13 +37,11 @@ async def _spending(
     L: AsyncLoop,
     steps: list[str],
     go: Callable[[], Awaitable[Lines]],
-    tree: Optional[tuple[list[str], list[str], list[str]]] = None,
-) -> RefineResult:
+) -> LoopResult:
     """Run a loop; a refusal part way is raised with what was done and spent until then."""
 
-    def spent(result: list[str]) -> RefineResult:
-        t = RefineTree(refined=list(tree[0]), awaits=list(tree[1]), beyond=list(tree[2])) if tree is not None else None
-        return RefineResult(result=result, steps=list(steps), calls=L.calls, usage=dict(L.usage), tree=t)
+    def spent(result: list[str]) -> LoopResult:
+        return LoopResult(result=result, steps=list(steps), calls=L.calls, usage=dict(L.usage))
 
     try:
         result = await go()
@@ -460,62 +457,6 @@ class AsyncStates:
             StateReply, await self._core.request(Req("POST", self._core.state_path(state_id, "/release-all"), body=body, options=options))
         )
 
-    async def refine(
-        self,
-        state_id: str,
-        key: str,
-        *,
-        face: str,
-        author: Optional[str] = None,
-        as_: Optional[str] = None,
-        recursive: bool = False,
-        depth: Optional[int] = 3,
-        on_step: Optional[OnStep] = None,
-        decision_model: Optional[str] = None,
-        condition_model: Optional[str] = None,
-        max_calls: Optional[int] = DEFAULT_MAX_CALLS,
-        max_tokens: Optional[int] = None,
-        parts: Optional[Mapping[str, Any]] = None,
-        options: Optional[RequestOptions] = None,
-    ) -> RefineResult:
-        """Refine a premise with a face, as ``hwai state:refine`` does: a decision judges what
-        it needs (AND conditions, OR meanings, one test, or an authority), and the loop writes one
-        tier of children (``recursive`` goes on down, ``depth`` levels; None for no limit). Each
-        model call names the state as its causal state (the premises it is about and what
-        relates to them, or ``parts``), and the server writes what it proposed and decided into
-        the state's log. The yes or no judges are asked with the text a model reads for their
-        keys and recorded with ``gate: true``, so a model that reads the log is never shown them.
-
-        Billed per call, and bounded: no model call is sent past ``max_calls`` (default 200;
-        None for no limit), or once ``max_tokens`` (input and output together; default none)
-        is reached. That stop is a HeadwatersError with code ``budget_exceeded``. A refusal part
-        way leaves what was written in the state, and is raised with ``spent``, a RefineResult
-        of what was done and spent until then. ``options`` go on every request the loop sends.
-        ``parts`` (graph, log, query, keys, synopsis) are the parts of the state each model call
-        reads, in place of the premises it is about."""
-        check_key(key)
-        steps: list[str] = []
-
-        def log(line: str) -> None:
-            steps.append(line)
-            if on_step is not None:
-                on_step(line)
-
-        L = AsyncLoop(self._core, state_id, as_face(face), _one(author, as_, "author", "as_"), log, decision_model, condition_model, max_calls, max_tokens, options, parts)
-        if recursive:
-            tree: tuple[list[str], list[str], list[str]] = ([], [], [])
-
-            async def walk() -> list[str]:
-                await refine_tree(L, key, depth, log, tree)
-                return []
-
-            return await _spending(L, steps, walk, tree)
-
-        async def one() -> list[str]:
-            return await refine(L, key)
-
-        return await _spending(L, steps, one)
-
     async def choices(
         self,
         state_id: str,
@@ -532,10 +473,21 @@ class AsyncStates:
         max_tokens: Optional[int] = None,
         parts: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
-    ) -> RefineResult:
+    ) -> LoopResult:
         """A face proposes candidates for an OR premise, written under it, as
-        ``hwai state:choices`` does. With ``rank``, a decision then weighs them. Billed per call,
-        bounded and reported as ``refine`` is."""
+        ``hwai state:choices`` does: a cheap, fast brainstorm of competing approaches. With
+        ``rank``, a decision then weighs them.
+
+        Billed per call, and bounded: no model call is sent past ``max_calls`` (default 200;
+        None for no limit), or once ``max_tokens`` (input and output together; default none)
+        is reached. That stop is a HeadwatersError with code ``budget_exceeded``. A refusal part
+        way leaves what was written in the state, and is raised with ``spent``, a LoopResult
+        of what was done and spent until then. ``options`` go on every request the loop sends.
+        ``parts`` (graph, log, query, keys, synopsis) are the parts of the state each model call
+        reads, in place of the premises it is about.
+
+        Refining a goal into sub-goals is yours: write them with ``items.add`` and check the split
+        with ``maestro.decide``."""
         check_key(key)
         steps: list[str] = []
 
@@ -587,11 +539,12 @@ class AsyncStates:
         max_tokens: Optional[int] = None,
         parts: Optional[Mapping[str, Any]] = None,
         options: Optional[RequestOptions] = None,
-    ) -> RefineResult:
+    ) -> LoopResult:
         """Rank an OR premise's candidates: a decision that names the premise as its causal
         state (the server writes it into the log), then each candidate's p on its edge, naming
-        it. The p says which to try first; it never prunes. Billed, bounded and reported as
-        ``refine`` is."""
+        it. It asks which candidate, if it works, settles the premise on its own and is most
+        likely to work. The p says which to try first; it never prunes. Billed, bounded and
+        reported as ``choices`` is."""
         check_key(key)
         L = AsyncLoop(self._core, state_id, as_face(face), _one(author, as_, "author", "as_"), max_calls=max_calls, max_tokens=max_tokens, options=options, parts=parts)
 

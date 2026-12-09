@@ -7,7 +7,7 @@
  */
 
 /** What a state loop did and spent: the lines it reports, each step, its billed calls and tokens. */
-export interface RefineSpent {
+export interface LoopSpent {
   /** What it did, in lines. */
   result: string[]
   /** Each step, in order. */
@@ -15,9 +15,10 @@ export interface RefineSpent {
   /** How many billed calls it made. */
   calls: number
   usage: {input_tokens: number; output_tokens: number}
-  /** With recursive: the premises refined, those awaiting the human, and those the depth limit left. */
-  tree?: {refined: string[]; awaits: string[]; beyond: string[]}
 }
+
+/** @deprecated The older name of `LoopSpent`. */
+export type RefineSpent = LoopSpent
 
 export interface HwAPIErrorOptions {
   /** A machine-readable code, when the server named one (`insufficient_credit_for_rush`). */
@@ -56,11 +57,11 @@ export class HwAPIError extends Error {
   readonly body?: unknown
   readonly request?: {method: string; path: string}
   /**
-   * On a refusal part way through `states.refine`, `choices` or `rank`: what the loop had
+   * On a refusal part way through `states.choices` or `states.rank`: what the loop had
    * done and spent until then (its steps, billed calls and tokens). What it wrote stays in
    * the state.
    */
-  spent?: RefineSpent
+  spent?: LoopSpent
 
   constructor(status: number, message: string, opts: HwAPIErrorOptions = {}) {
     super(message)

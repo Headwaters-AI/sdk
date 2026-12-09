@@ -259,10 +259,10 @@ export interface PremiseEdit {
   evidence?: string
   /** Replaces its inputs. */
   on?: PremiseOn[]
-  /** Whether its children are enough: an AND premise marked incomplete is never proved. */
+  /** Whether you judge its children are enough: a stored flag that never changes a status. */
   refinement?: 'complete' | 'incomplete' | null
-  /** Which path set the refinement; without it, it was set by hand. */
-  refined_by?: 'refine' | 'choices'
+  /** Which path set the refinement: choices, when it wrote an OR's candidates. Left out, you set it. */
+  refined_by?: 'choices'
   /** An authority's words behind this change, or the id (`msg_...`) of one already in the log. */
   said?: string
   /** Who writes. */

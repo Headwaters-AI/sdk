@@ -1,7 +1,7 @@
 import {Core, RequestOptions} from '../core.js'
 import {HwAPIError} from '../errors.js'
 import {CHOICES_DECODER, FaceRef, ModelParts, composite, maestroModel, model} from '../model.js'
-import {Loop} from '../refine.js'
+import {Loop} from '../loop.js'
 import {authorOf} from './states.js'
 import {NO_PARTS, checkCausalState, checkKey} from '../causal.js'
 import type {CausalState, CausalStateReport} from '../causal.js'
