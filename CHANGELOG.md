@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+### 0.6.0
+
+Refining a goal is now your own job, guided by the skill.
+
+- **Removed: `states.refine`.** Write sub-goals with `states.items` (AND when all are needed, OR when one is enough). To find what a split may leave out, ask a face in chat to name any condition still needed, and treat the reply as candidates: add one only when the goal's own wording requires it. Only tests with evidence verify a premise.
+- **`states.choices` and `states.rank` are unchanged,** except that `rank` now asks which candidate settles the goal on its own and is most likely to work.
+- **Types:** `RefineOptions` is removed. `RefineResult` and `RefineSpent` are now `LoopResult` and `LoopSpent`; the old names still work. They no longer carry `tree`. `refined_by` accepts only `"choices"`.
+- **Older SDKs:** calling `refine` now gets a 410, "refine was removed: add sub-goals yourself; choices proposes options, decide ranks them (see the skill)", and nothing is charged.
+
 ## 0.5.1
 
 ### 0.5.1
