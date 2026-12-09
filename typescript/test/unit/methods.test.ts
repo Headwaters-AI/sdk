@@ -267,7 +267,7 @@ describe('requests that take more than one call', () => {
     const {hw, sent} = mock([json({})])
     const msg = 'Say which parts of the causal state to send: graph, log, query, keys or synopsis (any mix).'
     const m = [{role: 'user' as const, content: 'hi'}]
-    await expect(hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: m, causal_state: {id: S}})).rejects.toThrow(msg)
+    await expect(hw.chat.completions.create({model: '@a:maestro-1/m', messages: m, causal_state: {id: S}})).rejects.toThrow(msg)
     await expect(hw.responses.create({model: '@a', input: 'x', causal_state: {id: S, keys: []}})).rejects.toThrow(msg)
     await expect(hw.messages.create({model: '@a', messages: m, max_tokens: 5, causal_state: {id: S, graph: false}})).rejects.toThrow(msg)
     await expect(hw.maestro.decide({face: '@a', input: 'x', causalState: {id: S}, questions: []})).rejects.toThrow(msg)
@@ -276,19 +276,19 @@ describe('requests that take more than one call', () => {
     await expect(hw.chat.completions.create({model: 'm', messages: m, causal_state: {id: S, graph: true, depth: 2} as never})).rejects.toThrow(/not depth/)
     await expect(hw.chat.completions.create({model: 'm', messages: m, causal_state: {id: S, keys: ['..']}})).rejects.toThrow(/not only dots/)
     expect(sent).toHaveLength(0)
-    await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: m, causal_state: {id: S, log: true}})
+    await hw.chat.completions.create({model: '@a:maestro-1/m', messages: m, causal_state: {id: S, log: true}})
     expect(sent[0].body).toMatchObject({causal_state: {id: S, log: true}})
   })
 
   it('a chat answer carries what it read from the causal state, from the header, on its body', async () => {
     const {hw} = mock([json({id: 'c', object: 'chat.completion', choices: []}, {headers: {'headwaters-causal-state': 'premises=4; log_items=0; log_dropped=0'}})])
-    const r = await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: [{role: 'user', content: 'hi'}], causal_state: {id: S, graph: true}})
+    const r = await hw.chat.completions.create({model: '@a:maestro-1/m', messages: [{role: 'user', content: 'hi'}], causal_state: {id: S, graph: true}})
     expect(r.causal_state).toEqual({premises: 4, log_items: 0, log_dropped: 0})
   })
 
   it('a stream says what it read from the causal state, from the header', async () => {
     const {hw} = mock([sse(['data: [DONE]\n\n'], {'headwaters-causal-state': 'premises=3; log_items=2; log_dropped=1'})])
-    const st = await hw.chat.completions.create({model: '@a:maestro-1/gpt', messages: [{role: 'user', content: 'hi'}], stream: true, causal_state: {id: S, graph: true}})
+    const st = await hw.chat.completions.create({model: '@a:maestro-1/m', messages: [{role: 'user', content: 'hi'}], stream: true, causal_state: {id: S, graph: true}})
     expect(st.causalState).toEqual({premises: 3, log_items: 2, log_dropped: 1})
   })
 

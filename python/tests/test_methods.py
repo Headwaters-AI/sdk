@@ -314,7 +314,7 @@ def test_a_causal_state_the_server_would_refuse_is_refused_on_every_route_before
     hw = api.client([json_reply({})])
     m = [{"role": "user", "content": "hi"}]
     for call in (
-        lambda: hw.chat.completions.create(model="@a:maestro-1/gpt", messages=m, causal_state={"id": S}),
+        lambda: hw.chat.completions.create(model="@a:maestro-1/m", messages=m, causal_state={"id": S}),
         lambda: hw.responses.create(model="@a", input="x", causal_state={"id": S, "keys": []}),
         lambda: hw.messages.create(model="@a", messages=m, max_tokens=5, causal_state={"id": S, "graph": False}),
         lambda: hw.maestro.decide(face="@a", input="x", causal_state={"id": S}, questions=[{"type": "predicate", "name": "q", "instructions": "x?"}]),
@@ -327,19 +327,19 @@ def test_a_causal_state_the_server_would_refuse_is_refused_on_every_route_before
         with pytest.raises(ValueError, match=msg):
             run(hw.chat.completions.create(model="m", messages=m, causal_state=cs))
     assert api.sent == []
-    run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=m, causal_state={"id": S, "log": True}))
+    run(hw.chat.completions.create(model="@a:maestro-1/m", messages=m, causal_state={"id": S, "log": True}))
     assert api.sent[0].body["causal_state"] == {"id": S, "log": True}
 
 
 def test_a_chat_answer_carries_what_it_read_from_the_causal_state_on_its_body(api: Api) -> None:
     hw = api.client([json_reply({"id": "c", "object": "chat.completion", "choices": []}, 200, {"headwaters-causal-state": "premises=4; log_items=0; log_dropped=0"})])
-    r = run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=[{"role": "user", "content": "hi"}], causal_state={"id": S, "graph": True}))
+    r = run(hw.chat.completions.create(model="@a:maestro-1/m", messages=[{"role": "user", "content": "hi"}], causal_state={"id": S, "graph": True}))
     assert r.causal_state is not None and r.causal_state.premises == 4 and r.causal_state.log_dropped == 0
 
 
 def test_a_stream_says_what_it_read_from_the_causal_state(api: Api) -> None:
     hw = api.client([sse(["data: [DONE]\n\n"], {"headwaters-causal-state": "premises=3; log_items=2; log_dropped=1"})])
-    st = run(hw.chat.completions.create(model="@a:maestro-1/gpt", messages=[{"role": "user", "content": "hi"}], stream=True, causal_state={"id": S, "graph": True}))
+    st = run(hw.chat.completions.create(model="@a:maestro-1/m", messages=[{"role": "user", "content": "hi"}], stream=True, causal_state={"id": S, "graph": True}))
     assert st.causal_state == {"premises": 3, "log_items": 2, "log_dropped": 1}
     collect(st)
 
