@@ -7306,6 +7306,7 @@ export interface components {
             questions?: {
                 [key: string]: components["schemas"]["DecisionQuestion"];
             };
+            causal_state?: components["schemas"]["CausalStateInput"];
         };
         /**
          * OpenAIChoiceOption
@@ -7456,6 +7457,7 @@ export interface components {
              * @default null
              */
             safety_identifier?: string | null;
+            causal_state?: components["schemas"]["CausalStateInput"];
         };
         /**
          * ChoicesRequest
@@ -7469,7 +7471,7 @@ export interface components {
             model: string;
             /**
              * State
-             * @description The state: the text content you ask a virtual model to consider. It can be the same context you give a typical chat or decision model: messages, tool calls, structured prompts, retrieved document chunks, and so on. Up to 3,000 tokens here. It goes in `state` on /v1/choices and /v1/systemone, and in `input` on /v1/decisions (the field name of OpenAI's Decisions format, the only exception). A virtual model never reads a causal state itself: send its text (`GET /v1/states/{state_id}/items?format=context`) as the state.
+             * @description The state: the text content you ask a virtual model to consider. It can be the same context you give a typical chat or decision model: messages, tool calls, structured prompts, retrieved document chunks, and so on. Up to 14,000 tokens here. It goes in `state` on /v1/choices and /v1/systemone, and in `input` on /v1/decisions (the field name of OpenAI's Decisions format, the only exception). To have the model read one of your causal states as well, name it in `causal_state`: the parts you ask for (graph, log, query, keys, synopsis) are read after this text, and the reply is written into that state's log.
              * @default null
              */
             state?: string | {
@@ -7499,6 +7501,7 @@ export interface components {
                     [key: string]: unknown;
                 } | unknown[] | null;
             } | null;
+            causal_state?: components["schemas"]["CausalStateInput"];
         };
         /**
          * CreateStateRequest
@@ -8022,6 +8025,21 @@ export interface components {
             summary?: string[];
             /** @description With `format=json` and `query`: each match's `key` and `score`, best first. */
             matches?: Record<string, never>[];
+        };
+        /** @description A causal state the model reads, and the call's reply is written into that state's log. Name at least one part to send: `graph`, `log`, `query`, `keys` or `synopsis`. The caller's own input is never cut; the parts after it must fit or the call is refused with a 413. */
+        CausalStateInput: {
+            /** @description The id of one of your states. */
+            id: string;
+            /** @description Every premise in force. */
+            graph?: boolean;
+            /** @description The history, newest first, the oldest left out to fit. */
+            log?: boolean;
+            /** @description The premises that best match this text. */
+            query?: string;
+            /** @description Premise keys: each one's branch. */
+            keys?: string[];
+            /** @description The state's synopsis. */
+            synopsis?: boolean;
         };
         /**
          * AvatarUpload
@@ -9795,7 +9813,16 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    model: string;
+                    causal_state?: components["schemas"]["CausalStateInput"];
+                } & {
+                    [key: string]: unknown;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -11132,7 +11159,16 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    model: string;
+                    causal_state?: components["schemas"]["CausalStateInput"];
+                } & {
+                    [key: string]: unknown;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -11164,7 +11200,16 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    model: string;
+                    causal_state?: components["schemas"]["CausalStateInput"];
+                } & {
+                    [key: string]: unknown;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -366,6 +366,24 @@ class CardSetupRequest(BaseModel):
     )
 
 
+class CausalStateInput(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    id: str = Field(..., description="The id of one of your states.")
+    graph: Optional[bool] = Field(None, description="Every premise in force.")
+    log: Optional[bool] = Field(
+        None, description="The history, newest first, the oldest left out to fit."
+    )
+    query: Optional[str] = Field(
+        None, description="The premises that best match this text."
+    )
+    keys: Optional[list[str]] = Field(
+        None, description="Premise keys: each one's branch."
+    )
+    synopsis: Optional[bool] = Field(None, description="The state's synopsis.")
+
+
 class ChangePasswordRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -431,7 +449,7 @@ class ChoicesRequest(BaseModel):
     )
     state: Optional[Union[str, dict[str, Any], list[Any]]] = Field(
         None,
-        description="The state: the text content you ask a virtual model to consider. It can be the same context you give a typical chat or decision model: messages, tool calls, structured prompts, retrieved document chunks, and so on. Up to 3,000 tokens here. It goes in `state` on /v1/choices and /v1/systemone, and in `input` on /v1/decisions (the field name of OpenAI's Decisions format, the only exception). A virtual model never reads a causal state itself: send its text (`GET /v1/states/{state_id}/items?format=context`) as the state.",
+        description="The state: the text content you ask a virtual model to consider. It can be the same context you give a typical chat or decision model: messages, tool calls, structured prompts, retrieved document chunks, and so on. Up to 14,000 tokens here. It goes in `state` on /v1/choices and /v1/systemone, and in `input` on /v1/decisions (the field name of OpenAI's Decisions format, the only exception). To have the model read one of your causal states as well, name it in `causal_state`: the parts you ask for (graph, log, query, keys, synopsis) are read after this text, and the reply is written into that state's log.",
         title="State",
     )
     instructions: Optional[Union[str, dict[str, Any], list[Any]]] = Field(
@@ -451,6 +469,7 @@ class ChoicesRequest(BaseModel):
         description="Not accepted: options you already have go in `state` or the question (422).",
         title="Hint",
     )
+    causal_state: Optional[CausalStateInput] = None
 
 
 class ClaimRequest(BaseModel):
@@ -1544,6 +1563,7 @@ class DecisionsRequest(BaseModel):
         max_length=32,
         title="Questions",
     )
+    causal_state: Optional[CausalStateInput] = None
 
 
 class DetailedError(BaseModel):
@@ -2684,6 +2704,7 @@ class OpenAIDecisionsRequest(BaseModel):
         description="Only with a decision model that caches prompts: an identifier for your end user, as in OpenAI's Decisions format. Refused with any other model.",
         title="Safety Identifier",
     )
+    causal_state: Optional[CausalStateInput] = None
 
 
 class OpenAIDecisionsResponse(BaseModel):
