@@ -73,11 +73,10 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     hw.states.items.edit(s.id, "the guests", {"kind": "fact", "said": "msg_1", "note": "a remark", "context": [{"id": "dec_1"}, {"type": "note", "text": "t"}], "await": "authority", "author": "planner"})
     now = w.reading.status if w.reading is not None else None
     assert now in (None, "verified", "refuted", "open")
-    r = hw.states.refine(s.id, "the dinner is planned", face="@editor")
+    r = hw.states.choices(s.id, "the menu", face="@editor", rank=True)
     lines: list[str] = r.result
-    hw.states.choices(s.id, "the menu", face="@editor", rank=True)
     hw.states.rank(s.id, "the menu", face="@editor")
-    hw.states.refine(s.id, "k", face="@cook", recursive=True, depth=None, max_calls=50, max_tokens=100_000, options={"timeout": 30})
+    hw.states.choices(s.id, "k", face="@cook", max_calls=50, max_tokens=100_000, options={"timeout": 30})
     hw.states.choices(s.id, "k", face="@cook", max_calls=None)
     hw.states.rank(s.id, "k", face="@cook", max_calls=5, options={"max_retries": 0})
     for h in hw.states.history(s.id):

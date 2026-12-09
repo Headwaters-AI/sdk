@@ -306,7 +306,7 @@ def test_maestro_decide_rank_names_the_premise_and_writes_each_p_naming_the_deci
     s = api.sent
     assert s[0].query == {"format": "json", "all": "true"}
     assert s[1].body == {"model": "@alice:maestro-1/jev-latest", "causal_state": {"id": S, "keys": ["menu"]}, "depends_on": ["menu"],
-                         "questions": [{"type": "choice", "name": "rank", "instructions": 'Which candidate for "menu" should be tried first?',
+                         "questions": [{"type": "choice", "name": "rank", "instructions": 'Which candidate for "menu", if it works, settles it on its own and is most likely to work?',
                                         "choices": [{"value": "a", "description": "A"}, {"value": "b", "description": "B"}]}]}
     assert [(x.method, x.path, x.body) for x in s[2:]] == [
         ("PATCH", f"/v1/states/{S}/items/a", {"p": 0.4, "decision": "dec_7"}),
@@ -368,7 +368,7 @@ def test_a_premise_key_of_only_dots_or_with_brackets_is_refused_before_any_reque
         lambda: hw.states.items.delete(S, "[[a"),
         lambda: hw.states.get(S, keys=["a", ".."]),
         lambda: hw.maestro.choices(face="@a", state_id=S, premise=".."),
-        lambda: hw.states.refine(S, "[[x]]", face="@a"),
+        lambda: hw.states.choices(S, "[[x]]", face="@a"),
     ):
         with pytest.raises(ValueError, match=bad):
             run(call())

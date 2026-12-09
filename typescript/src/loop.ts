@@ -1,29 +1,18 @@
 /**
- * Lifted from the CLI's (hwai 0.1.0) refine loop (state:refine, state:choices and state:decide),
- * with its texts, order and requests unchanged. A fixed loop of billed calls to /v1/choices and
- * /v1/decisions. Each call names the state as its `causal_state` ({id, keys}: the premises it is
- * about and what relates to them), and the server writes what the call produced into the state's
- * log: the `choices` item for what the face proposed and the `decision` item for what was decided.
- * The loop writes the premises under the one refined, and each candidate's p. The yes or no judges
- * (necessary? a condition? the same? still needed?) are the loop's own bookkeeping: they are asked
- * with the exact text a model reads for those keys (GET /v1/states/{id}?format=input), and recorded
- * with `gate: true`, so a model that later reads the log is never shown them.
+ * Lifted from the CLI's (hwai) loop for state:choices and state:decide, with its texts, order
+ * and requests unchanged. Billed calls to /v1/choices and /v1/decisions. Each call names the
+ * state as its `causal_state` ({id, keys}: the premises it is about and what relates to them),
+ * and the server writes what the call produced into the state's log: the `choices` item for
+ * what the face proposed and the `decision` item for what was decided. The loop writes the
+ * candidates under the premise, and each candidate's p.
  *
- * The loop (keep its order and texts as they are unless a change is measured):
- *   what it needs: a decision judges whether the premise needs AND (conditions that must all
- *       hold), OR (its meanings), a single test, or an authority;
- *   AND the face proposes the conditions (shown the premise, not its children); a proposal is
- *       kept only if it passes BOTH judges, necessity and the gate (predicates on clef); then
- *       what was kept is written, a copy of a child already there matched rather than written; the gap check proposes what the
- *       listed conditions leave out, judged the same way, at most 3 rounds; each new sub-goal
- *       that only an authority can settle awaits them, with a question for them;
- *   OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
- *       no clear winner the premise awaits an authority, with a question for them;
- *   test one test that settles it, unless a test already under it says the same; its "Reads:"
- *       names become its inputs, each matched to a premise by meaning;
- *   recheck a goal whose value was rewritten (its refinement reset to incomplete): each AND
- *       sub-goal is checked against the new value, and one it no longer needs is cut (deleted
- *       when nothing else rests on it); then the gap check.
+ * Before a proposal is written, a near match elsewhere in the state goes to a yes or no check,
+ * "is it the same condition?". That check is the loop's own bookkeeping: it is asked with the
+ * exact text a model reads for those keys (GET /v1/states/{id}?format=input), and recorded with
+ * `gate: true`, so a model that later reads the log is never shown it.
+ *
+ * Refining a goal into sub-goals is the agent's own job, guided by the skill: `states.refine`
+ * was removed (backend#2477).
  */
 import {Core, RequestOptions, seg} from './core.js'
 import {HwAPIError} from './errors.js'
@@ -34,79 +23,16 @@ const STATES_PATH = '/v1/states'
 
 // ---- the texts ---------------------------------------------------
 
-/** AND-refinement: the conditions that together make it true. */
-export const AND = 'Before anything is done, "{P}" has to be broken into the conditions that together make ' +
-  'it true, and the choice here is which conditions to require. Propose each condition as an ' +
-  'option, written as "It holds only if: <a statement that is true or false of the finished ' +
-  'work>". Each must be needed: if it were false, "{P}" would be false. No two conditions ' +
-  'may be the same condition reworded, and none may be "{P}" in other words.'
-export const AND_LEAD = 'It holds only if:'
-
-/** OR-refinement: the meanings it could be taken in. */
-export const OR = 'Before anything is done, the words "{P}" have to be pinned to one meaning, and the choice ' +
-  'here is which meaning to take them in. Propose each meaning they could be taken in as an ' +
-  'option, written as "Take it to mean: <a statement that is true or false of the finished ' +
-  'work>". Any two meanings must disagree about some concrete case.'
-export const OR_LEAD = 'Take it to mean:'
-
-/** The two judges, predicates on clef. */
-export const NEEDED = 'Is "{k}: {v}" needed for "{P}"? It is needed if "{P}" would be false without it.'
-export const GATE = 'Is "{k}: {v}" a condition on the finished work that covers only part of what "{P}" ' +
-  'requires, rather than a step to take or "{P}" in other words?'
-export const GAP_ROUNDS = 3
-
-/** Sufficiency, by finding a gap. */
-export const GAP_PROPOSE = 'The conditions already listed under "{P}" are required. Before anything is done, ' +
-  'the choice here is whether they leave out a condition that "{P}" also needs. ' +
-  'Propose each condition they leave out, as an option, written as "It holds only ' +
-  'if: <a statement that is true or false of the finished work>". Each must be ' +
-  'needed: if it were false, "{P}" would be false even with every listed condition ' +
-  'true. None may be a listed condition reworded, and none may be "{P}" in other ' +
-  'words.'
-export const GAP_MAX = 4
-
-/** What the premise needs. */
-export const KIND = 'Before anything is done, "{P}" has to be settled, and the choice here is how it will be settled.'
-export const KIND_OPTIONS: Array<[Kind, string, string]> = [
-  ['and', 'split it into conditions',
-    'Its meaning is clear, but it holds only if several separate things are all true of the ' +
-    'finished work.'],
-  ['or', 'pin it to one meaning',
-    'Its words leave open what exactly would make it true (which cases count, how it is ' +
-    'measured, how much is enough), and the possible meanings would change the finished work; ' +
-    'they can be listed and one chosen.'],
-  ['test', 'one test settles it',
-    'It is already precise: one check, true or false of the finished work, settles it.'],
-  ['human', 'ask the human',
-    'It is about a person\'s own response (whether they accept, like, approve or agree), which ' +
-    'no meaning of the words and no check of the work can settle.'],
-]
-
-/** The one test that settles a premise. */
-export const TEST = 'Before anything is done, "{P}" has to be settled by one test run on the finished work. ' +
-  'Propose the test as an option, written as "Passes only if: <a statement that is true or ' +
-  'false of the finished work>. Reads: <the items or data it checks, by name>."'
-export const TEST_LEAD = 'Passes only if:'
-
-/** The question an await puts. */
-export const AWAIT_QUESTION = 'Before anything is done, "{P}" has to be settled by asking {who}, because only ' +
-  'they, or someone they can ask, know whether it holds. The choice here is which ' +
-  'question to put to {who}. Propose each question as an option, written as "Ask ' +
-  '{who}: <one question, ending with a question mark, about this case>, because ' +
-  '<why their answer is needed>". Each must be a question {who} can answer, and ' +
-  'its answer must settle "{P}".'
-export const AWAIT_MAX = 2
-export const WHO = 'the human'
-
-/** A rewritten goal's sub-goal, checked again: below 0.5 it is no longer needed. */
-export const RECHECK = 'The premise "{P}" was rewritten and now reads: "{new}". Is "{k}: {v}" still a condition ' +
-  'it needs, as it now reads?'
-
 /** Appended to every question whose options become keys: a short name per
- * option, the full statement in its description. Not part of the measured texts above. */
+ * option, the full statement in its description. */
 export const NAME_LINE = 'Name each option by what it is, in a few words (e.g. the dishes themselves), and put the full statement in its description.'
 export function named(question: string): string {
   return `${question}\n${NAME_LINE}`
+}
+
+/** The ranking question `states.rank` asks of an OR premise's candidates. */
+export function rankQuestion(key: string): string {
+  return `Which candidate for "${key}", if it works, settles it on its own and is most likely to work?`
 }
 
 /** Is a proposal the same condition as a premise elsewhere in the state? */
@@ -116,14 +42,14 @@ export const AT = 0.5
 /** No clear winner among the candidates: the top p below this, or a lead under CLEAR_MARGIN. */
 export const CLEAR_P = 0.6
 export const CLEAR_MARGIN = 0.2
-/** The duplicate matcher's bar: a "Reads:" name, a repeated test, a premise elsewhere. */
+/** The duplicate matcher's bar: a premise elsewhere. */
 export const SIMILAR_AT = 0.85
 export const DECISION_MODEL = 'jev-latest'
 export const CONDITION_MODEL = 'clef'
 const MAX_PREDICATES = 10
 /** The most items one POST .../items writes (all or none). */
 const MAX_BATCH = 20
-/** The most model calls one refine, choices or rank may send, unless the caller says otherwise. */
+/** The most model calls one choices or rank may send, unless the caller says otherwise. */
 export const DEFAULT_MAX_CALLS = 200
 
 /** A bound on what a loop may spend, checked before each model call. */
@@ -134,7 +60,6 @@ export interface Budget {
   maxTokens?: number
 }
 
-export type Kind = 'and' | 'or' | 'test' | 'human'
 export type Option = {name: string; description: string}
 
 export function fill(t: string, vars: Record<string, string>): string {
@@ -188,36 +113,6 @@ export function stripOptions(opts: Option[], lead = ''): Option[] {
   })
 }
 
-/** The test's statement (before "Reads:") and the names on its "Reads:" line. */
-export function readsOf(definition: string): {statement: string; reads: string[]} {
-  const [head, tail] = definition.split(/\bReads:/, 2)
-  const statement = head.trim().replace(/\.$/, '').trim()
-  if (tail === undefined) return {statement, reads: []}
-  const reads = tail.replace(/\.\s*$/, '').split(/\s*[,;]\s*/)
-    .map((x) => x.trim().replace(/^and\s+/, '').replace(/^["“]|["”]$/g, '').replace(/\.$/, '').trim())
-    .filter(Boolean)
-  return {statement, reads}
-}
-
-/** A question option as the question itself: "Ask the human: <q>?, because <why>" -> <q>?. */
-export function asked(o: Option): string {
-  // "Ask the human: <q>?, because ..." as the question prompt asks, or the question alone, quoted or not
-  const re = /^\s*(?:Ask [^:,]{1,60}[:,]\s*)?["“‘']?(.+?\?)["”’']?(?:\s*,?\s*because\b[\s\S]*)?\s*$/
-  for (const t of [o.description, o.name]) {
-    const m = re.exec(t ?? '')
-    if (m) return m[1].trim()
-  }
-  return (o.description || o.name || '').trim()
-}
-
-/** The judge's question on one condition: `"{k}: {v}"`, or the statement alone when the key is
- * the statement. */
-export function condition(template: string, p: string, o: Option): string {
-  const same = norm(o.name) === norm(o.description.replace(/[.\s]+$/, ''))
-  return same ? fill(template.replace('"{k}: {v}"', '"{v}"'), {P: p, v: o.description})
-    : fill(template, {P: p, k: o.name, v: o.description})
-}
-
 /** The names, highest p first. A Map, because names come from the server and the face, and a
  * plain object would lose one named `__proto__`. */
 function byP(probs: Map<string, number>): string[] {
@@ -251,9 +146,6 @@ export type Premise = {
 export function isFact(n: Premise): boolean {
   return n.role === null && (n.origin === 'human' || n.origin === 'authority')
 }
-
-/** The message authors that are an authority's words (`human` is the older name). */
-const AUTHORITY = new Set(['human', 'authority'])
 
 /** An answered /v1/decisions question as a `decision` item to write back: its options, the
  * one chosen and each one's p (as the MCP server writes them). Undefined for an answer with none. */
@@ -503,10 +395,10 @@ export class Loop {
     return out
   }
 
-  /** /v1/decisions about `dependsOn`. A question that needs a real answer (what it needs, which
-   * candidate, which question) names the state as its `causal_state`: the server writes the
-   * `decision` item, and its id is each answer's `decision_id`. The yes or no judges are the loop's
-   * own: asked with the text a model reads for those keys and recorded here with `gate: true`. */
+  /** /v1/decisions about `dependsOn`. A question that needs a real answer (which candidate to try
+   * first) names the state as its `causal_state`: the server writes the `decision` item, and its id
+   * is each answer's `decision_id`. A yes or no check (the same condition?) is the loop's own:
+   * asked with the text a model reads for those keys and recorded here with `gate: true`. */
   async decide(questions: Array<Record<string, unknown>>, dependsOn: string[], model?: string): Promise<Array<Record<string, unknown>>> {
     return (await this.decided(questions, dependsOn, model)).answers
   }
@@ -574,38 +466,6 @@ export class Loop {
     return {probs, decision: typeof a.decision_id === 'string' ? a.decision_id : undefined, response: got.response}
   }
 
-  /** What the premise needs, and its p. */
-  async kind(key: string): Promise<[Kind, number]> {
-    const probs = await this.choice('kind', fill(KIND, {P: key}), KIND_OPTIONS.map(([, v, d]) => [v, d]), [key])
-    const best = byP(probs)[0]
-    const k = KIND_OPTIONS.find(([, v]) => v === best)
-    if (!k) throw new HwAPIError(503, `the decision model chose no refinement for "${key}"; retry`)
-    return [k[0], probs.get(best)!]
-  }
-
-  /** Each proposal through both judges. -> [kept, dropped names]. */
-  async judged(key: string, opts: Option[]): Promise<[Option[], string[]]> {
-    if (opts.length === 0) return [[], []]
-    const texts = opts.flatMap((o) => [condition(NEEDED, key, o), condition(GATE, key, o)])
-    const ps = await this.predicates(texts, [key], `${this.face}:maestro-1/${this.conditionModel}`)
-    const kept = opts.filter((_o, i) => Math.min(ps[2 * i], ps[2 * i + 1]) >= AT)
-    return [kept, opts.filter((o) => !kept.includes(o)).map((o) => o.name)]
-  }
-
-  /** The questions to put to an authority, and a decision picks one. */
-  async question(key: string, also: string[] = []): Promise<string> {
-    const q = fill(AWAIT_QUESTION, {P: key, who: WHO})
-    const deps = [key, ...also]
-    const opts = await this.choices(deps, q, AWAIT_MAX)
-    if (opts.length === 0) throw new HwAPIError(503, `the face proposed no question about "${key}"; retry`)
-    let best = opts[0]
-    if (opts.length > 1) {
-      const probs = await this.choice('question', q, opts.map((o) => [o.name, o.description ?? '']), deps)
-      best = opts.reduce((a, b) => ((probs.get(b.name) ?? 0) > (probs.get(a.name) ?? 0) ? b : a))
-    }
-    return asked(best)
-  }
-
   /** Change a premise (PATCH .../items/{key}). A `message` is an agent's message item about it (under its new key when renamed). */
   async edit(key: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const {message, ...rest} = body
@@ -618,29 +478,12 @@ export class Loop {
     return out
   }
 
-  async add(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    checkKey(body.key)
-    return this.send('POST', this.state('/items'), {body: {type: 'premise', ...body, ...this.by()}})
-  }
-
-  /** The delete route takes the writer as `as` only: its query has no `author`. */
-  async remove(key: string): Promise<Record<string, unknown>> {
-    return this.send('DELETE', this.item(key), {params: this.author ? {as: this.author} : {}})
-  }
-
   /** The premises that best match `text`, by meaning: [[key, score]], best first. */
   async search(text: string, within?: string): Promise<Array<[string, number]>> {
     const params: Record<string, string> = {query: text, format: 'json'}
     if (within !== undefined) params.key = within
     const d = await this.send('GET', this.state('/items'), {params})
     return ((d.matches as Array<{key: string; score: number}>) ?? []).map((m) => [m.key, m.score])
-  }
-
-  /** The premise awaits an authority, and the question put to them is a message about it. */
-  async awaitAuthority(key: string, also: string[] = []): Promise<string> {
-    const q = await this.question(key, also)
-    await this.edit(key, {await: 'authority', message: q})
-    return q
   }
 
   /** A decision ranks an OR premise's candidates, and each one's p is written on its edge, the
@@ -651,7 +494,7 @@ export class Loop {
     if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
     const cands = (n.candidates ?? n.children ?? []).filter((c) => P.has(c))
     if (n.op !== 'or' || cands.length < 2) throw new HwAPIError(422, `"${key}" has no candidates to rank: rank an OR premise with two or more`)
-    const {probs, decision, response} = await this.choiceAnswer('rank', `Which candidate for "${key}" should be tried first?`,
+    const {probs, decision, response} = await this.choiceAnswer('rank', rankQuestion(key),
       cands.map((c) => [c, String(P.get(c)!.value ?? c)]), [key], model)
     const weights = new Map<string, number>()
     for (const c of cands) {
@@ -665,27 +508,7 @@ export class Loop {
   }
 }
 
-// ---- the refine loop ------------------------------------------------------------------------
-
-/** state:refine: -> the lines it reports. Throws HwAPIError on a refusal. */
-export async function refine(L: Loop, key: string): Promise<string[]> {
-  const P = await L.premises()
-  const n = P.get(key)
-  if (!n) throw new HwAPIError(404, `no premise "${key}" in this state`)
-  if (n.role === 'test') throw new HwAPIError(422, `"${key}" is a test: it is a leaf, settled by its runs (state:edit --status --tested)`)
-  if (isFact(n)) throw new HwAPIError(422, `"${key}" is a fact, stated by an authority: nothing refines it`)
-  if (n.refinement === 'incomplete' && n.op === 'and' && n.children.length > 0) return recheck(L, key, P)
-  // a premise already refined one way keeps its one operator: no needs decision, the same kind again
-  if (n.op === 'and') return refineAnd(L, key)
-  if (n.op === 'or') return refineOr(L, key)
-  const [kind, p] = await L.kind(key)
-  L.log(`"${key}" needs ${({and: 'an AND-refinement', or: 'an OR-refinement', test: 'one test', human: 'an authority'})[kind]} (p ${round(p)}).`)
-  if (kind === 'and') return refineAnd(L, key)
-  if (kind === 'or') return refineOr(L, key)
-  if (kind === 'test') return refineTest(L, key, P)
-  const q = await L.awaitAuthority(key)
-  return [`Only an authority can settle "${key}": it awaits their answer to: ${q}`]
-}
+// ---- ranking -------------------------------------------------------------------------------
 
 /** A p the decision model sent: a finite number in [0, 1], or undefined for none. */
 function probability(x: unknown): number | undefined {
@@ -702,233 +525,10 @@ function round(p: number): string {
   return String(Math.round(p * 100) / 100)
 }
 
-async function refineAnd(L: Loop, key: string): Promise<string[]> {
-  const out: string[] = []
-  const opts = stripOptions(await L.propose(key, named(fill(AND, {P: key}))), AND_LEAD)
-  const [kept, dropped] = await L.judged(key, opts)
-  const w = await L.write(key, 'and', kept)
-  out.push(`The face proposed ${opts.length} condition(s); ${kept.length} passed both judges.` +
-    (dropped.length ? ` Not written: ${dropped.map((d) => `"${d}"`).join(', ')}.` : '') +
-    (w.matched.length ? ` Matched one already there: ${w.matched.map((d) => `"${d}"`).join(', ')}.` : ''))
-  const gap = await gapLoop(L, key)
-  out.push(...gap.lines)
-  for (const c of [...w.new, ...gap.added]) {
-    const [ck, cp] = await L.kind(c)
-    if (ck === 'human') {
-      const q = await L.awaitAuthority(c)
-      out.push(`Only an authority can settle "${c}" (p ${round(cp)}): it awaits their answer to: ${q}`)
-    } else if (ck === 'or') {
-      out.push(`"${c}" needs alternatives (state:refine "${c}").`)
-    }
-  }
-  if (gap.empty) return out
-  out.push(gap.sufficient ? `Together they are sufficient for "${key}".`
-    : `After ${GAP_ROUNDS} rounds the gap check still finds conditions they leave out: its refinement is incomplete.`)
-  return out
-}
-
-/** The gap check, under the two judges: what the listed conditions leave out, judged, written, until
- * a round adds nothing (at most GAP_ROUNDS); it records the refinement. */
-async function gapLoop(L: Loop, key: string): Promise<{added: string[]; sufficient: boolean; lines: string[]; empty?: boolean}> {
-  const added: string[] = []
-  const lines: string[] = []
-  let sufficient = false
-  for (let round = 1; round <= GAP_ROUNDS; round++) {
-    const gaps = stripOptions(await L.propose(key, named(fill(GAP_PROPOSE, {P: key})), GAP_MAX), AND_LEAD)
-    const [passing] = await L.judged(key, gaps)
-    if (passing.length === 0) { sufficient = true; break }
-    const more = await L.write(key, 'and', passing)
-    if (more.new.length === 0) { sufficient = true; break }
-    lines.push(`The gap check added ${more.new.map((d) => `"${d}"`).join(', ')}.`)
-    added.push(...more.new)
-  }
-  if ((await L.premises()).get(key)?.children.length === 0) {
-    // nothing passed: there is no refinement to call sufficient
-    lines.push(`No condition passed both judges, so "${key}" has no refinement; nothing was recorded.`)
-    return {added, sufficient: false, lines, empty: true}
-  }
-  await L.edit(key, {refinement: sufficient ? 'complete' : 'incomplete', refined_by: 'refine'})
-  return {added, sufficient, lines}
-}
-
-async function refineOr(L: Loop, key: string): Promise<string[]> {
-  const out: string[] = []
-  const opts = stripOptions(await L.propose(key, named(fill(OR, {P: key}))), OR_LEAD)
-  const w = await L.write(key, 'or', opts)
-  out.push(`Wrote ${w.new.length} candidate(s) under "${key}"` + (w.matched.length ? `; ${w.matched.length} matched one already there.` : '.'))
-  await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
-  const P = await L.premises()
-  if (P.get(key)!.children.length < 2) return out
-  out.push(...(await rank(L, key, true)))
-  return out
-}
-
-/** A decision ranks the candidates: the top one is next to try, and its tests settle it. With
- * `awaitOnTie` (refine's meanings, where which meaning is meant is an authority's to say), no clear winner
- * makes the premise await an authority. */
-export async function rank(L: Loop, key: string, awaitOnTie = false): Promise<string[]> {
+/** A decision ranks the candidates: the top one is next to try, and its tests settle it. A
+ * ranking says what to try first; it never rules a candidate out. */
+export async function rank(L: Loop, key: string): Promise<string[]> {
   const probs = (await L.weigh(key)).weights
   const order = byP(probs)
-  const out = [`Ranked: ${order.map((k) => `"${k}" (p ${round(probs.get(k)!)})`).join(', ')}.`]
-  if (awaitOnTie && !clearWinner(probs)) {
-    const q = await L.awaitAuthority(key)
-    out.push(`No candidate is clearly ahead, so only an authority can settle which is meant: "${key}" awaits their answer to: ${q}`)
-  }
-  return out
-}
-
-async function refineTest(L: Loop, key: string, P: Map<string, Premise>): Promise<string[]> {
-  const opts = await L.propose(key, fill(TEST, {P: key}), 1)
-  if (opts.length === 0) throw new HwAPIError(503, `the face proposed no test for "${key}"; retry`)
-  const raw = opts[0].description ?? opts[0].name
-  const desc = stripLead(raw, TEST_LEAD)
-  const {statement, reads} = readsOf(desc)
-  const name = (desc !== raw && plainKey(statement)) || plainKey(opts[0].name)
-  // a test already under it that says the same is not written again
-  const tests = P.get(key)!.children.filter((c) => P.get(c)?.role === 'test')
-  if (tests.length > 0) {
-    const same = tests.find((t) => norm(t) === norm(statement) || norm(String(P.get(t)!.value ?? '')) === norm(statement))
-    const hit = same ?? (await L.search(statement, key)).find(([k, s]) => tests.includes(k) && s >= SIMILAR_AT)?.[0]
-    if (hit) {
-      await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
-      return [`"${key}" is settled by one test: the face proposed "${name}", which matches the test already under it, "${hit}". Nothing was written twice.`]
-    }
-  }
-  // its inputs: each "Reads:" name matched by meaning to a premise that is neither below nor above it
-  const below = new Set(descendants(P, key).concat(key))
-  const above = new Set(ancestors(P, key).concat(key))
-  const ins: string[] = []
-  const left: string[] = []
-  for (const r of reads) {
-    const exact = [...P.keys()].find((k) => norm(k) === norm(r))
-    let hit = exact && ok(P, exact, below, above) ? exact : undefined
-    if (!hit) hit = (await L.search(r)).find(([k, s]) => s >= SIMILAR_AT && ok(P, k, below, above))?.[0]
-    if (hit && !ins.includes(hit)) ins.push(hit)
-    else if (!hit) left.push(r)
-  }
-  let tk = name
-  for (let i = 2; P.has(tk); i++) tk = `${name} (${i})`
-  await L.add({key: tk, value: desc, description: `the test of ${key}`, kind: 'test', and: key, ...(ins.length ? {reads: ins} : {})})
-  await L.edit(key, {refinement: 'complete', refined_by: 'refine'})
-  return [`"${key}" is settled by one test, "${tk}": ${desc}`,
-    ins.length ? `It reads ${ins.map((x) => `"${x}"`).join(', ')}.` : 'It reads no premise of this state.',
-    ...(left.length ? [`On its "Reads:" line, ${left.map((x) => `"${x}"`).join(', ')} match no premise of this state.`] : [])]
-}
-
-function ok(P: Map<string, Premise>, k: string, below: Set<string>, above: Set<string>): boolean {
-  const p = P.get(k)
-  return p !== undefined && !below.has(k) && !above.has(k) && p.role !== 'goal' && p.role !== 'test'
-}
-
-function descendants(P: Map<string, Premise>, k: string): string[] {
-  const out: string[] = []
-  const todo = [...(P.get(k)?.children ?? [])]
-  while (todo.length) {
-    const x = todo.shift() as string
-    if (!out.includes(x)) { out.push(x); todo.push(...(P.get(x)?.children ?? [])) }
-  }
-  return out
-}
-
-function ancestors(P: Map<string, Premise>, k: string): string[] {
-  const out: string[] = []
-  const todo = [...P.keys()].filter((x) => P.get(x)!.children.includes(k))
-  while (todo.length) {
-    const x = todo.shift() as string
-    if (!out.includes(x)) { out.push(x); todo.push(...[...P.keys()].filter((y) => P.get(y)!.children.includes(x))) }
-  }
-  return out
-}
-
-/** The recheck: a rewritten goal. Each AND sub-goal checked against the new value; one it no longer needs
- * is cut (deleted when nothing else rests on it); then the gap check, which sets its refinement. */
-async function recheck(L: Loop, key: string, P: Map<string, Premise>): Promise<string[]> {
-  const out: string[] = []
-  const now = String(P.get(key)!.value ?? '')
-  // only what the agent wrote is cut: never a test, an authority's word or what they said, or a
-  // sub-goal that has its own refinement
-  const authority = (c: string) => isFact(P.get(c)!) || AUTHORITY.has(String(P.get(c)!.origin)) ||
-    (P.get(c)!.messages ?? []).some((m) => AUTHORITY.has(m.author) || m.role === 'user')
-  const kids = P.get(key)!.children.filter((c) => P.get(c) && P.get(c)!.role !== 'test' && !authority(c) && P.get(c)!.children.length === 0)
-  if (kids.length) {
-    const still = await L.predicates(kids.map((c) => fill(RECHECK, {P: key, new: now, k: c, v: String(P.get(c)!.value ?? '')})), [key, ...kids])
-    for (const [i, c] of kids.entries()) {
-      if (1 - still[i] < AT) continue
-      const shared = [...P.values()].some((p) => p.key !== key && (p.children.includes(c) || p.on.includes(c)))
-      if (shared) {
-        await L.edit(key, {message: `"${c}" may no longer be needed for "${key}" as it now reads (p ${round(1 - still[i])}); other premises rest on it, so it stays.`})
-        out.push(`"${c}" may no longer be needed, but other premises rest on it, so it stays (noted).`)
-      } else {
-        await L.remove(c)
-        out.push(`Cut "${c}": "${key}" no longer needs it as it now reads (p ${round(1 - still[i])}).`)
-      }
-    }
-  }
-  const gap = await gapLoop(L, key)
-  out.push(...gap.lines)
-  out.push(gap.sufficient ? `Its sub-goals make "${key}" true as it now reads: its refinement is complete again.`
-    : `After ${GAP_ROUNDS} rounds the gap check still finds conditions they leave out: its refinement is incomplete.`)
-  return out
-}
-
-// ---- state:refine -r ------------------------------------------------------------------------
-
-/** state:refine -r : breadth first from `root`, down to `depth` levels below it. A
- * branch stops at a test, a fact or an await; on an OR premise only its next candidate
- * (the highest p not refuted) is refined. A premise already refined is not refined again: its
- * children are visited. `depth` Infinity: no limit. -> {refined, awaits, beyond: the premises the
- * depth limit left unrefined, when it stopped the walk before every branch ended}. */
-export async function refineTree(L: Loop, root: string, depth: number, log: (line: string) => void = () => {},
-  tree: {refined: string[]; awaits: string[]; beyond: string[]} = {refined: [], awaits: [], beyond: []})
-  : Promise<{refined: string[]; awaits: string[]; beyond: string[]}> {
-  // filled in place, so a caller holds what was done when a refusal stops the walk
-  const {refined, beyond} = tree
-  const awaits = {add: (k: string) => { if (!tree.awaits.includes(k)) tree.awaits.push(k) }}
-  const seen = new Set<string>()
-  let level: string[] = [root]
-  for (let d = 0; level.length > 0; d++) {
-    const next: string[] = []
-    for (const key of level) {
-      if (seen.has(key)) continue
-      seen.add(key)
-      let P = await L.premises()
-      let n = P.get(key)
-      // the premise asked for must exist; one below it may have been cut since it was listed
-      if (!n && key === root && d === 0) throw new HwAPIError(404, `no premise "${key}" in this state`)
-      if (!n || stops(n)) {
-        if (n?.await) awaits.add(key)
-        continue
-      }
-      const done = n.refinement === 'complete' && n.children.length > 0
-      if (!done && d >= depth) {
-        beyond.push(key)
-        continue
-      }
-      if (!done) {
-        log(`== ${key}`)
-        for (const line of await refine(L, key)) log(line)
-        refined.push(key)
-        P = await L.premises()
-        n = P.get(key)
-      }
-      if (!n) continue
-      if (n.await) { awaits.add(key); continue }
-      if (n.op === 'or') {
-        const c = n.next_to_try
-        if (c) next.push(c)
-      } else if (n.op === 'and') {
-        next.push(...n.children.filter((c) => {
-          const p = P.get(c)
-          return p !== undefined && !stops(p)
-        }))
-        for (const c of n.children) if (P.get(c)?.await) awaits.add(c)
-      }
-    }
-    level = next
-  }
-  return tree
-}
-
-function stops(n: Premise): boolean {
-  return n.role === 'test' || isFact(n) || Boolean(n.await)
+  return [`Ranked: ${order.map((k) => `"${k}" (p ${round(probs.get(k)!)})`).join(', ')}.`]
 }

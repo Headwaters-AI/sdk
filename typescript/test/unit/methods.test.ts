@@ -255,7 +255,7 @@ describe('requests that take more than one call', () => {
     const r = await hw.maestro.decide({face: '@alice', stateId: S, rank: 'menu'})
     expect(sent[0].query).toEqual({format: 'json', all: 'true'})
     expect(sent[1].body).toEqual({model: '@alice:maestro-1/jev-latest', causal_state: {id: S, keys: ['menu']}, depends_on: ['menu'],
-      questions: [{type: 'choice', name: 'rank', instructions: 'Which candidate for "menu" should be tried first?', choices: [{value: 'a', description: 'A'}, {value: 'b', description: 'B'}]}]})
+      questions: [{type: 'choice', name: 'rank', instructions: 'Which candidate for "menu", if it works, settles it on its own and is most likely to work?', choices: [{value: 'a', description: 'A'}, {value: 'b', description: 'B'}]}]})
     expect(sent.slice(2).map((x) => [x.method, x.path, x.body])).toEqual([
       ['PATCH', `/v1/states/${S}/items/a`, {p: 0.4, decision: 'dec_7'}], ['PATCH', `/v1/states/${S}/items/b`, {p: 0.6, decision: 'dec_7'}]])
     expect(r.weigh).toEqual({premise: 'menu', kind: 'or', written: true, decision: 'dec_7', weights: {a: 0.4, b: 0.6}})
@@ -308,7 +308,7 @@ describe('requests that take more than one call', () => {
     await expect(hw.states.items.delete(S, '[[a')).rejects.toThrow(bad)
     await expect(hw.states.get(S, {keys: ['a', '..']})).rejects.toThrow(bad)
     await expect(hw.maestro.choices({face: '@a', stateId: S, premise: '..'})).rejects.toThrow(bad)
-    await expect(hw.states.refine(S, '[[x]]', {face: '@a'})).rejects.toThrow(bad)
+    await expect(hw.states.choices(S, '[[x]]', {face: '@a'})).rejects.toThrow(bad)
     await expect(hw.states.items.add(S, {key: 'a', value: 1, kind: 'fact', role: 'goal'})).rejects.toThrow(/kind replaces role and origin/)
     expect(sent).toHaveLength(0)
     // a message has no key to check

@@ -34,7 +34,7 @@ await hw.states.delete(s.id)
 
 ## States
 
-A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
+A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `choices` and `rank` call a face and are billed per call.
 
 ```ts
 const s = await hw.states.create()                         // or {goal: '...'}, {name: '...', description: '...'}
@@ -68,7 +68,6 @@ await hw.states.list({q: 'dinner friday'})                 // your states, newes
 for await (const state of hw.states.list({limit: 20})) console.log(state.id, state.name)   // every state
 await hw.states.fork(s.id, {name: 'Dinner, plan B'})
 
-await hw.states.refine(s.id, 'the dinner is planned', {face: '@seed~editor'})           // billed
 await hw.states.choices(s.id, 'the menu', {face: '@seed~editor', rank: true})          // billed
 await hw.states.rank(s.id, 'the menu', {face: '@seed~editor'})                         // billed
 
@@ -76,12 +75,12 @@ for await (const h of hw.states.history(s.id)) console.log(h.id)   // every writ
 await hw.states.delete(s.id)
 ```
 
-`refine`, `choices` and `rank` are bounded: they stop before the 201st model call (`maxCalls`, default 200; `Infinity` for no limit), and before any call once `maxTokens` is reached, when you set it. `recursive` with `depth: Infinity` still stops there. A refusal part way, the budget's own included (`code: 'budget_exceeded'`), is thrown as an `HwAPIError` whose `spent` says what was done and spent until then: `{steps, calls, usage, tree}`. What was written stays in the state. Each also takes `{signal, timeout, maxRetries, headers}` as its last argument, for every request it sends.
+`choices` and `rank` are bounded: they stop before the 201st model call (`maxCalls`, default 200; `Infinity` for no limit), and before any call once `maxTokens` is reached, when you set it. A refusal part way, the budget's own included (`code: 'budget_exceeded'`), is thrown as an `HwAPIError` whose `spent` says what was done and spent until then: `{steps, calls, usage}`. What was written stays in the state. Each also takes `{signal, timeout, maxRetries, headers}` as its last argument, for every request it sends.
 
 ```ts
 const ctl = new AbortController()
 try {
-  await hw.states.refine(s.id, 'the dinner is planned', {face: '@seed~editor', recursive: true, maxCalls: 50}, {signal: ctl.signal})
+  await hw.states.choices(s.id, 'the menu', {face: '@seed~editor', rank: true, maxCalls: 50}, {signal: ctl.signal})
 } catch (err) {
   if (err instanceof HwAPIError) console.log(err.code, err.spent?.calls, err.spent?.usage)
 }
@@ -91,7 +90,9 @@ An item is a `premise`, a `message` (`role` user for a user's words, assistant f
 
 A premise takes `kind` (`goal`, `condition`, `fact` or `test`; a fact is stated by an authority, with their words in `said`), `needs` (`{and: [...]}`, `{or: [...]}`, or the same as text, `'"a" & ("b" | "c")'`), a test's `reads`, `context` (what it was written from: `{id}` for a log item, `{type: 'note', text}` for free text) and `note` (free text, kept in its context as a note); an edit takes `complete` and a new `key`. `await` is `authority`, `environment`, a test's key or `none`. The older names still work and are sent under the new ones: `as` (author), `role` (kind), `human` (authority), a plain string in `context`; a claim's `agent` is sent as `author`. Its status is `verified`, `refuted` or `open`. A decision written with `gate: true` is the client's own bookkeeping: it stays in the log, and a model that reads the log is never shown it. A key of only dots, or with `[[` or `]]`, is refused before any request.
 
-`refine`, `choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the premises, its messages and each candidate's `p`, by `author`. A premise only an authority can settle awaits them, with the question to put to them as a message about it. Its yes or no checks are asked with the text a model reads for their keys (`states.input`) and written with `gate: true`. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent).
+`choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the candidates and each candidate's `p`, by `author`. `choices` is a cheap, fast brainstorm of competing approaches; `rank` asks which candidate, if it works, settles the premise on its own and is most likely to work. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent); that yes or no check is asked with the text a model reads for its keys (`states.input`) and written with `gate: true`.
+
+Refining a goal is yours: write its sub-goals (`and`) or candidates (`or`) with `states.items.add`, check the split with a decide question from a face (`maestro.decide`), and mark the goal `complete` when you judge its children are enough. The skill says how.
 
 A write answers `{object: "state.reply", text, ...}`, where `text` is the result and the trees' last lines. A premise write answers `reading` (the premise as it reads now: `key`, `value`, `kind`, `status`, `needs`, `reads`, `complete`, `was`, `reopened`, `context`), and an add of several `readings`; an add also answers `items` (each record written with its id and `author`). Both answer `status_changes` (every status the write moved, each `{type, key | id, from, to, because}`, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is thrown as an `HwAPIError` whose `body` is the server's reply.
 

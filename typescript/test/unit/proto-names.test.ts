@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 import {Headwaters} from '../../src/index.js'
-import {Loop, clearWinner} from '../../src/refine.js'
+import {Loop, clearWinner} from '../../src/loop.js'
 import {KEY, json} from './helpers.js'
 
 // Option and candidate names come from the face and the server, so any string can be one.

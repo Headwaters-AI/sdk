@@ -50,7 +50,7 @@ asyncio.run(main())
 
 ## States
 
-A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `refine`, `choices` and `rank` call a face and are billed per call.
+A state is where your agent keeps its work, on the server. It has one resource, `items`: trees of premises, each tree a proof, and the messages, decisions and choices written beside them. A premise is named by its key and has at most one parent; one with no parent is a root of its own. The writes and reads are free; `choices` and `rank` call a face and are billed per call.
 
 An item is a dict, because some of its keys (`and`, `or`, `await`) are Python keywords.
 
@@ -87,7 +87,6 @@ for state in hw.states.list(limit=20):                    # every state, page af
     print(state.id, state.name)
 hw.states.fork(s.id, name="Dinner, plan B")
 
-hw.states.refine(s.id, "the dinner is planned", face="@seed~editor")           # billed
 hw.states.choices(s.id, "the menu", face="@seed~editor", rank=True)          # billed
 hw.states.rank(s.id, "the menu", face="@seed~editor")                        # billed
 
@@ -96,20 +95,22 @@ for h in hw.states.history(s.id):                         # every write, in orde
 hw.states.delete(s.id)
 ```
 
-`refine`, `choices` and `rank` are bounded: they stop before the 201st model call (`max_calls`, default 200; `None` for no limit), and before any call once `max_tokens` is reached, when you set it. `recursive=True` with `depth=None` still stops there. A refusal part way, the budget's own included (`code="budget_exceeded"`), is raised as a `HeadwatersError` whose `spent` is a `RefineResult` of what was done and spent until then (`steps`, `calls`, `usage`, `tree`). What was written stays in the state. Each also takes `options=`, sent on every request it makes.
+`choices` and `rank` are bounded: they stop before the 201st model call (`max_calls`, default 200; `None` for no limit), and before any call once `max_tokens` is reached, when you set it. A refusal part way, the budget's own included (`code="budget_exceeded"`), is raised as a `HeadwatersError` whose `spent` is a `LoopResult` of what was done and spent until then (`steps`, `calls`, `usage`). What was written stays in the state. Each also takes `options=`, sent on every request it makes.
 
 ```python
 try:
-    hw.states.refine(s.id, "the dinner is planned", face="@seed~editor", recursive=True, max_calls=50)
+    hw.states.choices(s.id, "the menu", face="@seed~editor", rank=True, max_calls=50)
 except HeadwatersError as err:
     print(err.code, err.spent and err.spent.calls, err.spent and err.spent.usage)
 ```
 
-An item is a `premise`, a `message` (`role` user for a user's words, assistant for an agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision. Every write takes `"author"`, who writes it, as a claim names it (`author=` on `refine`, `choices`, `rank`, `claim` and `delete`). In `items.edit`, a field set to `None` is sent as null, which clears it (`touches`, `complete`).
+An item is a `premise`, a `message` (`role` user for a user's words, assistant for an agent's note, linked to premises by `about`), a `decision` the client made (it gets a `dec_...` id) or a `choices` record (a `cho_...` id, and an `opt_...` id for each option). With no `type`, an item with `content` and no `key` is a message, anything else a premise. Only premises are edited or deleted: the others are records. `p`, `decision` and `why` weigh the edge from a premise's parent: under an `and` parent its importance, under an `or` parent its probability. A decision's `depends_on` names what it rests on: when one of those is invalidated, so is the decision. Every write takes `"author"`, who writes it, as a claim names it (`author=` on `choices`, `rank`, `claim` and `delete`). In `items.edit`, a field set to `None` is sent as null, which clears it (`touches`, `complete`).
 
 A premise takes `kind` (`goal`, `condition`, `fact` or `test`; a fact is stated by an authority, with their words in `said`), `needs` (`{"and": [...]}`, `{"or": [...]}`, or the same as text, `'"a" & ("b" | "c")'`), a test's `reads`, `context` (what it was written from: `{"id"}` for a log item, `{"type": "note", "text"}` for free text) and `note` (free text, kept in its context as a note); an edit takes `complete` and a new `key`. `await` is `authority`, `environment`, a test's key or `none`. The older names still work and are sent under the new ones: `"as"` and `as_=` (author), `"role"` (kind), `human` (authority), a plain string in `context`; a claim's `agent=` is sent as `author`. Its status is `verified`, `refuted` or `open`. A decision written with `"gate": True` is the client's own bookkeeping: it stays in the log, and a model that reads the log is never shown it. A key of only dots, or with `[[` or `]]`, is refused before any request.
 
-`refine`, `choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the premises, its messages and each candidate's `p`, by `author`. A premise only an authority can settle awaits them, with the question to put to them as a message about it. Its yes or no checks are asked with the text a model reads for their keys (`states.input`) and written with `gate: true`. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent).
+`choices` and `rank` name the state as each model call's causal state (the premises the call is about and what relates to them, or the `parts` you pass), and the server writes what the face proposed and decided into its log; the loop writes the candidates and each candidate's `p`, by `author`. `choices` is a cheap, fast brainstorm of competing approaches; `rank` asks which candidate, if it works, settles the premise on its own and is most likely to work. A proposal whose key is already a premise elsewhere in the state, or that a decision finds is the same condition as one, is not written (a premise has one parent); that yes or no check is asked with the text a model reads for its keys (`states.input`) and written with `gate: true`.
+
+Refining a goal is yours: write its sub-goals (`and`) or candidates (`or`) with `states.items.add`, check the split with a decide question from a face (`maestro.decide`), and mark the goal `complete` when you judge its children are enough. The skill says how.
 
 A write answers a `StateReply` (`object="state.reply"`, `text`, ...), where `text` is the result and the trees' last lines. A premise write answers `reading` (the premise as it reads now: `key`, `value`, `kind`, `status`, `needs`, `reads`, `complete`, `was`, `reopened`, `context`), and an add of several `readings`; an add also answers `items` (each record written with its id and `author`). Both answer `status_changes` (every status the write moved, each `{type, key | id, from, to, because}`, an invalidation spreading along the edges) and, when there is one, `warnings` (such as an `or` parent's children's `p` not summing to 1; never a refusal). A refusal (a key that exists, a branch another agent holds, a batch with one bad item) is raised as a `HeadwatersError` whose `body` is the server's reply.
 

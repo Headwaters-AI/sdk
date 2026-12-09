@@ -1,30 +1,18 @@
 # Written by scripts/unasync.py from the async client in ../_async/. Do not edit by hand.
-"""The state loops (refine, choices and rank), ported from the TypeScript SDK's
-refine.ts, which lifted them from the CLI (hwai 0.1.0) with its texts, order and requests
-unchanged. A fixed loop of billed calls to /v1/choices and /v1/decisions. Each call names the
-state as its ``causal_state`` ({id, keys}: the premises it is about and what relates to them),
-and the server writes what the call produced into the state's log: the ``choices`` item for
-what the face proposed and the ``decision`` item for what was decided. The loop writes the
-premises under the one refined, and each candidate's p. The yes or no judges (necessary? a
-condition? the same? still needed?) are the loop's own bookkeeping: they are asked with the
-exact text a model reads for those keys (GET /v1/states/{id}?format=input), and recorded with
-``gate: true``, so a model that later reads the log is never shown them.
+"""The state loops (choices and rank), ported from the TypeScript SDK's loop.ts, which lifted
+them from the CLI (hwai) with its texts, order and requests unchanged. Billed calls to /v1/choices
+and /v1/decisions. Each call names the state as its ``causal_state`` ({id, keys}: the premises it
+is about and what relates to them), and the server writes what the call produced into the
+state's log: the ``choices`` item for what the face proposed and the ``decision`` item for what
+was decided. The loop writes the candidates under the premise, and each candidate's p.
 
-The loop:
-  what it needs: a decision judges whether the premise needs AND (conditions that must all
-      hold), OR (its meanings), a single test, or an authority;
-  AND the face proposes the conditions (shown the premise, not its children); a proposal is
-      kept only if it passes BOTH judges, necessity and the gate; then what was kept is
-      written, a copy of a child already there matched rather than written; the gap check proposes what the listed conditions leave
-      out, judged the same way, at most 3 rounds; each new sub-goal that only an authority can
-      settle awaits them, with a question for them;
-  OR  the face proposes the meanings, written as candidates; a decision ranks them (p). With
-      no clear winner the premise awaits an authority, with a question for them;
-  test one test that settles it, unless a test already under it says the same; its "Reads:"
-      names become its inputs, each matched to a premise by meaning;
-  recheck a goal whose value was rewritten (its refinement reset to incomplete): each AND
-      sub-goal is checked against the new value, and one it no longer needs is cut (deleted
-      when nothing else rests on it); then the gap check.
+Before a proposal is written, a near match elsewhere in the state goes to a yes or no check, "is
+it the same condition?". That check is the loop's own bookkeeping: it is asked with the exact
+text a model reads for those keys (GET /v1/states/{id}?format=input), and recorded with
+``gate: true``, so a model that later reads the log is never shown it.
+
+Refining a goal into sub-goals is the agent's own job, guided by the skill: ``states.refine``
+was removed (backend#2477).
 """
 
 from __future__ import annotations
@@ -406,40 +394,6 @@ class Loop:
         decision = a.get("decision_id")
         return {"probs": probs, "decision": decision if isinstance(decision, str) else None, "response": got["response"]}
 
-    def kind(self, key: str) -> tuple[str, float]:
-        """What the premise needs, and its p."""
-        probs = self.choice("kind", tx.fill(tx.KIND, {"P": key}), [(v, d) for _, v, d in tx.KIND_OPTIONS], [key])
-        order = sorted(probs, key=lambda k: -probs[k])
-        best = order[0] if order else None
-        k = next((o for o in tx.KIND_OPTIONS if o[1] == best), None)
-        if k is None or best is None:
-            raise HeadwatersError(503, f'the decision model chose no refinement for "{key}"; retry')
-        return k[0], probs[best]
-
-    def judged(self, key: str, opts: Sequence[Option]) -> tuple[list[Option], list[str]]:
-        """Each proposal through both judges. -> (kept, dropped names)."""
-        if not opts:
-            return [], []
-        texts = [t for o in opts for t in (tx.condition(tx.NEEDED, key, o), tx.condition(tx.GATE, key, o))]
-        ps = self.predicates(texts, [key], f"{self.face}:maestro-1/{self.condition_model}")
-        kept = [o for i, o in enumerate(opts) if min(ps[2 * i], ps[2 * i + 1]) >= tx.AT]
-        return kept, [o["name"] for o in opts if not any(o is k for k in kept)]
-
-    def question(self, key: str, also: Sequence[str] = ()) -> str:
-        """The questions to put to an authority, and a decision picks one."""
-        q = tx.fill(tx.AWAIT_QUESTION, {"P": key, "who": tx.WHO})
-        deps = [key, *also]
-        opts = self._choices(deps, q, tx.AWAIT_MAX)
-        if not opts:
-            raise HeadwatersError(503, f'the face proposed no question about "{key}"; retry')
-        best = opts[0]
-        if len(opts) > 1:
-            probs = self.choice("question", q, [(str(o.get("name")), _str(o.get("description"))) for o in opts], deps)
-            for o in opts[1:]:
-                if probs.get(str(o.get("name")), 0) > probs.get(str(best.get("name")), 0):
-                    best = o
-        return tx.asked(dict(best))
-
     def edit(self, key: str, body: Mapping[str, Any]) -> dict[str, Any]:
         """Change a premise (PATCH .../items/{key}). A ``message`` is an agent's message item about
         it (under its new key when renamed)."""
@@ -453,14 +407,6 @@ class Loop:
             out = self.send("POST", self._state("/items"), {"type": "message", "role": "assistant", "content": message, "about": [about], **self._by()})
         return out
 
-    def add(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        check_key(body.get("key"))
-        return self.send("POST", self._state("/items"), {"type": "premise", **body, **self._by()})
-
-    def remove(self, key: str) -> dict[str, Any]:
-        """The delete route takes the writer as ``as`` only: its query has no ``author``."""
-        return self.send("DELETE", self.item(key), params={"as": self.author} if self.author else {})
-
     def search(self, text: str, within: Optional[str] = None) -> list[tuple[str, float]]:
         """The premises that best match ``text``, by meaning: [(key, score)], best first."""
         params: dict[str, Any] = {"query": text, "format": "json"}
@@ -468,12 +414,6 @@ class Loop:
             params["key"] = within
         d = self.send("GET", self._state("/items"), params=params)
         return [(str(m.get("key")), float(m.get("score") or 0)) for m in _list(d.get("matches")) if isinstance(m, dict)]
-
-    def await_authority(self, key: str, also: Sequence[str] = ()) -> str:
-        """The premise awaits an authority, and the question put to them is a message about it."""
-        q = self.question(key, also)
-        self.edit(key, {"await": "authority", "message": q})
-        return q
 
     def weigh(self, key: str, model: Optional[str] = None) -> dict[str, Any]:
         """A decision ranks an OR premise's candidates, and each one's p is written on its edge,
@@ -487,7 +427,7 @@ class Loop:
             raise HeadwatersError(422, f'"{key}" has no candidates to rank: rank an OR premise with two or more')
         got = self.choice_answer(
             "rank",
-            f'Which candidate for "{key}" should be tried first?',
+            tx.rank_question(key),
             [(c, _str(P[c].get("value") if P[c].get("value") is not None else c)) for c in cands],
             [key],
             model,
@@ -561,281 +501,12 @@ def _said(v: Any) -> str:
     return re.sub(r"[.\s]+$", "", tx.norm(_str(v)))
 
 
-# ---- the refine loop ------------------------------------------------------------------------
+# ---- ranking -------------------------------------------------------------------------------
 
 
-def refine(L: Loop, key: str) -> list[str]:
-    """state:refine: -> the lines it reports. Raises HeadwatersError on a refusal."""
-    P = L.premises()
-    n = P.get(key)
-    if not n:
-        raise HeadwatersError(404, f'no premise "{key}" in this state')
-    if n.get("role") == "test":
-        raise HeadwatersError(422, f'"{key}" is a test: it is a leaf, settled by its runs (state:edit --status --tested)')
-    if tx.is_fact(n):
-        raise HeadwatersError(422, f'"{key}" is a fact, stated by an authority: nothing refines it')
-    if n.get("refinement") == "incomplete" and n.get("op") == "and" and tx.children(P, key):
-        return _recheck(L, key, P)
-    # a premise already refined one way keeps its one operator: no needs decision, the same kind again
-    if n.get("op") == "and":
-        return _refine_and(L, key)
-    if n.get("op") == "or":
-        return _refine_or(L, key)
-    kind, p = L.kind(key)
-    L.log(f'"{key}" needs {tx.KIND_LINE[kind]} (p {tx.p_round(p)}).')
-    if kind == "and":
-        return _refine_and(L, key)
-    if kind == "or":
-        return _refine_or(L, key)
-    if kind == "test":
-        return _refine_test(L, key, P)
-    q = L.await_authority(key)
-    return [f'Only an authority can settle "{key}": it awaits their answer to: {q}']
-
-
-def _quoted(keys: Sequence[str]) -> str:
-    return ", ".join(f'"{k}"' for k in keys)
-
-
-def _refine_and(L: Loop, key: str) -> list[str]:
-    out: list[str] = []
-    opts = tx.strip_options(L.propose(key, tx.named(tx.fill(tx.AND, {"P": key}))), tx.AND_LEAD)
-    kept, dropped = L.judged(key, opts)
-    new, matched = L.write(key, "and", kept)
-    out.append(
-        f"The face proposed {len(opts)} condition(s); {len(kept)} passed both judges."
-        + (f" Not written: {_quoted(dropped)}." if dropped else "")
-        + (f" Matched one already there: {_quoted(matched)}." if matched else "")
-    )
-    added, sufficient, lines, empty = _gap_loop(L, key)
-    out.extend(lines)
-    for c in [*new, *added]:
-        ck, cp = L.kind(c)
-        if ck == "human":
-            q = L.await_authority(c)
-            out.append(f'Only an authority can settle "{c}" (p {tx.p_round(cp)}): it awaits their answer to: {q}')
-        elif ck == "or":
-            out.append(f'"{c}" needs alternatives (state:refine "{c}").')
-    if empty:
-        return out
-    out.append(
-        f'Together they are sufficient for "{key}".'
-        if sufficient
-        else f"After {tx.GAP_ROUNDS} rounds the gap check still finds conditions they leave out: its refinement is incomplete."
-    )
-    return out
-
-
-def _gap_loop(L: Loop, key: str) -> tuple[list[str], bool, list[str], bool]:
-    """The gap check, under the two judges: what the listed conditions leave out, judged,
-    written, until a round adds nothing (at most GAP_ROUNDS); it records the refinement.
-    -> (added, sufficient, lines, empty)."""
-    added: list[str] = []
-    lines: list[str] = []
-    sufficient = False
-    for _round in range(1, tx.GAP_ROUNDS + 1):
-        gaps = tx.strip_options(L.propose(key, tx.named(tx.fill(tx.GAP_PROPOSE, {"P": key})), tx.GAP_MAX), tx.AND_LEAD)
-        passing, _dropped = L.judged(key, gaps)
-        if not passing:
-            sufficient = True
-            break
-        more, _m = L.write(key, "and", passing)
-        if not more:
-            sufficient = True
-            break
-        lines.append(f"The gap check added {_quoted(more)}.")
-        added.extend(more)
-    P = L.premises()
-    if key in P and not tx.children(P, key):
-        # nothing passed: there is no refinement to call sufficient
-        lines.append(f'No condition passed both judges, so "{key}" has no refinement; nothing was recorded.')
-        return added, False, lines, True
-    L.edit(key, {"refinement": "complete" if sufficient else "incomplete", "refined_by": "refine"})
-    return added, sufficient, lines, False
-
-
-def _refine_or(L: Loop, key: str) -> list[str]:
-    out: list[str] = []
-    opts = tx.strip_options(L.propose(key, tx.named(tx.fill(tx.OR, {"P": key}))), tx.OR_LEAD)
-    new, matched = L.write(key, "or", opts)
-    out.append(f'Wrote {len(new)} candidate(s) under "{key}"' + (f"; {len(matched)} matched one already there." if matched else "."))
-    L.edit(key, {"refinement": "complete", "refined_by": "refine"})
-    P = L.premises()
-    if len(tx.children(P, key)) < 2:
-        return out
-    out.extend(rank(L, key, True))
-    return out
-
-
-def rank(L: Loop, key: str, await_on_tie: bool = False) -> list[str]:
-    """A decision ranks the candidates: the top one is next to try, and its tests settle it.
-    With ``await_on_tie`` (refine's meanings, where which meaning is meant is an authority's to
-    say), no clear winner makes the premise an authority."""
+def rank(L: Loop, key: str) -> list[str]:
+    """A decision ranks the candidates: the top one is next to try, and its tests settle it. A
+    ranking says what to try first; it never rules a candidate out."""
     probs: dict[str, float] = (L.weigh(key))["weights"]
     order = sorted(probs, key=lambda k: -probs[k])
-    out = ["Ranked: " + ", ".join(f'"{k}" (p {tx.p_round(probs[k])})' for k in order) + "."]
-    if await_on_tie and not tx.clear_winner(probs):
-        q = L.await_authority(key)
-        out.append(f'No candidate is clearly ahead, so only an authority can settle which is meant: "{key}" awaits their answer to: {q}')
-    return out
-
-
-def _refine_test(L: Loop, key: str, P: Premises) -> list[str]:
-    opts = L.propose(key, tx.fill(tx.TEST, {"P": key}), 1)
-    if not opts:
-        raise HeadwatersError(503, f'the face proposed no test for "{key}"; retry')
-    first = opts[0]
-    raw = _str(first.get("description") if first.get("description") is not None else first.get("name"))
-    desc = tx.strip_lead(raw, tx.TEST_LEAD)
-    statement, reads = tx.reads_of(desc)
-    name = (tx.plain_key(statement) if desc != raw else "") or tx.plain_key(_str(first.get("name")))
-    # a test already under it that says the same is not written again
-    tests = [c for c in tx.children(P, key) if c in P and P[c].get("role") == "test"]
-    if tests:
-        same = next((t for t in tests if tx.norm(t) == tx.norm(statement) or tx.norm(_str(P[t].get("value"))) == tx.norm(statement)), None)
-        hit = same
-        if hit is None:
-            hit = next((k for k, s in L.search(statement, key) if k in tests and s >= tx.SIMILAR_AT), None)
-        if hit:
-            L.edit(key, {"refinement": "complete", "refined_by": "refine"})
-            return [f'"{key}" is settled by one test: the face proposed "{name}", which matches the test already under it, "{hit}". Nothing was written twice.']
-    # its inputs: each "Reads:" name matched by meaning to a premise that is neither below nor above it
-    below = set(tx.descendants(P, key)) | {key}
-    above = set(tx.ancestors(P, key)) | {key}
-    ins: list[str] = []
-    left: list[str] = []
-    for r in reads:
-        exact = next((k for k in P if tx.norm(k) == tx.norm(r)), None)
-        hit2 = exact if exact and tx.usable_input(P, exact, below, above) else None
-        if not hit2:
-            hit2 = next((k for k, s in L.search(r) if s >= tx.SIMILAR_AT and tx.usable_input(P, k, below, above)), None)
-        if hit2 and hit2 not in ins:
-            ins.append(hit2)
-        elif not hit2:
-            left.append(r)
-    tk = name
-    i = 2
-    while tk in P:
-        tk = f"{name} ({i})"
-        i += 1
-    body: dict[str, Any] = {"key": tk, "value": desc, "description": f"the test of {key}", "kind": "test", "and": key}
-    if ins:
-        body["reads"] = ins
-    L.add(body)
-    L.edit(key, {"refinement": "complete", "refined_by": "refine"})
-    out = [
-        f'"{key}" is settled by one test, "{tk}": {desc}',
-        f"It reads {_quoted(ins)}." if ins else "It reads no premise of this state.",
-    ]
-    if left:
-        out.append(f'On its "Reads:" line, {_quoted(left)} match no premise of this state.')
-    return out
-
-
-def _recheck(L: Loop, key: str, P: Premises) -> list[str]:
-    """The recheck: a rewritten goal. Each AND sub-goal checked against the new value; one it no
-    longer needs is cut (deleted when nothing else rests on it); then the gap check."""
-    out: list[str] = []
-    now = _str(P[key].get("value"))
-
-    # only what the agent wrote is cut: never a test, an authority's word or what they said, or a
-    # sub-goal that has its own refinement
-    def authority(c: str) -> bool:
-        msgs = P[c].get("messages") or []
-        return tx.is_fact(P[c]) or P[c].get("origin") in tx.AUTHORITY or any(
-            isinstance(m, dict) and (m.get("author") in tx.AUTHORITY or m.get("role") == "user") for m in msgs
-        )
-
-    kids = [c for c in tx.children(P, key) if c in P and P[c].get("role") != "test" and not authority(c) and not tx.children(P, c)]
-    if kids:
-        still = L.predicates(
-            [tx.fill(tx.RECHECK, {"P": key, "new": now, "k": c, "v": _str(P[c].get("value"))}) for c in kids], [key, *kids]
-        )
-        for i, c in enumerate(kids):
-            if 1 - still[i] < tx.AT:
-                continue
-            shared = any(
-                k != key and (c in tx.children(P, k) or c in (p.get("on") or [])) for k, p in P.items()
-            )
-            if shared:
-                L.edit(
-                    key,
-                    {"message": f'"{c}" may no longer be needed for "{key}" as it now reads (p {tx.p_round(1 - still[i])}); other premises rest on it, so it stays.'},
-                )
-                out.append(f'"{c}" may no longer be needed, but other premises rest on it, so it stays (noted).')
-            else:
-                L.remove(c)
-                out.append(f'Cut "{c}": "{key}" no longer needs it as it now reads (p {tx.p_round(1 - still[i])}).')
-    _added, sufficient, lines, _empty = _gap_loop(L, key)
-    out.extend(lines)
-    out.append(
-        f'Its sub-goals make "{key}" true as it now reads: its refinement is complete again.'
-        if sufficient
-        else f"After {tx.GAP_ROUNDS} rounds the gap check still finds conditions they leave out: its refinement is incomplete."
-    )
-    return out
-
-
-# ---- state:refine -r ------------------------------------------------------------------------
-
-
-def refine_tree(
-    L: Loop,
-    root: str,
-    depth: Optional[int],
-    log: Log = _nolog,
-    into: Optional[tuple[list[str], list[str], list[str]]] = None,
-) -> tuple[list[str], list[str], list[str]]:
-    """state:refine -r : breadth first from ``root``, down to ``depth`` levels below it (None:
-    no limit). A branch stops at a test, a fact or an await; on an OR premise only its
-    next candidate is refined. A premise already refined is not refined again: its children are
-    visited. -> (refined, awaits, beyond). ``into`` is filled in place, so a caller holds what was
-    done when a refusal stops the walk."""
-    refined, awaits, beyond = into if into is not None else ([], [], [])
-    seen: set[str] = set()
-    level = [root]
-    d = 0
-    while level:
-        nxt: list[str] = []
-        for key in level:
-            if key in seen:
-                continue
-            seen.add(key)
-            P = L.premises()
-            n = P.get(key)
-            # the premise asked for must exist; one below it may have been cut since it was listed
-            if not n and key == root and d == 0:
-                raise HeadwatersError(404, f'no premise "{key}" in this state')
-            if not n or tx.stops(n):
-                if n and n.get("await") and key not in awaits:
-                    awaits.append(key)
-                continue
-            done = n.get("refinement") == "complete" and bool(tx.children(P, key))
-            if not done and depth is not None and d >= depth:
-                beyond.append(key)
-                continue
-            if not done:
-                log(f"== {key}")
-                for line in refine(L, key):
-                    log(line)
-                refined.append(key)
-                P = L.premises()
-                n = P.get(key)
-            if not n:
-                continue
-            if n.get("await"):
-                if key not in awaits:
-                    awaits.append(key)
-                continue
-            if n.get("op") == "or":
-                c = n.get("next_to_try")
-                if c:
-                    nxt.append(str(c))
-            elif n.get("op") == "and":
-                nxt.extend(c for c in tx.children(P, key) if c in P and not tx.stops(P[c]))
-                for c in tx.children(P, key):
-                    if c in P and P[c].get("await") and c not in awaits:
-                        awaits.append(c)
-        level = nxt
-        d += 1
-    return refined, awaits, beyond
+    return ["Ranked: " + ", ".join(f'"{k}" (p {tx.p_round(probs[k])})' for k in order) + "."]

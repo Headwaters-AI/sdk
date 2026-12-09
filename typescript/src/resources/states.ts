@@ -1,7 +1,7 @@
 import {Core, PagePromise, RequestOptions, seg} from '../core.js'
-import {HwAPIError, RefineSpent} from '../errors.js'
+import {HwAPIError, LoopSpent} from '../errors.js'
 import {asFace} from '../model.js'
-import {Budget, Loop, isFact, rank, refine, refineTree, stripOptions, named} from '../refine.js'
+import {Budget, Loop, isFact, rank, stripOptions, named} from '../loop.js'
 import {MAX_KEYS, MAX_QUERY_CHARS, checkKey} from '../causal.js'
 import type {CausalParts} from '../causal.js'
 import type {
@@ -39,31 +39,10 @@ export interface LoopBudget extends Budget {
   maxTokens?: number
 }
 
-export interface RefineOptions extends LoopBudget {
-  /** The face that refines it: `@alias`, `@owner~alias`, or a composite. */
-  face: string
-  /** Who writes, as a claim names it. */
-  author?: string
-  /** @deprecated The older name of `author`. */
-  as?: string
-  /** Go on down the tree, breadth first. */
-  recursive?: boolean
-  /** With recursive: how many levels below the premise. Default 3; Infinity for no limit (maxCalls still holds). */
-  depth?: number
-  /** One line per step, as it happens. */
-  onStep?: (line: string) => void
-  /** The decision model the loop asks. Default jev-latest. */
-  decisionModel?: string
-  /** The decision model that judges conditions. Default clef. */
-  conditionModel?: string
-  /**
-   * The parts of the state each model call reads (graph, log, query, keys, synopsis). Default:
-   * the premises the call is about and what relates to them.
-   */
-  parts?: CausalParts
-}
-
-export type RefineResult = RefineSpent
+/** What `choices` and `rank` did and spent. */
+export type LoopResult = LoopSpent
+/** @deprecated The older name of `LoopResult`. */
+export type RefineResult = LoopResult
 
 /**
  * A premise write checked before it is sent: its key (and a new key), and `kind` beside the
@@ -141,9 +120,8 @@ function partsQuery(parts: StatePartsQuery): Record<string, string | number | bo
 }
 
 /** Run a loop; a refusal part way is thrown with what was done and spent until then. */
-async function spending(L: Loop, steps: string[], run: () => Promise<string[]>, tree?: RefineSpent['tree']): Promise<RefineResult> {
-  const spent = (result: string[]): RefineResult =>
-    ({result, steps: [...steps], calls: L.calls, usage: {...L.usage}, ...(tree ? {tree: {refined: [...tree.refined], awaits: [...tree.awaits], beyond: [...tree.beyond]}} : {})})
+async function spending(L: Loop, steps: string[], run: () => Promise<string[]>): Promise<LoopResult> {
+  const spent = (result: string[]): LoopResult => ({result, steps: [...steps], calls: L.calls, usage: {...L.usage}})
   let result: string[]
   try {
     result = await run()
@@ -345,47 +323,20 @@ export class States {
   }
 
   /**
-   * Refine a premise with a face, as `hwai state:refine` does: a decision judges
-   * what it needs (AND conditions, OR meanings, one test, or an authority), and the
-   * loop writes one tier of children (`recursive` goes on down). Each model call names the
-   * state as its causal state (the premises it is about and what relates to them, or `parts`),
-   * and the server writes what it proposed and decided into the state's log. The yes or no
-   * judges are asked with the text a model reads for their keys and recorded with `gate: true`,
-   * so a model that reads the log is never shown them. Billed per call, and
-   * bounded by `maxCalls` (default 200) and `maxTokens`. A refusal part way leaves what
-   * was written in the state, and is thrown as an HwAPIError whose `spent` says what was
-   * done and spent until then. `options` (`signal`, `timeout`, `maxRetries`, `headers`)
-   * go on every request the loop sends.
-   */
-  async refine(stateId: string, key: string, opts: RefineOptions, options?: RequestOptions): Promise<RefineResult> {
-    checkKey(key)
-    const steps: string[] = []
-    const log = (l: string) => {
-      steps.push(l)
-      opts.onStep?.(l)
-    }
-    const L = new Loop(this.core, stateId, asFace(opts.face), authorOf(opts), log, opts.decisionModel, opts.conditionModel, opts, options, opts.parts)
-    if (opts.recursive) {
-      const tree = {refined: [] as string[], awaits: [] as string[], beyond: [] as string[]}
-      return spending(L, steps, async () => {
-        await refineTree(L, key, opts.depth ?? 3, log, tree)
-        return []
-      }, tree)
-    }
-    return spending(L, steps, () => refine(L, key))
-  }
-
-  /**
    * A face proposes candidates for an OR premise, written under it, as
-   * `hwai state:choices` does. With `rank`, a decision then weighs them. Billed per call,
-   * bounded and reported as `refine` is.
+   * `hwai state:choices` does: a cheap, fast brainstorm of competing approaches. With `rank`,
+   * a decision then weighs them. Billed per call, and bounded by `maxCalls` (default 200) and
+   * `maxTokens`. A refusal part way leaves what was written in the state, and is thrown as an
+   * HwAPIError whose `spent` says what was done and spent until then. `options` (`signal`,
+   * `timeout`, `maxRetries`, `headers`) go on every request the loop sends. Refining a goal into
+   * sub-goals is yours: write them with `items.add` and check the split with `maestro.decide`.
    */
   async choices(
     stateId: string,
     key: string,
     opts: {face: string; question?: string; max?: number; rank?: boolean; author?: string; /** @deprecated The older name of `author`. */ as?: string; onStep?: (line: string) => void; parts?: CausalParts} & LoopBudget,
     options?: RequestOptions,
-  ): Promise<RefineResult> {
+  ): Promise<LoopResult> {
     const steps: string[] = []
     const log = (l: string) => {
       steps.push(l)
@@ -417,10 +368,11 @@ export class States {
 
   /**
    * Rank an OR premise's candidates: a decision that names the premise as its causal state
-   * (the server writes it into the log), then each candidate's p on its edge, naming it. The p says which to
-   * try first; it never prunes. Billed, bounded and reported as `refine` is.
+   * (the server writes it into the log), then each candidate's p on its edge, naming it. It asks which
+   * candidate, if it works, settles the premise on its own and is most likely to work. The p says
+   * which to try first; it never prunes. Billed, bounded and reported as `choices` is.
    */
-  async rank(stateId: string, key: string, opts: {face: string; author?: string; /** @deprecated The older name of `author`. */ as?: string; parts?: CausalParts} & LoopBudget, options?: RequestOptions): Promise<RefineResult> {
+  async rank(stateId: string, key: string, opts: {face: string; author?: string; /** @deprecated The older name of `author`. */ as?: string; parts?: CausalParts} & LoopBudget, options?: RequestOptions): Promise<LoopResult> {
     checkKey(key)
     const L = new Loop(this.core, stateId, asFace(opts.face), authorOf(opts), undefined, undefined, undefined, opts, options, opts.parts)
     return spending(L, [], () => rank(L, key))

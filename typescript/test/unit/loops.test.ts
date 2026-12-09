@@ -67,7 +67,7 @@ describe('the state loops name the state as each call\'s causal state', () => {
       'PATCH /v1/states/fs_1/items/a', 'PATCH /v1/states/fs_1/items/b'])
     expect(sent[0].query).toEqual({format: 'json', all: 'true'})
     expect(sent[1].body).toEqual({model: '@home-cook:maestro-1/jev-latest', causal_state: {id: 'fs_1', keys: ['the menu']}, depends_on: ['the menu'],
-      questions: [{type: 'choice', name: 'rank', instructions: 'Which candidate for "the menu" should be tried first?',
+      questions: [{type: 'choice', name: 'rank', instructions: 'Which candidate for "the menu", if it works, settles it on its own and is most likely to work?',
         choices: [{value: 'a', description: 'pasta'}, {value: 'b', description: 'curry'}]}]})
     expect(sent[2].body).toEqual({p: 0.7, decision: 'dec_1'})
     expect(sent[3].body).toEqual({p: 0.3, decision: 'dec_1'})
@@ -149,9 +149,9 @@ type FakePremise = {
 }
 
 /**
- * A state server in memory (the items API) whose decision model always says "needs AND" and
- * passes every condition, and whose face proposes `fan` new conditions to every question: a
- * tree that never ends. Each model call reports 100 input and 10 output tokens.
+ * A state server in memory (the items API) whose decision model answers every question, and
+ * whose face proposes `fan` new options to every question. Each model call reports 100 input
+ * and 10 output tokens.
  */
 function alwaysAnd(opts: {fan?: number; premises?: FakePremise[]; messages?: Array<Record<string, unknown>>; probability?: unknown; onModelCall?: (n: number) => Response | void; pick?: string} = {}) {
   const fan = opts.fan ?? 8
@@ -246,162 +246,62 @@ async function thrown(p: Promise<unknown>): Promise<HwAPIError> {
 }
 
 describe('what a state loop may spend', () => {
-  it('a recursive refine with no limit on depth stops at the default of 200 model calls, and says what it spent', async () => {
-    const {hw, model} = alwaysAnd()
-    const e = await thrown(hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', recursive: true, depth: Infinity}))
-    expect(e.code).toBe('budget_exceeded')
-    expect(model()).toHaveLength(DEFAULT_MAX_CALLS)
-    expect(e.spent?.calls).toBe(DEFAULT_MAX_CALLS)
-    expect(e.spent?.usage).toEqual({input_tokens: 100 * DEFAULT_MAX_CALLS, output_tokens: 10 * DEFAULT_MAX_CALLS})
-    expect(e.spent?.tree?.refined[0]).toBe('the dinner is planned')
-    expect(e.spent?.steps.length).toBeGreaterThan(0)
-  })
+  const ask = {face: '@cook', question: 'Which menus?', rank: true}
 
   it('maxCalls and maxTokens are the caller\'s to set, and are checked before each call is sent', async () => {
     let f = alwaysAnd()
-    let e = await thrown(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', recursive: true, maxCalls: 7}))
-    expect(f.model()).toHaveLength(7)
-    expect(e.spent?.calls).toBe(7)
+    let e = await thrown(f.hw.states.choices('fs_1', 'the dinner is planned', {...ask, maxCalls: 1}))
+    expect(e.code).toBe('budget_exceeded')
+    expect(f.model()).toHaveLength(1)
+    expect(e.spent?.calls).toBe(1)
 
     f = alwaysAnd()
-    e = await thrown(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', maxTokens: 500}))
+    e = await thrown(f.hw.states.choices('fs_1', 'the dinner is planned', {...ask, maxTokens: 100}))
     expect(e.code).toBe('budget_exceeded')
-    // 110 tokens a call: the fifth reaches 550, so a sixth is never sent
-    expect(f.model()).toHaveLength(5)
-    expect(e.spent?.usage).toEqual({input_tokens: 500, output_tokens: 50})
+    // 110 tokens a call: the first reaches 110, so a second is never sent
+    expect(f.model()).toHaveLength(1)
+    expect(e.spent?.usage).toEqual({input_tokens: 100, output_tokens: 10})
 
     f = alwaysAnd()
     e = await thrown(f.hw.states.choices('fs_1', 'the dinner is planned', {face: '@cook', maxCalls: 0}))
     expect(f.model()).toHaveLength(0)
     expect(e.spent?.calls).toBe(0)
 
-    await expect(alwaysAnd().hw.states.refine('fs_1', 'k', {face: '@cook', maxCalls: -1})).rejects.toThrow(TypeError)
+    await expect(alwaysAnd().hw.states.choices('fs_1', 'k', {face: '@cook', maxCalls: -1})).rejects.toThrow(TypeError)
+  })
+
+  it('with no limit set, choices and its ranking are two calls, well under the default', async () => {
+    const f = alwaysAnd()
+    const r = await f.hw.states.choices('fs_1', 'the dinner is planned', ask)
+    expect(f.model()).toHaveLength(2)
+    expect(r.calls).toBe(2)
+    expect(DEFAULT_MAX_CALLS).toBe(200)
   })
 
   it('a refusal from the server part way carries what was spent too', async () => {
     const f = alwaysAnd({onModelCall: (n) => {
-      if (n === 4) return json({detail: 'Not enough credit'}, {status: 402})
+      if (n === 2) return json({detail: 'Not enough credit'}, {status: 402})
     }})
-    const e = await thrown(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'}))
+    const e = await thrown(f.hw.states.choices('fs_1', 'the dinner is planned', ask))
     expect(e.status).toBe(402)
-    expect(e.spent?.calls).toBe(3)
-    expect(e.spent?.usage.input_tokens).toBe(300)
+    expect(e.spent?.calls).toBe(1)
+    expect(e.spent?.usage.input_tokens).toBe(100)
   })
 
   it('the request options go on every request the loop sends: a signal stops it', async () => {
     const ctl = new AbortController()
     const f = alwaysAnd({onModelCall: (n) => {
-      if (n === 3) ctl.abort(new Error('enough'))
+      if (n === 1) ctl.abort(new Error('enough'))
     }})
-    await expect(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', recursive: true}, {signal: ctl.signal})).rejects.toThrow('enough')
-    expect(f.model()).toHaveLength(3)
-  })
-
-  it('one AND step sends the CLI loop\'s requests, in its order', async () => {
-    const f = alwaysAnd({fan: 1})
-    const P0 = 'the dinner is planned'
-    await f.hw.states.refine('fs_1', P0, {face: '@cook'})
-    const at = (x: {method: string; path: string; query: URLSearchParams}) => {
-      const q = [...x.query.entries()].map(([k, v]) => `${k}=${v}`).join('&')
-      return `${x.method} ${x.path}${q ? '?' + q : ''}`
-    }
-    const json = 'GET /v1/states/fs_1/items?format=json&all=true'
-    const judge = ['GET /v1/states/fs_1?format=input&keys=the dinner is planned', 'POST /v1/decisions', 'POST /v1/states/fs_1/items']
-    const write = (n: number) => [json, `GET /v1/states/fs_1/items?query=condition ${n}: condition ${n} is true.&format=json`, 'POST /v1/states/fs_1/items']
-    expect(f.sent.map(at)).toEqual([
-      json, 'POST /v1/decisions', // what it needs
-      'POST /v1/choices', ...judge, ...write(1), // AND
-      'POST /v1/choices', ...judge, ...write(2), // gap rounds
-      'POST /v1/choices', ...judge, ...write(3),
-      'POST /v1/choices', ...judge, ...write(4),
-      json, 'PATCH /v1/states/fs_1/items/the%20dinner%20is%20planned',
-      'POST /v1/decisions', 'POST /v1/decisions', 'POST /v1/decisions', 'POST /v1/decisions', // what each new sub-goal needs
-    ])
-    const model = f.model()
-    // every choices and every non-yes/no decision names the state, with the keys it is about; none is sent a render
-    for (const s of model) expect(s.body).not.toHaveProperty('state')
-    expect(model[0].body).toMatchObject({causal_state: {id: 'fs_1', keys: [P0]}, depends_on: [P0]})
-    expect(model[1].body).toMatchObject({causal_state: {id: 'fs_1', keys: [P0]}})
-    expect(model.at(-1)!.body).toMatchObject({causal_state: {id: 'fs_1', keys: ['condition 4']}, depends_on: ['condition 4']})
-    // the judges read the text a model reads, and are recorded with gate: true
-    const judges = model.filter((s) => s.path === '/v1/decisions' && (s.body.questions as Array<{type: string}>).every((q) => q.type === 'predicate'))
-    expect(judges).toHaveLength(4)
-    for (const s of judges) {
-      expect(s.body.input).toBe('the state at the dinner is planned')
-      expect(s.body).not.toHaveProperty('causal_state')
-      expect(s.body.model).toBe('@cook:maestro-1/clef')
-    }
-    const recorded = f.sent.filter((s) => s.method === 'POST' && s.path.endsWith('/items') && (s.body.items as Array<{type: string}>)[0].type === 'decision')
-    expect(recorded).toHaveLength(4)
-    for (const s of recorded) {
-      for (const it of s.body.items as Array<Record<string, unknown>>) expect(it).toMatchObject({type: 'decision', gate: true, depends_on: [P0], model: '@cook:maestro-1/clef'})
-    }
-  })
-
-  it('a refused write-back of a judge does not undo what was paid for: it is said, and the loop goes on', async () => {
-    let failed = false
-    const f = alwaysAnd({fan: 1})
-    const base = f.hw.core
-    const send = base.send.bind(base)
-    base.send = async (req, accept) => {
-      if (!failed && req.method === 'POST' && req.path.endsWith('/items') && (req.body as {items?: Array<{type: string}>})?.items?.[0]?.type === 'decision') {
-        failed = true
-        throw new HwAPIError(422, 'model is too long')
-      }
-      return send(req, accept)
-    }
-    const r = await f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'})
-    expect(r.steps.join('\n')).toMatch(/The decision could not be recorded in the state \(422: model is too long\)/)
-    expect(f.P.get('the dinner is planned')?.children.length).toBeGreaterThan(0)
+    await expect(f.hw.states.choices('fs_1', 'the dinner is planned', ask, {signal: ctl.signal})).rejects.toThrow('enough')
+    expect(f.model()).toHaveLength(1)
   })
 })
 
-describe('a decision with no p', () => {
-  const rewritten = (): FakePremise[] => [
-    {key: 'the dinner is planned', number: null, value: 'A dinner for eight', role: 'goal', origin: 'agent', status: 'open', truth: 'unknown',
-      op: 'and', children: ['the guests'], on: [], refinement: 'incomplete', await: null},
-    {key: 'the guests', number: null, value: 'Six, one vegan', role: null, origin: 'agent', status: 'open', truth: 'unknown',
-      op: null, children: [], on: [], refinement: null, await: null},
-  ]
-
-  for (const probability of [null, undefined, 'high', 1.5]) {
-    it(`is no answer (${String(probability)}): the recheck cuts nothing, and no DELETE is sent`, async () => {
-      const f = alwaysAnd({premises: rewritten(), probability})
-      const e = await thrown(f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'}))
-      expect(e.status).toBe(503)
-      expect(f.sent.filter((s) => s.method === 'DELETE')).toHaveLength(0)
-      expect(f.P.has('the guests')).toBe(true)
-      expect(e.spent?.calls).toBe(1)
-    })
-  }
-
-  it('a p of 0 is an answer, and the sub-goal it no longer needs is cut', async () => {
-    const f = alwaysAnd({premises: rewritten(), probability: 0})
-    await f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'}).catch(() => undefined)
-    const del = f.sent.filter((s) => s.method === 'DELETE')
-    expect(del).toHaveLength(1)
-    expect(del[0].path).toBe('/v1/states/fs_1/items/the%20guests')
-  })
-
-  it('a sub-goal with the human\'s words about it (a user message) is never cut', async () => {
-    const f = alwaysAnd({premises: rewritten(), probability: 0, messages: [{type: 'message', role: 'user', author: 'human', about: ['the guests'], content: [{type: 'input_text', text: 'six of us'}]}]})
-    await f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook'}).catch(() => undefined)
-    expect(f.sent.filter((s) => s.method === 'DELETE')).toHaveLength(0)
-  })
-
-  it('the recheck asks its yes or no question with the text a model reads for those keys, and records it with gate: true', async () => {
-    const f = alwaysAnd({premises: rewritten(), probability: 0.9})
-    await f.hw.states.refine('fs_1', 'the dinner is planned', {face: '@cook', maxCalls: 1}).catch(() => undefined)
-    const read = f.sent.find((s) => s.method === 'GET' && s.path === '/v1/states/fs_1')!
-    expect(read.query.get('format')).toBe('input')
-    expect(read.query.getAll('keys')).toEqual(['the dinner is planned', 'the guests'])
-    const dec = f.sent.find((s) => s.path === '/v1/decisions')!
-    expect(dec.body).not.toHaveProperty('causal_state')
-    expect(dec.body).not.toHaveProperty('depends_on')
-    expect(dec.body.input).toBe('the state at the dinner is planned, the guests')
-    const back = f.sent.find((s) => s.method === 'POST' && s.path.endsWith('/items'))!
-    expect((back.body.items as Array<Record<string, unknown>>)[0]).toMatchObject({type: 'decision', options: ['true', 'false'], chosen: 'true', gate: true,
-      depends_on: ['the dinner is planned', 'the guests'], model: '@cook:maestro-1/jev-latest'})
+describe('refine was removed (backend#2477)', () => {
+  it('states.refine does not exist: refining a goal is the caller\'s own job', () => {
+    const f = alwaysAnd()
+    expect((f.hw.states as unknown as Record<string, unknown>).refine).toBeUndefined()
   })
 })
 
@@ -409,9 +309,8 @@ describe('premise keys are only ever premises', () => {
   for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
     it(`"${key}" that is not in the state is a 404, with no billed call`, async () => {
       for (const run of [
-        (hw: Headwaters) => hw.states.refine('fs_1', key, {face: '@cook'}),
-        (hw: Headwaters) => hw.states.refine('fs_1', key, {face: '@cook', recursive: true}),
         (hw: Headwaters) => hw.states.choices('fs_1', key, {face: '@cook'}),
+        (hw: Headwaters) => hw.states.rank('fs_1', key, {face: '@cook'}),
       ]) {
         const f = alwaysAnd()
         const e = await thrown(run(f.hw))
@@ -422,42 +321,21 @@ describe('premise keys are only ever premises', () => {
     })
   }
 
-  it('a premise named "constructor" is refined like any other', async () => {
+  it('a premise named "constructor" takes candidates like any other', async () => {
     const f = alwaysAnd({fan: 1, premises: [{key: 'constructor', number: null, value: 'the builder', role: 'goal', origin: 'agent',
       status: 'open', truth: 'unknown', op: null, children: [], on: [], refinement: null, await: null}]})
-    const r = await f.hw.states.refine('fs_1', 'constructor', {face: '@cook'})
+    const r = await f.hw.states.choices('fs_1', 'constructor', {face: '@cook', question: 'Which?'})
     expect(r.calls).toBeGreaterThan(0)
     expect(f.P.get('constructor')?.children.length).toBeGreaterThan(0)
   })
 })
 
 describe('the names a loop writes (#2404)', () => {
-  const old = (sent: Array<{body: Record<string, unknown>}>) => sent.some((x) => JSON.stringify(x.body).match(/"as":|"await":"human"|"role":"(goal|test)"|"origin":|"on":/))
-
-  it('a premise only an authority can settle awaits an authority, by author, its question a message about it', async () => {
-    const f = alwaysAnd({pick: 'ask the human', premises: [{key: 'the venue', role: null} as FakePremise]})
-    const r = await f.hw.states.refine('fs_1', 'the venue', {face: '@cook', author: 'lead'})
-    const patch = f.sent.find((x) => x.method === 'PATCH')
-    expect(patch?.body).toEqual({await: 'authority', author: 'lead'})
-    expect(f.messages.at(-1)).toMatchObject({type: 'message', role: 'assistant', author: 'lead'})
-    expect(r.result.join('\n')).toMatch(/Only an authority can settle "the venue"/)
-    expect(r.result.join('\n')).not.toMatch(/human/)
-    expect(old(f.sent)).toBe(false)
-  })
-
-  it('a test is written with kind test (not role), by author', async () => {
-    const f = alwaysAnd({fan: 1, pick: 'one test settles it', premises: [{key: 'the venue', role: null} as FakePremise]})
-    await f.hw.states.refine('fs_1', 'the venue', {face: '@cook', as: 'lead'})
-    const add = f.sent.find((x) => x.method === 'POST' && x.path.endsWith('/items') && (x.body as {type?: string}).type === 'premise')
-    expect(add?.body).toMatchObject({type: 'premise', kind: 'test', and: 'the venue', author: 'lead'})
-    expect(old(f.sent)).toBe(false)
-  })
-
-  it('a fact (stated by an authority, under either name) is refused in the new words, nothing billed', async () => {
+  it('a fact (stated by an authority, under either name) has no alternatives: refused in the new words, nothing billed', async () => {
     for (const origin of ['human', 'authority']) {
       const f = alwaysAnd({premises: [{key: 'the team', role: null, origin} as FakePremise]})
-      const e = await thrown(f.hw.states.refine('fs_1', 'the team', {face: '@cook'}))
-      expect(e.message).toBe('"the team" is a fact, stated by an authority: nothing refines it')
+      const e = await thrown(f.hw.states.choices('fs_1', 'the team', {face: '@cook'}))
+      expect(e.message).toBe('"the team" is a fact, stated by an authority: it has no alternatives')
       expect(f.model()).toHaveLength(0)
     }
   })
