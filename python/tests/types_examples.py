@@ -36,8 +36,8 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     print(named, first_name)
     trees: StateItems = hw.states.items.get(s.id)
     t: str | None = trees.text
-    opts = hw.maestro.choices(face="@seed~product-manager", state_id=s.id, question="What to check first?")
-    pick = hw.maestro.decide(face="@seed~senior-software-engineer", state_id=s.id, options=opts.choices or [])
+    opts = hw.maestro.choices(face="@seed~product-manager", causal_state={"id": s.id, "graph": True}, question="What to check first?")
+    pick = hw.maestro.decide(face="@seed~senior-software-engineer", causal_state={"id": s.id, "graph": True}, options=opts.choices or [])
     answers = pick.answers
     hw.states.delete(s.id)
 

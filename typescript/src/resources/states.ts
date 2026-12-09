@@ -78,7 +78,11 @@ function checkPremise(item: Record<string, unknown>): void {
 }
 
 /** The query of a parts read, only what is set: the server refuses a parameter it does not take. */
+const PARTS = ['graph', 'log', 'query', 'keys', 'synopsis', 'at', 'format', 'route', 'after', 'limit', 'order']
+
 function partsQuery(parts: StatePartsQuery): Record<string, string | number | boolean | string[]> {
+  const extra = Object.keys(parts).filter((k) => !PARTS.includes(k))
+  if (extra.length) throw new TypeError(`states.get takes the parts ${PARTS.join(', ')}; not ${extra.join(', ')} (request options go third).`)
   if (parts.keys !== undefined) {
     if (parts.keys.length > MAX_KEYS) throw new TypeError(`keys takes at most ${MAX_KEYS} keys.`)
     for (const k of parts.keys) checkKey(k)
