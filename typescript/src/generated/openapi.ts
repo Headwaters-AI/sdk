@@ -2498,7 +2498,7 @@ export interface paths {
         put?: never;
         /**
          * Fork a state
-         * @description Copy a state as it stood at a history item into a new state, with a fresh expiry and no
+         * @description Copy a state as it stood at a log item into a new state, with a fresh expiry and no
          *     claims. Without `at`, everything is copied. The original is unchanged. 422 for an `at` that is
          *     not in its history, or that is inside one write: the 422 names the write's last item, which is
          *     where to fork.
@@ -2542,7 +2542,7 @@ export interface paths {
         /**
          * Get a state synopsis
          * @description What to do next in a state: the next goal to work on, what blocks it (each with its action:
-         *     test, decide, ask, expand or reopen), what changed since a history item, the outline under each
+         *     test, decide, ask, expand or reopen), what changed since a log item, the outline under each
          *     goal, and all of it as short text.
          */
         get: operations["state_synopsis_v1_states__state_id__synopsis_get"];
@@ -7528,7 +7528,7 @@ export interface components {
          * @description Where to copy up to, and the copy's name and description.
          */
         ForkStateRequest: {
-            /** @description The history item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. It must be the last item of the write it belongs to: a 422 names that item otherwise. */
+            /** @description The log item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. It must be the last item of the write it belongs to: a 422 names that item otherwise. */
             at?: string;
             /** @description The copy's name; defaults to the original's. */
             name?: string | null;
@@ -7551,11 +7551,11 @@ export interface components {
             name?: string | null;
             /** @description Its description, or null. */
             description?: string | null;
-            /** @description Present on a fork: the state it was copied from (`id`) and the history item it was copied up to (`at`, null for everything). */
+            /** @description Present on a fork: the state it was copied from (`id`) and the log item it was copied up to (`at`, null for everything). */
             forked_from?: {
                 /** @description The original state's id. */
                 id?: string;
-                /** @description The history item copied up to, or null for everything. */
+                /** @description The log item copied up to, or null for everything. */
                 at?: string | null;
             };
             /** @description `open`. A closed or expired state is not returned: it is a 404. */
@@ -7577,21 +7577,21 @@ export interface components {
             expires_at?: string | null;
             /** @description Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`) and, with `query`, the closest ones (`matches`). */
             graph?: Record<string, never>;
-            /** @description Present when `log` was read: a page of entries, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`). */
+            /** @description Present when `log` was read: a page of log items, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`). */
             log?: Record<string, never>;
             /** @description Present when `synopsis` was read: the next goal to work on (`next`), what blocks it (`frontier`), what can be worked on now (`ready`, `groups`) and who holds what (`claims`). */
             synopsis?: Record<string, never>;
-            /** @description Present with `format=input`, in place of the parts: what a virtual model would read for them. On the `text` route, `text` (the graph, then the log) and `log_dropped` (how many log entries were left out to fit, null without the log). On the `chat` route, `messages` (the `<premises>` block as one developer message, then the log as messages) and `frame` (the lines added to the system message). */
+            /** @description Present with `format=input`, in place of the parts: what a virtual model would read for them. On the `text` route, `text` (the graph, then the log) and `log_dropped` (how many log items were left out to fit, null without the log). On the `chat` route, `messages` (the `<premises>` block as one developer message, then the log as messages) and `frame` (the lines added to the system message). */
             input?: Record<string, never>;
             /** @description One line: whether the goals are open, and how many premises are verified. */
             summary?: string;
         };
         /**
          * ForkedState
-         * @description The new state, and how many history items were copied into it.
+         * @description The new state, and how many log items were copied into it.
          */
         ForkedState: components["schemas"]["State"] & {
-            /** @description How many history items the copy holds. */
+            /** @description How many log items the copy holds. */
             copied?: number;
         };
         /**
@@ -7641,7 +7641,7 @@ export interface components {
              * @constant
              */
             object?: "list";
-            /** @description The history items on this page, each with its `id` (what a fork's `at` and the synopsis' `since` take) and its `type`. */
+            /** @description The log items on this page, each with its `id` (what a fork's `at` and the synopsis' `since` take) and its `type`. */
             data?: Record<string, never>[];
             /** @description The first id on this page, or null when it is empty. */
             first_id?: string | null;
@@ -7663,7 +7663,7 @@ export interface components {
             next?: unknown;
             /** @description What blocks `next`, each with its action (test, decide, ask, expand or reopen), ordered by path weight. */
             frontier?: Record<string, never>[];
-            /** @description The history items written after `since`; null without it. */
+            /** @description The log items written after `since`; null without it. */
             changed?: Record<string, never>[] | null;
             /** @description The support tree under each goal premise. A goal set invalidated is shown, and nothing under it is offered as work. */
             outline?: unknown;
@@ -7687,29 +7687,45 @@ export interface components {
             /** @description What it means, in plain words. */
             description?: string;
             /**
-             * @description What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (the person's word: verified by being written) or `test` (a check whose result settles it).
+             * @description What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (stated by an authority: verified by being written) or `test` (a check whose result settles it).
              * @enum {string}
              */
             kind?: "goal" | "condition" | "fact" | "test";
             /** @description A test only: the keys of the premises it checks. They never count for its truth; a change to one of them reopens the test until it is run again. */
             reads?: string[];
-            /** @description What it was written from, by reference: ids of items of the log (nothing is copied) and free text. An id that is not in the log is a 404. */
-            context?: (string | {
-                /** @description A paraphrase, as free text. */
+            /** @description What it was written from, by reference, as a read returns it: `{id, type}` for an item of the log (nothing is copied) and `{type: "note", text}` for free text. An id that is not in the log is a 404. */
+            context?: ({
+                /** @description The id of an item of the log: a message, a tool result, an option, a set of choices or a decision. */
+                id: string;
+                /**
+                 * @description What it is, as a read returns it; the server fills it in. `said` marks an authority's words, as `said` does.
+                 * @enum {string}
+                 */
+                type?: "message" | "said" | "tool_result" | "option" | "choices" | "decision";
+                /** @description As a read returns it; not needed. */
+                why_id?: string;
+            } | {
+                /** @constant */
+                type: "note";
+                /** @description A paraphrase or a remark, as free text. */
                 text: string;
-            })[];
+            } | string)[];
             /**
              * @description goal or test; left out, a fact. The older name of `kind`.
              * @enum {string}
              */
             role?: "goal" | "test";
             /**
-             * @description Who set it: human, agent, tool or web.
+             * @description Who set it: authority (older name: human), agent, tool or web. The older name of `kind` with `role`.
              * @enum {string}
              */
-            origin?: "human" | "agent" | "tool" | "web";
+            origin?: "human" | "agent" | "tool" | "web" | "authority";
+            /** @description Free text it was written from (a paraphrase or a remark), kept in its `context` as `{"type": "note", "text"}`. Ids go in `context`. */
+            note?: string;
+            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            author?: string;
             /**
-             * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is the person's verdict, and needs `said`. (The older words still work.)
+             * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is an authority's verdict, and needs `said`. (The older words still work.)
              * @enum {string}
              */
             status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted" | "refuted" | "open";
@@ -7728,13 +7744,13 @@ export interface components {
                 /** @description Why the edge holds. */
                 why?: string;
             })[];
-            /** @description What it needs: one AND/OR expression over premises of this state, its children or any other (a shared fact). It is proved when the expression is, refuted when it is, whether or not its refinement is marked complete. A fact (the human's word) takes none. Every child placed under it must be named. */
+            /** @description What it needs: one AND/OR expression over premises of this state, its children or any other (a shared fact). It is proved when the expression is, refuted when it is, whether or not its refinement is marked complete. A fact (stated by an authority) takes none. Every child placed under it must be named. */
             needs?: Record<string, never> | string;
-            /** @description What it waits on: human, environment, a test's key, or none. */
+            /** @description What it waits on: authority (older name: human), environment, a test's key, or none. */
             await?: string;
-            /** @description The human's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
+            /** @description An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
             said?: string;
-            /** @description The writer, which a claim names. */
+            /** @description The writer, which a claim names: the older name of `author`. */
             as?: string;
             /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
             p?: number;
@@ -7747,7 +7763,7 @@ export interface components {
         };
         /**
          * MessageItem
-         * @description A message: the human's words or the agent's note, linked to the premises it is about.
+         * @description A message: a user's words or an agent's note, linked to the premises it is about.
          */
         MessageItem: {
             /**
@@ -7756,7 +7772,7 @@ export interface components {
              */
             type: "message";
             /**
-             * @description user: the human's words; assistant: the agent's note.
+             * @description user: a user's words; assistant: an agent's note.
              * @default user
              * @enum {string}
              */
@@ -7773,8 +7789,10 @@ export interface components {
             }[];
             /** @description The premise keys it is about; it is shown with them. */
             about?: string | string[];
-            /** @description The writer, which a claim names. */
+            /** @description The writer, which a claim names: the older name of `author`. */
             as?: string;
+            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            author?: string;
         };
         /**
          * DecisionItem
@@ -7804,8 +7822,10 @@ export interface components {
             model?: string;
             /** @description True for a decision that is the client's own bookkeeping, such as a yes or no check it asks of itself. It stays in the log, and a virtual model that reads the log is never shown it. Left out, the decision is shown. */
             gate?: boolean;
-            /** @description The writer, which a claim names. */
+            /** @description The writer, which a claim names: the older name of `author`. */
             as?: string;
+            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            author?: string;
         };
         /**
          * ChoicesItem
@@ -7832,8 +7852,10 @@ export interface components {
             depends_on?: string[];
             /** @description What proposed them, e.g. the model string sent to /v1/choices. */
             model?: string;
-            /** @description The writer, which a claim names. */
+            /** @description The writer, which a claim names: the older name of `author`. */
             as?: string;
+            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            author?: string;
         };
         /**
          * ItemBatch
@@ -7860,27 +7882,39 @@ export interface components {
             /** @description A new key, as `to` says it: renames it. */
             key?: string;
             /**
-             * @description What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (the person's word: verified by being written) or `test` (a check whose result settles it).
+             * @description What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (stated by an authority: verified by being written) or `test` (a check whose result settles it).
              * @enum {string}
              */
             kind?: "goal" | "condition" | "fact" | "test";
             /** @description Replaces the premises a test checks. */
             reads?: string[];
-            /** @description What it was written from, by reference: ids of items of the log (nothing is copied) and free text. An id that is not in the log is a 404. */
-            context?: (string | {
-                /** @description A paraphrase, as free text. */
+            /** @description What it was written from, by reference, as a read returns it: `{id, type}` for an item of the log (nothing is copied) and `{type: "note", text}` for free text. An id that is not in the log is a 404. */
+            context?: ({
+                /** @description The id of an item of the log: a message, a tool result, an option, a set of choices or a decision. */
+                id: string;
+                /**
+                 * @description What it is, as a read returns it; the server fills it in. `said` marks an authority's words, as `said` does.
+                 * @enum {string}
+                 */
+                type?: "message" | "said" | "tool_result" | "option" | "choices" | "decision";
+                /** @description As a read returns it; not needed. */
+                why_id?: string;
+            } | {
+                /** @constant */
+                type: "note";
+                /** @description A paraphrase or a remark, as free text. */
                 text: string;
-            })[];
+            } | string)[];
             /** @description Whether its refinement is complete, as a flag: true, false, or null to clear it. */
             complete?: boolean | null;
             /**
-             * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is the person's verdict, and needs `said`. (The older words still work.)
+             * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is an authority's verdict, and needs `said`. (The older words still work.)
              * @enum {string}
              */
             status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted" | "refuted" | "open";
             /** @description A new description. */
             description?: string;
-            /** @description What it waits on: human, environment, a test's key, or none. */
+            /** @description What it waits on: authority (older name: human), environment, a test's key, or none. */
             await?: string;
             /** @description A test's run: what it showed, a message linked to the test. */
             evidence?: string;
@@ -7909,9 +7943,9 @@ export interface components {
              * @enum {string}
              */
             refined_by?: "refine" | "choices";
-            /** @description The human's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
+            /** @description An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
             said?: string;
-            /** @description The writer, which a claim names. */
+            /** @description The writer, which a claim names: the older name of `author`. */
             as?: string;
             /**
              * @description Switches every child of this premise to that operator at once, and clears its `needs`.
@@ -7934,10 +7968,14 @@ export interface components {
              */
             role?: "goal" | "test" | null;
             /**
-             * @description Who set it: human, agent, tool or web; null clears it.
+             * @description Who set it: authority (older name: human), agent, tool or web; null clears it.
              * @enum {string|null}
              */
-            origin?: "human" | "agent" | "tool" | "web" | null;
+            origin?: "human" | "agent" | "tool" | "web" | "authority" | null;
+            /** @description Free text it was written from (a paraphrase or a remark), kept in its `context` as `{"type": "note", "text"}`. Ids go in `context`. */
+            note?: string;
+            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            author?: string;
             /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
             touches?: string[] | null;
         };
@@ -7948,8 +7986,10 @@ export interface components {
         ClaimRequest: {
             /** @description The premise whose branch is claimed. */
             key: string;
-            /** @description Who holds the claim: 1 to 100 characters. */
-            agent: string;
+            /** @description Who holds the claim: 1 to 100 characters. `agent` is its older name. */
+            author?: string;
+            /** @description The older name of `author`. */
+            agent?: string;
             /** @description How long the claim holds, in seconds (default 1800). */
             ttl_seconds?: number;
         };
@@ -7960,7 +8000,9 @@ export interface components {
         ReleaseRequest: {
             /** @description The premise whose claims are released. */
             key: string;
-            /** @description Release only this agent's claims. */
+            /** @description Release only the claims this author holds. `agent` is its older name. */
+            author?: string;
+            /** @description The older name of `author`. */
             agent?: string;
         };
         /**
@@ -7968,7 +8010,9 @@ export interface components {
          * @description The agent whose claims to release.
          */
         ReleaseAllRequest: {
-            /** @description The agent whose claims are released (default: the X-Headwaters-Agent header). */
+            /** @description Whose claims are released (default: the X-Headwaters-Agent header). `agent` is its older name. */
+            author?: string;
+            /** @description The older name of `author`: whose claims are released (default: the X-Headwaters-Agent header). */
             agent?: string;
         };
         /**
@@ -7983,19 +8027,17 @@ export interface components {
             object?: "state.reply";
             /** @description What the write did, in a sentence. */
             result?: string;
-            /** @description The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), a test's `reads`, `was` (its value before, when the write changed it) and `reopened` (what the write reopened). On add, when one premise was written. */
+            /** @description The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), `needs`, a test's `reads`, `complete`, `was` (its value before, when the write changed it), `reopened` (what the write reopened) and `context` (what this write references, as a read returns it). On add when one premise was written, and on edit. */
             reading?: Record<string, never>;
             /** @description On add: the reading of each premise written, in order. */
             readings?: Record<string, never>[];
-            /** @description The state's last line after the write: proved or open, the weakest link and what would prove it. */
+            /** @description The state's last line after the write: verified, refuted or open, the weakest link and what would verify it. */
             summary?: string[];
             /** @description `result` and `summary` as one text. */
             text?: string;
-            /** @description On add: each item written, in order, as a read shows it. */
+            /** @description On add: each item written, in order: a premise as its `reading`, a record with its `author`. */
             items?: Record<string, never>[];
-            /** @description On edit: the premise as a read shows it. */
-            item?: Record<string, never>;
-            /** @description Every status the write moved: an invalidated premise invalidates what rests on it, and setting it valid again restores them. */
+            /** @description Every status the write moved, each `{type, key | id, from, to, because}` (`type` premise or decision): an invalidated premise invalidates what rests on it, and setting it valid again restores them. */
             status_changes?: Record<string, never>[];
             /** @description What the write reopened: the premise keys that fell from proved to open because of it (a test whose `reads` premise changed, and what rests on it through `needs`), then the ids of the decisions that rested on a premise it changed. Empty when nothing. */
             reopened?: string[];
@@ -13053,7 +13095,7 @@ export interface operations {
                 keys?: string[] | null;
                 /** @description Each goal, the facts, and what can be worked on now. */
                 synopsis?: boolean;
-                /** @description A log entry's id: read any graph part, or the log, as it stood after that entry. */
+                /** @description A log item's id: read any graph part, or the log, as it stood after that entry. */
                 at?: string | null;
                 /** @description `json` (the default), or `input`: the exact text a virtual model would read for these parts. */
                 format?: string;
@@ -13061,7 +13103,7 @@ export interface operations {
                 route?: string;
                 /** @description With `log`: start after this entry's id. */
                 after?: string | null;
-                /** @description With `log`: entries per page, 1 to 100. */
+                /** @description With `log`: log items per page, 1 to 100. */
                 limit?: number;
                 /** @description With `log`: `desc` (newest first, the default) or `asc`. */
                 order?: string;
@@ -13214,7 +13256,7 @@ export interface operations {
     state_history_v1_states__state_id__history_get: {
         parameters: {
             query?: {
-                /** @description Start after this history item: the `last_id` of the page before. One not in the history is a 422. */
+                /** @description Start after this log item: the `last_id` of the page before. One not in the history is a 422. */
                 after?: string | null;
                 /** @description How many items per page, 1 to 100. */
                 limit?: number;
@@ -13256,7 +13298,7 @@ export interface operations {
     state_synopsis_v1_states__state_id__synopsis_get: {
         parameters: {
             query?: {
-                /** @description A history item id: `changed` lists what was written after it. One not in the state is a 422. */
+                /** @description A log item id: `changed` lists what was written after it. One not in the state is a 422. */
                 since?: string | null;
             };
             header?: {

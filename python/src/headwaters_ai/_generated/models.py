@@ -434,7 +434,13 @@ class ChoicesItem(BaseModel):
         description="What proposed them, e.g. the model string sent to /v1/choices.",
     )
     as_: Optional[str] = Field(
-        None, alias="as", description="The writer, which a claim names."
+        None,
+        alias="as",
+        description="The writer, which a claim names: the older name of `author`.",
+    )
+    author: Optional[str] = Field(
+        None,
+        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
     )
 
 
@@ -477,7 +483,11 @@ class ClaimRequest(BaseModel):
         extra="allow",
     )
     key: str = Field(..., description="The premise whose branch is claimed.")
-    agent: str = Field(..., description="Who holds the claim: 1 to 100 characters.")
+    author: Optional[str] = Field(
+        None,
+        description="Who holds the claim: 1 to 100 characters. `agent` is its older name.",
+    )
+    agent: Optional[str] = Field(None, description="The older name of `author`.")
     ttl_seconds: Optional[int] = Field(
         None,
         description="How long the claim holds, in seconds (default 1800).",
@@ -1289,7 +1299,50 @@ class Context(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
-    text: str = Field(..., description="A paraphrase, as free text.")
+    id: str = Field(
+        ...,
+        description="The id of an item of the log: a message, a tool result, an option, a set of choices or a decision.",
+    )
+    type: Optional[
+        Literal["message", "said", "tool_result", "option", "choices", "decision"]
+    ] = Field(
+        None,
+        description="What it is, as a read returns it; the server fills it in. `said` marks an authority's words, as `said` does.",
+    )
+    why_id: Optional[str] = Field(None, description="As a read returns it; not needed.")
+
+
+class Context1(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    type: Literal["note"]
+    text: str = Field(..., description="A paraphrase or a remark, as free text.")
+
+
+class Context2(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    id: str = Field(
+        ...,
+        description="The id of an item of the log: a message, a tool result, an option, a set of choices or a decision.",
+    )
+    type: Optional[
+        Literal["message", "said", "tool_result", "option", "choices", "decision"]
+    ] = Field(
+        None,
+        description="What it is, as a read returns it; the server fills it in. `said` marks an authority's words, as `said` does.",
+    )
+    why_id: Optional[str] = Field(None, description="As a read returns it; not needed.")
+
+
+class Context3(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    type: Literal["note"]
+    text: str = Field(..., description="A paraphrase or a remark, as free text.")
 
 
 class CorpusDeleteResponse(BaseModel):
@@ -1485,7 +1538,13 @@ class DecisionItem(BaseModel):
         description="True for a decision that is the client's own bookkeeping, such as a yes or no check it asks of itself. It stays in the log, and a virtual model that reads the log is never shown it. Left out, the decision is shown.",
     )
     as_: Optional[str] = Field(
-        None, alias="as", description="The writer, which a claim names."
+        None,
+        alias="as",
+        description="The writer, which a claim names: the older name of `author`.",
+    )
+    author: Optional[str] = Field(
+        None,
+        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
     )
 
 
@@ -1664,14 +1723,14 @@ class EditItemRequest(BaseModel):
     )
     kind: Optional[Literal["goal", "condition", "fact", "test"]] = Field(
         None,
-        description="What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (the person's word: verified by being written) or `test` (a check whose result settles it).",
+        description="What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (stated by an authority: verified by being written) or `test` (a check whose result settles it).",
     )
     reads: Optional[list[str]] = Field(
         None, description="Replaces the premises a test checks."
     )
-    context: Optional[list[Union[str, Context]]] = Field(
+    context: Optional[list[Union[Context2, Context3, str]]] = Field(
         None,
-        description="What it was written from, by reference: ids of items of the log (nothing is copied) and free text. An id that is not in the log is a 404.",
+        description='What it was written from, by reference, as a read returns it: `{id, type}` for an item of the log (nothing is copied) and `{type: "note", text}` for free text. An id that is not in the log is a 404.',
     )
     complete: Optional[bool] = Field(
         None,
@@ -1692,13 +1751,13 @@ class EditItemRequest(BaseModel):
         ]
     ] = Field(
         None,
-        description="Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is the person's verdict, and needs `said`. (The older words still work.)",
+        description="Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is an authority's verdict, and needs `said`. (The older words still work.)",
     )
     description: Optional[str] = Field(None, description="A new description.")
     await_: Optional[str] = Field(
         None,
         alias="await",
-        description="What it waits on: human, environment, a test's key, or none.",
+        description="What it waits on: authority (older name: human), environment, a test's key, or none.",
     )
     evidence: Optional[str] = Field(
         None, description="A test's run: what it showed, a message linked to the test."
@@ -1721,10 +1780,12 @@ class EditItemRequest(BaseModel):
     )
     said: Optional[str] = Field(
         None,
-        description="The human's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404.",
+        description="An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404.",
     )
     as_: Optional[str] = Field(
-        None, alias="as", description="The writer, which a claim names."
+        None,
+        alias="as",
+        description="The writer, which a claim names: the older name of `author`.",
     )
     op: Optional[Literal["and", "or"]] = Field(
         None,
@@ -1753,8 +1814,17 @@ class EditItemRequest(BaseModel):
     role: Optional[Literal["goal", "test"]] = Field(
         None, description="goal or test; null makes it a fact."
     )
-    origin: Optional[Literal["human", "agent", "tool", "web"]] = Field(
-        None, description="Who set it: human, agent, tool or web; null clears it."
+    origin: Optional[Literal["human", "agent", "tool", "web", "authority"]] = Field(
+        None,
+        description="Who set it: authority (older name: human), agent, tool or web; null clears it.",
+    )
+    note: Optional[str] = Field(
+        None,
+        description='Free text it was written from (a paraphrase or a remark), kept in its `context` as `{"type": "note", "text"}`. Ids go in `context`.',
+    )
+    author: Optional[str] = Field(
+        None,
+        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
     )
     touches: Optional[list[str]] = Field(
         None,
@@ -2167,7 +2237,7 @@ class ForkStateRequest(BaseModel):
     )
     at: Optional[str] = Field(
         None,
-        description="The history item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. It must be the last item of the write it belongs to: a 422 names that item otherwise.",
+        description="The log item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. It must be the last item of the write it belongs to: a 422 names that item otherwise.",
     )
     name: Optional[str] = Field(
         None, description="The copy's name; defaults to the original's.", max_length=128
@@ -2185,7 +2255,7 @@ class ForkedFrom(BaseModel):
     )
     id: Optional[str] = Field(None, description="The original state's id.")
     at: Optional[str] = Field(
-        None, description="The history item copied up to, or null for everything."
+        None, description="The log item copied up to, or null for everything."
     )
 
 
@@ -2462,7 +2532,7 @@ class MessageItem(BaseModel):
     )
     type: Literal["message"] = Field(..., description="Always `message`.")
     role: Optional[Literal["user", "assistant"]] = Field(
-        "user", description="user: the human's words; assistant: the agent's note."
+        "user", description="user: a user's words; assistant: an agent's note."
     )
     content: Union[str, list[ContentItem]] = Field(
         ..., description="The message: text, or a list of text parts."
@@ -2471,7 +2541,13 @@ class MessageItem(BaseModel):
         None, description="The premise keys it is about; it is shown with them."
     )
     as_: Optional[str] = Field(
-        None, alias="as", description="The writer, which a claim names."
+        None,
+        alias="as",
+        description="The writer, which a claim names: the older name of `author`.",
+    )
+    author: Optional[str] = Field(
+        None,
+        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
     )
 
 
@@ -2845,21 +2921,30 @@ class PremiseItem(BaseModel):
     )
     kind: Optional[Literal["goal", "condition", "fact", "test"]] = Field(
         None,
-        description="What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (the person's word: verified by being written) or `test` (a check whose result settles it).",
+        description="What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (stated by an authority: verified by being written) or `test` (a check whose result settles it).",
     )
     reads: Optional[list[str]] = Field(
         None,
         description="A test only: the keys of the premises it checks. They never count for its truth; a change to one of them reopens the test until it is run again.",
     )
-    context: Optional[list[Union[str, Context]]] = Field(
+    context: Optional[list[Union[Context, Context1, str]]] = Field(
         None,
-        description="What it was written from, by reference: ids of items of the log (nothing is copied) and free text. An id that is not in the log is a 404.",
+        description='What it was written from, by reference, as a read returns it: `{id, type}` for an item of the log (nothing is copied) and `{type: "note", text}` for free text. An id that is not in the log is a 404.',
     )
     role: Optional[Literal["goal", "test"]] = Field(
         None, description="goal or test; left out, a fact. The older name of `kind`."
     )
-    origin: Optional[Literal["human", "agent", "tool", "web"]] = Field(
-        None, description="Who set it: human, agent, tool or web."
+    origin: Optional[Literal["human", "agent", "tool", "web", "authority"]] = Field(
+        None,
+        description="Who set it: authority (older name: human), agent, tool or web. The older name of `kind` with `role`.",
+    )
+    note: Optional[str] = Field(
+        None,
+        description='Free text it was written from (a paraphrase or a remark), kept in its `context` as `{"type": "note", "text"}`. Ids go in `context`.',
+    )
+    author: Optional[str] = Field(
+        None,
+        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
     )
     status: Optional[
         Literal[
@@ -2876,7 +2961,7 @@ class PremiseItem(BaseModel):
         ]
     ] = Field(
         None,
-        description="Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is the person's verdict, and needs `said`. (The older words still work.)",
+        description="Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is an authority's verdict, and needs `said`. (The older words still work.)",
     )
     and_: Optional[str] = Field(
         None,
@@ -2894,19 +2979,21 @@ class PremiseItem(BaseModel):
     )
     needs: Optional[Union[dict[str, Any], str]] = Field(
         None,
-        description="What it needs: one AND/OR expression over premises of this state, its children or any other (a shared fact). It is proved when the expression is, refuted when it is, whether or not its refinement is marked complete. A fact (the human's word) takes none. Every child placed under it must be named.",
+        description="What it needs: one AND/OR expression over premises of this state, its children or any other (a shared fact). It is proved when the expression is, refuted when it is, whether or not its refinement is marked complete. A fact (stated by an authority) takes none. Every child placed under it must be named.",
     )
     await_: Optional[str] = Field(
         None,
         alias="await",
-        description="What it waits on: human, environment, a test's key, or none.",
+        description="What it waits on: authority (older name: human), environment, a test's key, or none.",
     )
     said: Optional[str] = Field(
         None,
-        description="The human's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404.",
+        description="An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404.",
     )
     as_: Optional[str] = Field(
-        None, alias="as", description="The writer, which a claim names."
+        None,
+        alias="as",
+        description="The writer, which a claim names: the older name of `author`.",
     )
     p: Optional[float] = Field(
         None,
@@ -3049,9 +3136,13 @@ class ReleaseAllRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
+    author: Optional[str] = Field(
+        None,
+        description="Whose claims are released (default: the X-Headwaters-Agent header). `agent` is its older name.",
+    )
     agent: Optional[str] = Field(
         None,
-        description="The agent whose claims are released (default: the X-Headwaters-Agent header).",
+        description="The older name of `author`: whose claims are released (default: the X-Headwaters-Agent header).",
     )
 
 
@@ -3060,7 +3151,11 @@ class ReleaseRequest(BaseModel):
         extra="allow",
     )
     key: str = Field(..., description="The premise whose claims are released.")
-    agent: Optional[str] = Field(None, description="Release only this agent's claims.")
+    author: Optional[str] = Field(
+        None,
+        description="Release only the claims this author holds. `agent` is its older name.",
+    )
+    agent: Optional[str] = Field(None, description="The older name of `author`.")
 
 
 class ReplaceFaceGroupsRequest(BaseModel):
@@ -3350,7 +3445,7 @@ class State(BaseModel):
     description: Optional[str] = Field(None, description="Its description, or null.")
     forked_from: Optional[ForkedFrom] = Field(
         None,
-        description="Present on a fork: the state it was copied from (`id`) and the history item it was copied up to (`at`, null for everything).",
+        description="Present on a fork: the state it was copied from (`id`) and the log item it was copied up to (`at`, null for everything).",
     )
     status: Optional[str] = Field(
         None,
@@ -3369,7 +3464,7 @@ class State(BaseModel):
     )
     log: Optional[dict[str, Any]] = Field(
         None,
-        description="Present when `log` was read: a page of entries, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`).",
+        description="Present when `log` was read: a page of log items, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`).",
     )
     synopsis: Optional[dict[str, Any]] = Field(
         None,
@@ -3377,7 +3472,7 @@ class State(BaseModel):
     )
     input: Optional[dict[str, Any]] = Field(
         None,
-        description="Present with `format=input`, in place of the parts: what a virtual model would read for them. On the `text` route, `text` (the graph, then the log) and `log_dropped` (how many log entries were left out to fit, null without the log). On the `chat` route, `messages` (the `<premises>` block as one developer message, then the log as messages) and `frame` (the lines added to the system message).",
+        description="Present with `format=input`, in place of the parts: what a virtual model would read for them. On the `text` route, `text` (the graph, then the log) and `log_dropped` (how many log items were left out to fit, null without the log). On the `chat` route, `messages` (the `<premises>` block as one developer message, then the log as messages) and `frame` (the lines added to the system message).",
     )
     summary: Optional[str] = Field(
         None,
@@ -3390,7 +3485,7 @@ class ForkedState(State):
         extra="allow",
     )
     copied: Optional[int] = Field(
-        None, description="How many history items the copy holds."
+        None, description="How many log items the copy holds."
     )
 
 
@@ -3412,7 +3507,7 @@ class StateHistory(BaseModel):
     object: Optional[Literal["list"]] = Field(None, description="Always `list`.")
     data: Optional[list[dict[str, Any]]] = Field(
         None,
-        description="The history items on this page, each with its `id` (what a fork's `at` and the synopsis' `since` take) and its `type`.",
+        description="The log items on this page, each with its `id` (what a fork's `at` and the synopsis' `since` take) and its `type`.",
     )
     first_id: Optional[str] = Field(
         None, description="The first id on this page, or null when it is empty."
@@ -3478,25 +3573,23 @@ class StateReply(BaseModel):
     )
     reading: Optional[dict[str, Any]] = Field(
         None,
-        description="The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), a test's `reads`, `was` (its value before, when the write changed it) and `reopened` (what the write reopened). On add, when one premise was written.",
+        description="The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), `needs`, a test's `reads`, `complete`, `was` (its value before, when the write changed it), `reopened` (what the write reopened) and `context` (what this write references, as a read returns it). On add when one premise was written, and on edit.",
     )
     readings: Optional[list[dict[str, Any]]] = Field(
         None, description="On add: the reading of each premise written, in order."
     )
     summary: Optional[list[str]] = Field(
         None,
-        description="The state's last line after the write: proved or open, the weakest link and what would prove it.",
+        description="The state's last line after the write: verified, refuted or open, the weakest link and what would verify it.",
     )
     text: Optional[str] = Field(None, description="`result` and `summary` as one text.")
     items: Optional[list[dict[str, Any]]] = Field(
-        None, description="On add: each item written, in order, as a read shows it."
-    )
-    item: Optional[dict[str, Any]] = Field(
-        None, description="On edit: the premise as a read shows it."
+        None,
+        description="On add: each item written, in order: a premise as its `reading`, a record with its `author`.",
     )
     status_changes: Optional[list[dict[str, Any]]] = Field(
         None,
-        description="Every status the write moved: an invalidated premise invalidates what rests on it, and setting it valid again restores them.",
+        description="Every status the write moved, each `{type, key | id, from, to, because}` (`type` premise or decision): an invalidated premise invalidates what rests on it, and setting it valid again restores them.",
     )
     reopened: Optional[list[str]] = Field(
         None,
@@ -3531,7 +3624,7 @@ class StateSynopsis(BaseModel):
         description="What blocks `next`, each with its action (test, decide, ask, expand or reopen), ordered by path weight.",
     )
     changed: Optional[list[dict[str, Any]]] = Field(
-        None, description="The history items written after `since`; null without it."
+        None, description="The log items written after `since`; null without it."
     )
     outline: Optional[Any] = Field(
         None,
