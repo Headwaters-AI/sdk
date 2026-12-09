@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Root */
+        /**
+         * Service information
+         * @description The service's name and the API version it is running. Needs no authentication.
+         */
         get: operations["root__get"];
         put?: never;
         post?: never;
@@ -28,7 +31,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health check
+         * @description Whether the service is up, and the version it is running: `{status: "ok", version}`. Needs
+         *     no authentication.
+         */
         get: operations["health_health_get"];
         put?: never;
         post?: never;
@@ -48,8 +55,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Login With Email
-         * @description Login with email or username and password.
+         * Sign in
+         * @description Sign in with an email or username (`login`) and password. Returns a session token to send as
+         *     `Authorization: Bearer <token>` on later requests. A wrong login or password is a 401.
          */
         post: operations["login_with_email_auth_login_post"];
         delete?: never;
@@ -68,8 +76,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Register With Email
-         * @description Register a new account with email/password.
+         * Create an account
+         * @description Create an account with an email, a username and a password, and sign it in: returns a
+         *     session token. The username is public and can't be changed later. An email or username already
+         *     in use is a 422.
          */
         post: operations["register_with_email_auth_register_email_post"];
         delete?: never;
@@ -88,8 +98,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refresh Token
-         * @description Exchange a valid (non-expired) JWT for a fresh one with a new expiry.
+         * Refresh a session token
+         * @description Exchange a valid, unexpired session token for a fresh one with a new expiry. An expired
+         *     token is a 401: sign in again.
          */
         post: operations["refresh_token_auth_refresh_post"];
         delete?: never;
@@ -106,8 +117,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Me
-         * @description Return the authenticated user's profile (username, email, name). Accepts JWT or API key.
+         * Get the signed-in account
+         * @description The signed-in account's profile: its username, email and display name. Accepts a session
+         *     token or an API key.
          */
         get: operations["get_me_auth_me_get"];
         put?: never;
@@ -116,8 +128,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update Me
-         * @description Update the authenticated user's email. Requires current password. A username can't be changed.
+         * Change the account's email
+         * @description Change the signed-in account's email. Requires the current password. A username can't be
+         *     changed: sending a different one is a 422.
          */
         patch: operations["update_me_auth_me_patch"];
         trace?: never;
@@ -132,8 +145,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Change Password
-         * @description Change the authenticated user's password. Requires current password.
+         * Change the password
+         * @description Change the signed-in account's password. Requires the current password; a wrong one is a
+         *     403.
          */
         post: operations["change_password_auth_change_password_post"];
         delete?: never;
@@ -152,8 +166,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Forgot Password
-         * @description Send a password-reset email. Always returns 200 to avoid email enumeration.
+         * Request a password reset
+         * @description Send a password-reset email to the address given. Always answers 200, whether or not an
+         *     account uses that address, so the answer reveals nothing about who has an account.
          */
         post: operations["forgot_password_auth_forgot_password_post"];
         delete?: never;
@@ -172,8 +187,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reset Password
-         * @description Reset password using a token from the forgot-password email.
+         * Reset the password
+         * @description Set a new password with the token from the password-reset email. An unknown, used or expired
+         *     token is a 422.
          */
         post: operations["reset_password_auth_reset_password_post"];
         delete?: never;
@@ -189,7 +205,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Request */
+        /**
+         * Get a connection request
+         * @description A pending request from an app to connect to your account, to show for approval: which app
+         *     asks, where it sends you back, what it may do and what it may spend, and when the request
+         *     expires. Takes a session token only, never an API key. 404 when the request is unknown or has
+         *     expired.
+         */
         get: operations["read_request_v1_connections_requests__request_id__get"];
         put?: never;
         post?: never;
@@ -206,7 +228,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Request By User Code */
+        /**
+         * Find a connection request by code
+         * @description The same as getting a connection request, found by the code the user typed in (`user_code`,
+         *     shown by the app). Takes a session token only. 404 when the code is unknown, already used or
+         *     expired; repeated tries are rate limited.
+         */
         get: operations["read_request_by_user_code_v1_connections_requests_get"];
         put?: never;
         post?: never;
@@ -225,7 +252,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve Request */
+        /**
+         * Approve a connection request
+         * @description Approve an app's request to connect to your account. Returns `status: "approved"` and, when
+         *     the app is waiting in a browser, `redirect_to`: the address to send the user back to. Takes a
+         *     session token only. 409 when the request was already decided or has expired.
+         */
         post: operations["approve_request_v1_connections_requests__request_id__approve_post"];
         delete?: never;
         options?: never;
@@ -242,7 +274,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Deny Request */
+        /**
+         * Deny a connection request
+         * @description Refuse an app's request to connect to your account. Returns `status: "denied"` and, when the
+         *     app is waiting in a browser, `redirect_to`. Takes a session token only. 409 when the request
+         *     was already decided or has expired.
+         */
         post: operations["deny_request_v1_connections_requests__request_id__deny_post"];
         delete?: never;
         options?: never;
@@ -257,7 +294,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Connections */
+        /**
+         * List connected apps
+         * @description The apps connected to your account, newest first: each with its `connection_id`, the app,
+         *     how it connected, what it may do, when it connected and when it was last used. Takes a session
+         *     token only.
+         */
         get: operations["list_connections_v1_connections_get"];
         put?: never;
         post?: never;
@@ -277,7 +319,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke Connection */
+        /**
+         * Disconnect an app
+         * @description Revoke an app's connection to your account, and every token it holds. Takes a session token
+         *     only. 404 when no such connection is yours.
+         */
         delete: operations["revoke_connection_v1_connections__connection_id__delete"];
         options?: never;
         head?: never;
@@ -292,9 +338,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Account State
-         * @description The account's state in one call: its plan and subscription status, whether a card is
-         *     saved, whether its first face exists, whether onboarding is complete, and its balance.
+         * Get the account state
+         * @description The account's state in one call: its plan and subscription status, whether a card is saved,
+         *     whether its first face exists, whether onboarding is complete, and its balance.
          */
         get: operations["get_account_state_v1_account_state_get"];
         put?: never;
@@ -313,8 +359,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get User Preferences
-         * @description Return user preferences (api_fallback, etc.).
+         * Get preferences
+         * @description The account's preferences: whether inference falls back to credits when a linked ChatGPT
+         *     account cannot serve it (`api_fallback`), and whether style builds run automatically, with
+         *     their per-medium thresholds.
          */
         get: operations["get_user_preferences_v1_user_preferences_get"];
         put?: never;
@@ -323,8 +371,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update User Preferences
-         * @description Update user preferences.
+         * Update preferences
+         * @description Change the account's preferences. Only the fields sent change. Returns every preference as
+         *     it now stands.
          */
         patch: operations["update_user_preferences_v1_user_preferences_patch"];
         trace?: never;
@@ -337,8 +386,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Preview Close Own Account
-         * @description What closing your account would destroy, and what it keeps. Changes nothing.
+         * Preview closing the account
+         * @description What closing your account would delete and what it keeps, and anything that blocks it now.
+         *     Changes nothing.
          */
         get: operations["preview_close_own_account_v1_account_close_get"];
         put?: never;
@@ -360,8 +410,10 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Close Own Account
-         * @description Close your account: destroy every face and all content, keep the ledger.
+         * Close the account
+         * @description Close your account: every face and all its content are deleted; billing and tax records are
+         *     kept. `confirm` must be your username (400 otherwise). A subscription that would renew is a 409
+         *     unless `cancel_subscription=true`, which cancels it first. Cannot be undone.
          */
         delete: operations["close_own_account_v1_account_delete"];
         options?: never;
@@ -377,14 +429,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Api Keys
-         * @description List all API keys for the authenticated user.
+         * List API keys
+         * @description Every API key on the account, revoked ones included, with its prefix, limits and spend. The
+         *     full keys are never shown again. Takes a session token only.
          */
         get: operations["list_api_keys_v1_auth_api_keys_get"];
         put?: never;
         /**
-         * Create Api Key
-         * @description Create a new API key for programmatic access.
+         * Create an API key
+         * @description Create an API key for programmatic access, optionally with an expiry, a spend cap and
+         *     allowlists of faces and models. The full key is returned only once, in this response: store it.
+         *     Takes a session token only, never an API key.
          */
         post: operations["create_api_key_v1_auth_api_keys_post"];
         delete?: never;
@@ -404,15 +459,18 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Revoke Api Key
-         * @description Revoke an API key.
+         * Revoke an API key
+         * @description Revoke an API key: it stops working at once. It stays listed, marked `revoked`. Takes a
+         *     session token only. 404 when no such key is yours.
          */
         delete: operations["revoke_api_key_v1_auth_api_keys__key_id__delete"];
         options?: never;
         head?: never;
         /**
-         * Update Api Key
-         * @description Update an API key's metadata, budget, and access control allowlists.
+         * Update an API key
+         * @description Change an API key's name, spend cap or allowlists, or reset what it has spent. A field left
+         *     out or null is unchanged; the `clear_*` flags remove a cap or an allowlist. Takes a session
+         *     token only.
          */
         patch: operations["update_api_key_v1_auth_api_keys__key_id__patch"];
         trace?: never;
@@ -425,14 +483,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Faces
-         * @description List all faces owned by the authenticated user.
+         * List faces
+         * @description Your faces, newest first by default, a page at a time. Add faces published by others
+         *     (`include_published`) or shared with you (`include_shared`), filter by tag, group, owner or
+         *     text, rank by fit to a task (`for`), and ask for extra fields with `include`.
          */
         get: operations["list_faces_v1_faces_get"];
         put?: never;
         /**
-         * Create Face
-         * @description Create a new face.
+         * Create a face
+         * @description Create a face: its display name, a unique `alias`, and optionally what it is known for, a
+         *     description, basic facts, a formula over your other faces (a composite face) and text added
+         *     after its profile. A face starts empty; compile documents and threads into it. An alias you
+         *     already use is a 400; reaching the plan's face limit is a 403.
          */
         post: operations["create_face_v1_faces_post"];
         delete?: never;
@@ -449,8 +512,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Faces Stats
-         * @description Return compile quota + chat usage stats for all owned faces in one call.
+         * Get face statistics
+         * @description Compile and chat usage for every face you own, in one call, keyed by face alias: compile
+         *     tokens used and compiled, chat tokens and cost, and when each face last compiled.
          */
         get: operations["get_faces_stats_v1_faces_stats_get"];
         put?: never;
@@ -469,8 +533,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Supported Attributes
-         * @description Every `basic_facts` key and field: what each holds, its format, and whether it is core.
+         * List face attributes
+         * @description Every key a face's `basic_facts` takes: what each holds, its format, and whether it is a
+         *     core attribute.
          */
         get: operations["list_supported_attributes_v1_faces_attributes_get"];
         put?: never;
@@ -489,8 +554,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Faces Count
-         * @description Return the total number of synced faces in the system.
+         * Count faces
+         * @description How many faces on the platform have been compiled. A face that has never compiled is not
+         *     counted.
          */
         get: operations["get_faces_count_v1_faces_count_get"];
         put?: never;
@@ -509,8 +575,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Diff Faces
-         * @description Compare how similar several of your faces are to one another.
+         * Compare faces
+         * @description How similar several of your faces are to one another: a symmetric matrix of similarity
+         *     scores, one per pair. Needs at least two faces, all yours.
          */
         get: operations["diff_faces_v1_faces_diff_get"];
         put?: never;
@@ -529,22 +596,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Face
-         * @description Get a specific face by ID (username).
+         * Get a face
+         * @description One face, yours or one you can read (published or shared with you): name it as `alias` for
+         *     your own, or `<owner>:<alias>`. 404 when there is no such face you can read.
          */
         get: operations["get_face_v1_faces__face_id__get"];
         put?: never;
         post?: never;
         /**
-         * Delete Face
-         * @description Permanently delete a face and everything compiled from it.
+         * Delete a face
+         * @description Delete a face, its uploaded sources and everything compiled into it; its alias becomes free
+         *     again. Cannot be undone. Your account's own `me` face cannot be deleted (409).
          */
         delete: operations["delete_face_v1_faces__face_id__delete"];
         options?: never;
         head?: never;
         /**
-         * Update Face
-         * @description Update a face by ID (username).
+         * Update a face
+         * @description Change a face's name, what it is known for, description, basic facts, formula or the text
+         *     added after its profile. Only the fields sent change; an empty string clears a text field. A
+         *     locked face is a 409.
          */
         patch: operations["update_face_v1_faces__face_id__patch"];
         trace?: never;
@@ -557,11 +628,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Face Neighbors
-         * @description Find faces most (or least) similar to a given face.
-         *     Each `similarity` is rounded to one decimal place when either face is not yours.
-         *     When it is, rows are ordered, and the top `k` chosen, on the rounded score, and
-         *     rows with the same score are listed by owner and alias.
+         * Find similar faces
+         * @description The faces most (or least, with `direction=furthest`) similar to a face, best first, up to
+         *     `k`. Searches your own faces, or the published ones with `scope=published`. Each `similarity`
+         *     is rounded to one decimal place when either face is not yours, and rows with the same score are
+         *     listed by owner and alias.
          */
         get: operations["get_face_neighbors_v1_faces__face_id__neighbors_get"];
         put?: never;
@@ -581,8 +652,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace Face Groups
-         * @description Replace the face's group-membership list with the given group_ids.
+         * Set a face's groups
+         * @description Replace the list of groups a face belongs to: the face ends up in exactly the groups named.
+         *     Every group must be one you manage (403 otherwise).
          */
         put: operations["replace_face_groups_v1_faces__face_id__groups_put"];
         post?: never;
@@ -603,8 +675,10 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete Face Corpus
-         * @description Delete the corpus uploaded for a face.
+         * Delete a face's uploaded corpus
+         * @description Delete the bulk corpus uploaded to a face, every medium or only `medium`, and what it
+         *     contributed to the face. Threads uploaded for compiling, documents and the face's style are
+         *     kept. Cannot be undone.
          */
         delete: operations["delete_face_corpus_v1_faces__face_id__corpus_delete"];
         options?: never;
@@ -626,8 +700,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set Face Shared With
-         * @description Share a face with specific accounts, or revoke that sharing.
+         * Share a face
+         * @description Set exactly which accounts a face is shared with, by username or email. An account left out
+         *     loses access; `[]` stops sharing. An entry that names no account is a 404.
          */
         patch: operations["set_face_shared_with_v1_faces__face_id__share_patch"];
         trace?: never;
@@ -646,8 +721,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set Face Published
-         * @description Publish or unpublish a face system-wide.
+         * Publish a face
+         * @description Publish a face so every account can read it and chat with it as `<owner>:<alias>`, or
+         *     unpublish it.
          */
         patch: operations["set_face_published_v1_faces__face_id__publish_patch"];
         trace?: never;
@@ -666,8 +742,9 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set Face Lock
-         * @description Lock or unlock a face.
+         * Lock a face
+         * @description Lock or unlock a face. While locked, every change to the face and its documents and threads
+         *     is refused with a 409; reading it and chatting with it still work.
          */
         patch: operations["set_face_lock_v1_faces__face_id__lock_patch"];
         trace?: never;
@@ -680,14 +757,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Face Avatar
-         * @description Fetch the face's avatar as an image: the bytes themselves, not base64.
+         * Get an avatar image
+         * @description The face's avatar as an image (PNG or SVG), the bytes themselves. Name a version with `v`
+         *     for a picture that never changes, and pick the uploaded picture over the generated one with
+         *     `prefer=uploaded`. The `X-Avatar-Source` header says which was served.
          */
         get: operations["get_face_avatar_v1_faces__face_id__avatar_get"];
         put?: never;
         /**
-         * Save Face Avatar
-         * @description Generate a portrait of this face and keep it as the face's avatar.
+         * Generate an avatar
+         * @description Draw a new portrait of the face from what it knows and keep it as the face's avatar, as a
+         *     new version. Charged to credits; the price is in `amount_charged_usd`. Pass `seed` to reproduce
+         *     a particular picture.
          */
         post: operations["save_face_avatar_v1_faces__face_id__avatar_post"];
         delete?: never;
@@ -705,18 +786,23 @@ export interface paths {
         };
         get?: never;
         /**
-         * Upload Face Avatar
-         * @description Supply your own picture for this face, instead of a generated portrait.
+         * Upload an avatar
+         * @description Use your own picture for this face instead of a generated portrait, sent as a multipart
+         *     `file` (JPEG, PNG, WebP, GIF or BMP, up to 12 MB). It is cropped to 4:5 and stored as the
+         *     face's picture; the file itself is not kept. POST and PUT do the same.
          */
         put: operations["upload_face_avatar_v1_faces__face_id__avatar_upload_put"];
         /**
-         * Upload Face Avatar
-         * @description Supply your own picture for this face, instead of a generated portrait.
+         * Upload an avatar
+         * @description Use your own picture for this face instead of a generated portrait, sent as a multipart
+         *     `file` (JPEG, PNG, WebP, GIF or BMP, up to 12 MB). It is cropped to 4:5 and stored as the
+         *     face's picture; the file itself is not kept. POST and PUT do the same.
          */
-        post: operations["upload_face_avatar_v1_faces__face_id__avatar_upload_put_post"];
+        post: operations["upload_face_avatar_v1_faces__face_id__avatar_upload_post"];
         /**
-         * Delete Face Avatar Upload
-         * @description Remove the uploaded picture, so the face shows its generated avatar again.
+         * Remove an uploaded avatar
+         * @description Remove the picture uploaded for this face, so it shows its generated avatar again. Answers
+         *     204.
          */
         delete: operations["delete_face_avatar_upload_v1_faces__face_id__avatar_upload_delete"];
         options?: never;
@@ -732,8 +818,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Face Avatars
-         * @description Every stored version of this face's avatar, newest first (metadata only).
+         * List avatar versions
+         * @description Every stored version of the face's generated avatar, newest first: metadata only. Fetch a
+         *     picture with `GET /v1/faces/{face_id}/avatar?v=<version>`.
          */
         get: operations["list_face_avatars_v1_faces__face_id__avatars_get"];
         put?: never;
@@ -754,8 +841,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload Face Source File
-         * @description Create a compile document or thread from an uploaded file.
+         * Upload a source file
+         * @description Create a compile document or thread on a face from an uploaded text file. `type` says what
+         *     the file is: a document (text, PDF or Word), a `Speaker: message` transcript, a JSON array of
+         *     messages, or JSONL messages split into several threads. Audio and video are refused (415).
+         *     Nothing compiles until you call `make`.
          */
         post: operations["upload_face_source_file_v1_faces__face_id__upload_post"];
         delete?: never;
@@ -772,8 +862,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Supported Models
-         * @description Returns all supported underlying LLM models with pricing.
+         * List models
+         * @description The models you can call, with their prices as charged. By default the maestros and the chat
+         *     models; `kind` selects decision, compile or image models too.
          */
         get: operations["list_supported_models_v1_models_get"];
         put?: never;
@@ -792,8 +883,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Media
-         * @description Every medium a client may declare (`medium` on a document, a thread or a request).
+         * List media
+         * @description Every medium a client may declare: the kinds of writing (email, essay, conversation and the
+         *     rest) a document, a thread or a request can name as `medium`.
          */
         get: operations["list_media_v1_media_get"];
         put?: never;
@@ -814,8 +906,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Chat Completions Route
-         * @description Create a chat completion.
+         * Chat completions
+         * @description Chat with a face in OpenAI's Chat Completions format: the request and the response, streamed or not, take that API's standard shape. Set `model` to `@<owner>~<face>:maestro-1/<model>`, or a composite of faces in place of the face: the face steers the reply and `<model>`, a chat model from `GET /v1/models`, writes it. Without a face, the default face `@seed` steers. Charged to credits or your plan's allowance.
          */
         post: operations["_chat_completions_route_v1_chat_completions_post"];
         delete?: never;
@@ -832,9 +924,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Compile Document Status
-         * @description The compile status of every compile document, one row each: what
-         *     `GET /compile/documents/{id}?status_only=true` answers, for all of them.
+         * List document compile statuses
+         * @description The compile status of every compile document, one row each: what `GET
+         *     /v1/compile/documents/{doc_id}?status_only=true` answers, for all of them. Filter to one face
+         *     with `alias`.
          */
         get: operations["list_compile_document_status_v1_compile_documents_status_get"];
         put?: never;
@@ -853,9 +946,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Compile Thread Status
-         * @description The compile status of every compile thread, one row each: what
-         *     `GET /compile/threads/{id}?status_only=true` answers, for all of them.
+         * List thread compile statuses
+         * @description The compile status of every compile thread, one row each: what `GET
+         *     /v1/compile/threads/{thread_id}?status_only=true` answers, for all of them. Filter to one face
+         *     with `alias`.
          */
         get: operations["list_compile_thread_status_v1_compile_threads_status_get"];
         put?: never;
@@ -874,14 +968,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Compile Threads
-         * @description List all compile threads across all your faces.
+         * List threads
+         * @description Every compile thread across your faces, without their messages. Filter to one face with
+         *     `alias`.
          */
         get: operations["list_compile_threads_v1_compile_threads_get"];
         put?: never;
         /**
-         * Start Compile Thread
-         * @description Start a new compile thread for conversational training.
+         * Start an interview thread
+         * @description Start an interview on a face: a thread in which an interviewer asks questions and the person
+         *     answers, so the face can be compiled from the answers. Returns the thread and its opening
+         *     question. The interviewer is charged to credits, or runs on a linked ChatGPT account on the
+         *     Connect plan.
          */
         post: operations["start_compile_thread_v1_compile_threads_post"];
         delete?: never;
@@ -900,16 +998,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send Compile Message
-         * @description Send a user message to a compile thread and receive an assistant reply.
+         * Answer in an interview thread
+         * @description Send the person's answer to an interview thread and get the interviewer's next question.
          */
         post: operations["send_compile_message_v1_compile_threads__thread_id__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
         /**
-         * Set Compile Thread Messages
-         * @description Replace all messages in a compile thread (e.g. after upload, before it compiles).
+         * Replace a thread's messages
+         * @description Replace every message in a thread, for instance to correct an uploaded transcript before it
+         *     compiles. Returns the thread as it now stands. A locked thread is a 409.
          */
         patch: operations["set_compile_thread_messages_v1_compile_threads__thread_id__messages_patch"];
         trace?: never;
@@ -924,8 +1023,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make Compile Thread
-         * @description Compile a thread into its face. Returns 202 at once, with `status: "queued"`.
+         * Compile a thread
+         * @description Compile a thread into its face. Returns 202 at once with `status: "queued"`; poll the thread
+         *     for `status` and `progress`. Send `{"rush": true}` to start at once at the rush rate. Refused
+         *     with a 400 when it cannot be compiled (`compilable` is false), a 402 when the balance cannot
+         *     pay, and a 409 while it is already compiling.
          */
         post: operations["make_compile_thread_v1_compile_threads__thread_id__make_post"];
         delete?: never;
@@ -944,8 +1046,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Pause Compile Thread
-         * @description Pause a running compilation. Progress is preserved. Resume with POST /make.
+         * Pause a thread compile
+         * @description Pause a running compile. Progress is kept; resume with `POST
+         *     /v1/compile/threads/{thread_id}/make`.
          */
         post: operations["pause_compile_thread_v1_compile_threads__thread_id__pause_post"];
         delete?: never;
@@ -964,8 +1067,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reset Compile Thread
-         * @description Reset compilation progress. Messages are preserved; call `/make` to recompile.
+         * Reset a thread compile
+         * @description Clear a thread's compile progress so it compiles from the start. Its messages are kept; call
+         *     `make` to compile again.
          */
         post: operations["reset_compile_thread_v1_compile_threads__thread_id__reset_post"];
         delete?: never;
@@ -982,22 +1086,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Compile Thread
-         * @description Get a compile thread. Use ?status_only=true for lightweight polling.
+         * Get a thread
+         * @description One compile thread with its messages and compile status. With `status_only=true`, only the
+         *     status fields, for polling.
          */
         get: operations["get_compile_thread_v1_compile_threads__thread_id__get"];
         put?: never;
         post?: never;
         /**
-         * Delete Compile Thread
-         * @description Delete a compile thread and remove what it contributed to the face.
+         * Delete a thread
+         * @description Delete a compile thread and remove what it contributed to its face.
          */
         delete: operations["delete_compile_thread_v1_compile_threads__thread_id__delete"];
         options?: never;
         head?: never;
         /**
-         * Update Compile Thread
-         * @description Update a compile thread: its label, the medium it is read as, or both.
+         * Update a thread
+         * @description Change a thread's label, the medium it is read as, or both. Only the fields sent change;
+         *     `medium: null` clears the medium you set.
          */
         patch: operations["update_compile_thread_v1_compile_threads__thread_id__patch"];
         trace?: never;
@@ -1010,14 +1116,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Compile Documents
-         * @description List all compile documents across all your faces.
+         * List documents
+         * @description Every compile document across your faces, with its text and compile status. Filter to one
+         *     face with `alias`.
          */
         get: operations["list_compile_documents_v1_compile_documents_get"];
         put?: never;
         /**
-         * Submit Compile Document
-         * @description Submit a new document for a model. Token count is a preview; it is charged when it compiles.
+         * Add a document
+         * @description Add a text document to a face, to compile from. The token count is a preview: nothing is
+         *     charged until it compiles. Say what the text is with `medium`, and whether the face wrote it
+         *     (`first-person`) or it is about the face (`third-person`).
          */
         post: operations["submit_compile_document_v1_compile_documents_post"];
         delete?: never;
@@ -1034,22 +1143,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Compile Document
-         * @description Get a single compile document. Use ?status_only=true for lightweight polling.
+         * Get a document
+         * @description One compile document with its text and compile status. With `status_only=true`, only the
+         *     status fields, for polling.
          */
         get: operations["get_compile_document_v1_compile_documents__doc_id__get"];
         put?: never;
         post?: never;
         /**
-         * Delete Compile Document
-         * @description Delete a compile document and remove what it contributed to the face.
+         * Delete a document
+         * @description Delete a compile document and remove what it contributed to its face.
          */
         delete: operations["delete_compile_document_v1_compile_documents__doc_id__delete"];
         options?: never;
         head?: never;
         /**
-         * Edit Compile Document
-         * @description Edit a compile document (label, content, or perspective). Auto-versions on content change.
+         * Edit a document
+         * @description Change a document's label, text, perspective or medium. A change to the text makes a new
+         *     revision, which a later compile reads.
          */
         patch: operations["edit_compile_document_v1_compile_documents__doc_id__patch"];
         trace?: never;
@@ -1064,8 +1175,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Pause Compile Document
-         * @description Pause a running compilation. Progress is preserved. Resume with POST /make.
+         * Pause a document compile
+         * @description Pause a running compile. Progress is kept; resume with `POST
+         *     /v1/compile/documents/{doc_id}/make`.
          */
         post: operations["pause_compile_document_v1_compile_documents__doc_id__pause_post"];
         delete?: never;
@@ -1084,8 +1196,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reset Compile Document
-         * @description Reset compilation progress. Content is preserved; call `/make` to recompile.
+         * Reset a document compile
+         * @description Clear a document's compile progress so it compiles from the start. Its text is kept; call
+         *     `make` to compile again.
          */
         post: operations["reset_compile_document_v1_compile_documents__doc_id__reset_post"];
         delete?: never;
@@ -1104,8 +1217,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make Compile Document
-         * @description Compile a document into its face. Returns 202 at once, with `status: "queued"`.
+         * Compile a document
+         * @description Compile a document into its face. Returns 202 at once with `status: "queued"`; poll the
+         *     document for `status` and `progress`. Send `{"rush": true}` to start at once at the rush rate.
+         *     Refused with a 400 when it cannot be compiled (`compilable` is false), a 402 when the balance
+         *     cannot pay, and a 409 while it is already compiling.
          */
         post: operations["make_compile_document_v1_compile_documents__doc_id__make_post"];
         delete?: never;
@@ -1122,8 +1238,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Compile Activity
-         * @description What is compiling on this account right now, grouped by face.
+         * Get compile activity
+         * @description What is compiling on the account right now, grouped by face, with each source's status,
+         *     progress and scheduled start. An idle account answers with empty lists. Paused sources are
+         *     listed apart, in `paused`.
          */
         get: operations["compile_activity_v1_compile_activity_get"];
         put?: never;
@@ -1142,9 +1260,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Llm Costs
-         * @description Return every supported LLM with its price, as charged, and the authenticated
-         *     user's all-time usage on that model in a single response.
+         * List model prices
+         * @description Every model with its price as charged, and your own all-time usage and spend on each.
          */
         get: operations["get_llm_costs_v1_billing_llm_costs_get"];
         put?: never;
@@ -1163,8 +1280,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Balance
-         * @description Return the credit balance and frozen status for the authenticated user.
+         * Get the balance
+         * @description The account's credit balance in USD, whether it is frozen, and whether a card is saved.
          */
         get: operations["get_balance_v1_billing_balance_get"];
         put?: never;
@@ -1183,8 +1300,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Usage Query
-         * @description Return aggregated usage data grouped by a chosen dimension.
+         * List usage
+         * @description Your usage, totalled by one dimension (`group_by`: API key, face, model or date) and
+         *     filtered by any of them and a date range. Returns a row per group and the totals.
          */
         get: operations["get_usage_query_v1_billing_usage_get"];
         put?: never;
@@ -1205,8 +1323,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Topup Balance
-         * @description Top up credit balance.
+         * Top up the balance
+         * @description Charge a saved card and add the amount to the balance. Needs a saved card; the minimum is
+         *     $1.00, in whole cents. The same amount again within a short window is a 409 unless
+         *     `allow_duplicate` is true.
          */
         post: operations["topup_balance_v1_billing_topup_post"];
         delete?: never;
@@ -1225,9 +1345,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Card Setup Session
-         * @description Start saving a card: returns a `checkout_url` for a payment page where the user enters
-         *     a card. Nothing is charged.
+         * Save a card
+         * @description Start saving a card: returns a `checkout_url` for the payment page where the user enters it.
+         *     Nothing is charged. Earlier cards stay saved; `make_default` (default true) makes the new one
+         *     the card renewals and top-ups charge.
          */
         post: operations["create_card_setup_session_v1_billing_card_setup_post"];
         delete?: never;
@@ -1244,8 +1365,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Payment Methods
-         * @description The saved cards (brand, last 4, expiry) and which one is the default: the card the
+         * List saved cards
+         * @description The saved cards (brand, last 4 digits, expiry) and which one is the default: the card the
          *     subscription renews on and a top-up charges unless it names another.
          */
         get: operations["list_payment_methods_v1_billing_payment_methods_get"];
@@ -1267,9 +1388,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Set Default Payment Method
-         * @description Make a saved card the default. The next renewal and every top-up that names no card
-         *     charge it.
+         * Set the default card
+         * @description Make a saved card the default. The next renewal, and every top-up that names no card,
+         *     charges it. Returns the saved cards.
          */
         post: operations["set_default_payment_method_v1_billing_payment_methods__payment_method_id__default_post"];
         delete?: never;
@@ -1289,10 +1410,10 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove Payment Method
-         * @description Remove a saved card. Removing the default makes the newest other card the default.
-         *     The last card cannot be removed while a paid subscription renews on it (409): add
-         *     another card first, or cancel the subscription.
+         * Remove a saved card
+         * @description Remove a saved card. Removing the default makes the newest other card the default. The last
+         *     card cannot be removed while a paid subscription renews on it (409): add another card first, or
+         *     cancel the subscription.
          */
         delete: operations["remove_payment_method_v1_billing_payment_methods__payment_method_id__delete"];
         options?: never;
@@ -1308,9 +1429,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Subscription Status
-         * @description Return the authenticated user's current subscription plan, status,
-         *     face count vs plan limit, and renewal date.
+         * Get the subscription
+         * @description The account's plan and subscription status, its face count against the plan's limit, the
+         *     renewal date, and the plan's allowances and pay-as-you-go rates.
          */
         get: operations["get_subscription_status_v1_billing_subscription_get"];
         put?: never;
@@ -1329,10 +1450,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Rates
-         * @description Every price and limit a caller pays or runs into: the maestro and compile rates, each
-         *     plan's monthly price and allowances, and the input limits on chat and `/decisions`.
-         *     Per-model token prices, as charged, are in GET /v1/models.
+         * List rates and limits
+         * @description Every price and limit a caller pays or runs into: the maestro and compile rates, each plan's
+         *     monthly price and allowances, and the input limits on chat and decisions. Per-model token
+         *     prices are in `GET /v1/models`. Needs no authentication.
          */
         get: operations["get_rates_v1_rates_get"];
         put?: never;
@@ -1353,9 +1474,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Checkout Session
-         * @description Start a FIRST subscription: Connect ($17/month) or Pro ($49/month). Returns a
-         *     `checkout_url` for the payment page the client should send the user to.
+         * Open the payment page
+         * @description Start a first subscription to Connect ($17/month) or Pro ($49/month): returns a
+         *     `checkout_url` for the payment page to send the user to. An account that already subscribes
+         *     changes plan with `POST /v1/billing/subscription/plan` instead (409).
          */
         post: operations["create_checkout_session_v1_billing_checkout_post"];
         delete?: never;
@@ -1374,10 +1496,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Change Plan
-         * @description Switch an existing subscription between Connect and Pro. The change is prorated
-         *     and the new allowances apply at once, charged to the saved card. Without a subscription, use
-         *     checkout.
+         * Change the plan
+         * @description Switch an existing subscription between Connect and Pro. The change is prorated and the new
+         *     allowances apply at once, charged to the saved card. Without a subscription, use `POST
+         *     /v1/billing/checkout`.
          */
         post: operations["change_plan_v1_billing_subscription_plan_post"];
         delete?: never;
@@ -1394,9 +1516,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Invoices
-         * @description Return the authenticated user's invoices: date, amount, status, and a link to each
-         *     invoice's PDF.
+         * List invoices
+         * @description The account's invoices and receipts: date, amount, status, what each was for, and a link to
+         *     each.
          */
         get: operations["list_invoices_v1_billing_invoices_get"];
         put?: never;
@@ -1417,9 +1539,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Activate Account
-         * @description Activate the credit account with a one-time purchase of credits, $5 by default and
-         *     adjustable up to $10,000. Returns a `checkout_url` for the payment page.
+         * Buy credits
+         * @description Buy credits once, $5 by default and adjustable up to $10,000 on the payment page: returns a
+         *     `checkout_url`. The first purchase activates the credit account; it can be used again any time
+         *     to add more.
          */
         post: operations["activate_account_v1_billing_activate_post"];
         delete?: never;
@@ -1438,9 +1561,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel Subscription
-         * @description Cancel the authenticated user's subscription at period end.
-         *     The user retains paid plan access until current_period_end.
+         * Cancel the subscription
+         * @description Cancel the subscription at the end of the current period. The paid plan stays in effect
+         *     until `current_period_end`.
          */
         post: operations["cancel_subscription_v1_billing_subscription_cancel_post"];
         delete?: never;
@@ -1459,8 +1582,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reactivate Subscription
-         * @description Reactivate a subscription that is pending cancellation.
+         * Resume the subscription
+         * @description Undo a cancellation that has not yet taken effect, so the subscription renews as before.
          */
         post: operations["reactivate_subscription_v1_billing_subscription_reactivate_post"];
         delete?: never;
@@ -1479,8 +1602,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Messages Route
-         * @description Anthropic-native transparent proxy.
+         * Messages
+         * @description Chat with a face in Anthropic's Messages format: the request and the response, streamed or not, take that API's standard shape. Set `model` to `@<owner>~<face>:maestro-1/<model>`, or a composite of faces in place of the face: the face steers the reply and `<model>`, a chat model from `GET /v1/models`, writes it. Without a face, the default face `@seed` steers. Charged to credits or your plan's allowance.
          */
         post: operations["_messages_route_v1_messages_post"];
         delete?: never;
@@ -1499,8 +1622,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Responses Route
-         * @description OpenAI Responses API transparent proxy.
+         * Responses
+         * @description Chat with a face in OpenAI's Responses format: the request and the response, streamed or not, take that API's standard shape. Set `model` to `@<owner>~<face>:maestro-1/<model>`, or a composite of faces in place of the face: the face steers the reply and `<model>`, a chat model from `GET /v1/models`, writes it. Without a face, the default face `@seed` steers. On the Connect plan with a linked ChatGPT account, eligible models run on that account at no charge.
          */
         post: operations["_responses_route_v1_responses_post"];
         delete?: never;
@@ -1518,7 +1641,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Group */
+        /**
+         * Create a group
+         * @description Create a group of faces, with a name and optionally a description and a protocol (free text,
+         *     often a diagram, for how its faces work together). You become its manager. An empty name is a
+         *     400.
+         */
         post: operations["create_group_v1_groups_post"];
         delete?: never;
         options?: never;
@@ -1533,7 +1661,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List My Groups */
+        /**
+         * List your groups
+         * @description Every group you manage or belong to, including your personal group.
+         */
         get: operations["list_my_groups_v1_me_groups_get"];
         put?: never;
         post?: never;
@@ -1550,15 +1681,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Group */
+        /**
+         * Get a group
+         * @description One group: its name, description, protocol, tags and member count. Visible to its manager
+         *     and members; anyone else gets a 404.
+         */
         get: operations["get_group_v1_groups__group_id__get"];
         put?: never;
         post?: never;
-        /** Delete Group */
+        /**
+         * Delete a group
+         * @description Delete a group. Its faces are not deleted, only their membership in it. Only the manager can
+         *     delete it (403).
+         */
         delete: operations["delete_group_v1_groups__group_id__delete"];
         options?: never;
         head?: never;
-        /** Update Group */
+        /**
+         * Update a group
+         * @description Change a group's name, description or protocol. Only the fields sent change; an empty string
+         *     clears the description or protocol. Only the manager can update it (403).
+         */
         patch: operations["update_group_v1_groups__group_id__patch"];
         trace?: never;
     };
@@ -1569,10 +1712,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Group Members */
+        /**
+         * List group members
+         * @description The faces in a group. A face you can no longer read (deleted, unpublished or no longer
+         *     shared) stays listed with `reachable: false` and the reason.
+         */
         get: operations["list_group_members_v1_groups__group_id__members_get"];
         put?: never;
-        /** Add Group Members */
+        /**
+         * Add group members
+         * @description Add one face (`face_id`) or several (`face_ids`) to a group, each as a face id or
+         *     `<owner>:<alias>`. A face must be yours, published, or shared with you. Only the manager can
+         *     add members (403).
+         */
         post: operations["add_group_members_v1_groups__group_id__members_post"];
         delete?: never;
         options?: never;
@@ -1590,7 +1742,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Group Member */
+        /**
+         * Remove a group member
+         * @description Remove a face from a group. The manager can remove any member; a member can remove itself.
+         *     404 when the face is not in the group.
+         */
         delete: operations["remove_group_member_v1_groups__group_id__members__face_id__delete"];
         options?: never;
         head?: never;
@@ -1604,11 +1760,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Group Tags */
+        /**
+         * List group tags
+         * @description A group's tags. Visible to its manager and members.
+         */
         get: operations["list_group_tags_v1_groups__group_id__tags_get"];
-        /** Set Group Tags */
+        /**
+         * Set group tags
+         * @description Replace a group's tags with the list given (lowercased, at most 32). Only the manager can
+         *     change them (403).
+         */
         put: operations["set_group_tags_v1_groups__group_id__tags_put"];
-        /** Add Group Tags */
+        /**
+         * Add group tags
+         * @description Add tags to a group, keeping the ones it has. Adding one it already has changes nothing;
+         *     more than 32 in all is a 400. Only the manager can change them (403).
+         */
         post: operations["add_group_tags_v1_groups__group_id__tags_post"];
         delete?: never;
         options?: never;
@@ -1626,7 +1793,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Group Tag */
+        /**
+         * Remove a group tag
+         * @description Remove one tag from a group. Only the manager can change them (403).
+         */
         delete: operations["remove_group_tag_v1_groups__group_id__tags__tag__delete"];
         options?: never;
         head?: never;
@@ -1641,8 +1811,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List My Tags
-         * @description Union of all tags across faces owned by the caller, sorted and deduped.
+         * List your tags
+         * @description Every tag on any of your faces, sorted, each once.
          */
         get: operations["list_my_tags_v1_me_tags_get"];
         put?: never;
@@ -1661,18 +1831,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Tags
-         * @description The face's tags.
+         * List face tags
+         * @description A face's tags.
          */
         get: operations["list_tags_v1_faces__face_id__tags_get"];
         /**
-         * Set Tags
-         * @description Replace all of the face's tags with the given list.
+         * Set face tags
+         * @description Replace a face's tags with the list given (lowercased, at most 32).
          */
         put: operations["set_tags_v1_faces__face_id__tags_put"];
         /**
-         * Add Tags
-         * @description Add one or more tags (idempotent). Enforces the overall max after merge.
+         * Add face tags
+         * @description Add tags to a face, keeping the ones it has. Adding one it already has changes nothing; more
+         *     than 32 in all is a 400.
          */
         post: operations["add_tags_v1_faces__face_id__tags_post"];
         delete?: never;
@@ -1692,8 +1863,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove Tag
-         * @description Remove one tag from the face.
+         * Remove a face tag
+         * @description Remove one tag from a face.
          */
         delete: operations["remove_tag_v1_faces__face_id__tags__tag__delete"];
         options?: never;
@@ -1711,14 +1882,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Follow Account
-         * @description Follow an account. Idempotent: following twice is a success, not a 409.
+         * Follow an account
+         * @description Follow an account. Following one you already follow succeeds and changes nothing. Returns
+         *     where the relationship stands and the account's counts.
          */
         post: operations["follow_account_v1_users__username__follow_post"];
         /**
-         * Unfollow Account
-         * @description Unfollow an account. Idempotent: unfollowing someone you do not follow
-         *     is a success, so a client that lost track of state can always converge.
+         * Unfollow an account
+         * @description Stop following an account. Unfollowing one you do not follow succeeds and changes nothing.
+         *     Returns where the relationship stands and the account's counts.
          */
         delete: operations["unfollow_account_v1_users__username__follow_delete"];
         options?: never;
@@ -1734,8 +1906,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Following
-         * @description The accounts this one follows, paged by username.
+         * List followed accounts
+         * @description The accounts an account follows, a page at a time, ordered by username, with that account's
+         *     counts.
          */
         get: operations["list_following_v1_users__username__following_get"];
         put?: never;
@@ -1754,8 +1927,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Followers
-         * @description The accounts following this one, paged by username.
+         * List followers
+         * @description The accounts following an account, a page at a time, ordered by username, with that
+         *     account's counts.
          */
         get: operations["list_followers_v1_users__username__followers_get"];
         put?: never;
@@ -1774,8 +1948,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Account
-         * @description One account, enough to title a creator's wall.
+         * Get an account
+         * @description One account's public profile: username, display name, description, when it joined, its
+         *     follow counts, and whether you follow it.
          */
         get: operations["get_account_v1_users__username__get"];
         put?: never;
@@ -1796,8 +1971,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start Device Auth
-         * @description Begin the OAuth 2.0 Device Authorization Grant flow for OpenAI.
+         * Start linking a ChatGPT account
+         * @description Start linking your ChatGPT account, so eligible models run on it at no charge (Connect
+         *     plan). Returns a `user_code` and a `verification_uri` to enter it at; then poll `POST
+         *     /v1/oauth/openai/device/poll`. A 422 with `error: "device_auth_not_enabled"` means device
+         *     sign-in is off on that account, with a `settings_url` to turn it on.
          */
         post: operations["start_device_auth_v1_oauth_openai_device_start_post"];
         delete?: never;
@@ -1816,9 +1994,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Poll Device Auth
-         * @description Poll OpenAI for the authorization grant tied to a previously-started
-         *     device_auth_id, and on success exchange + persist tokens.
+         * Check a ChatGPT link
+         * @description Check whether the user has finished signing in. `status` is `pending` (poll again after the
+         *     interval), `completed` (the account is linked) or `expired` (start again).
          */
         post: operations["poll_device_auth_v1_oauth_openai_device_poll_post"];
         delete?: never;
@@ -1837,10 +2015,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel Device Auth
-         * @description Drop a pending device-code session. Idempotent: silently no-ops if the
-         *     session is already gone (expired or completed). Call it when the user cancels
-         *     mid-polling.
+         * Cancel linking a ChatGPT account
+         * @description Abandon a sign-in started with `device/start`, for instance when the user cancels. Succeeds
+         *     even when it has already expired or finished. Answers 204.
          */
         post: operations["cancel_device_auth_v1_oauth_openai_device_cancel_post"];
         delete?: never;
@@ -1857,8 +2034,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Connected Providers
-         * @description List all OAuth providers connected to the authenticated user's account.
+         * List linked accounts
+         * @description The model provider accounts linked to your account, with when each was linked.
          */
         get: operations["list_connected_providers_v1_oauth_get"];
         put?: never;
@@ -1880,8 +2057,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Disconnect Provider
-         * @description Remove the stored OAuth tokens for the given provider.
+         * Unlink an account
+         * @description Unlink a model provider account. Answers 204, also when nothing was linked.
          */
         delete: operations["disconnect_provider_v1_oauth__provider__delete"];
         options?: never;
@@ -1897,18 +2074,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Builds
-         * @description The caller's build/refine jobs for a self face, newest first (default: just
-         *     the latest). This is the durable re-attach handle: a client that lost its
-         *     job_id (quit/crash mid-build) calls this to find the current or last attempt
-         *     and resumes polling it. `kind` distinguishes refine jobs (best-effort, since both
-         *     kinds share the job table).
+         * List style builds
+         * @description A face's style builds, newest first (by default only the latest), to find a build again when
+         *     its `job_id` was lost.
          */
         get: operations["list_builds_v1_style_builds_get"];
         put?: never;
         /**
-         * Start Build
-         * @description Build a face's style from the material you uploaded to it.
+         * Build a style
+         * @description Build a face's style, its way of writing in each medium, from threads and documents uploaded
+         *     to it. Runs in the background: returns a `job_id` at once (202); poll `GET
+         *     /v1/style/builds/{job_id}`. When it finishes the face has a new active style per medium, and
+         *     the one it replaced is kept for `revert`.
          */
         post: operations["start_build_v1_style_builds_post"];
         delete?: never;
@@ -1924,7 +2101,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Build */
+        /**
+         * Get a style build
+         * @description One style build: its status (`queued`, `intake`, `analyzing`, `applying`, `done` or
+         *     `failed`), the media it covers, its progress, and when done its report. A failed build carries
+         *     `error` and `error_code`.
+         */
         get: operations["get_build_v1_style_builds__job_id__get"];
         put?: never;
         post?: never;
@@ -1942,8 +2124,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Style Versions
-         * @description The styles kept for this face: the active one and the step before it.
+         * List style versions
+         * @description The styles kept for a face, per medium: the active one and the one before it, and whether a
+         *     revert is possible now.
          */
         get: operations["list_style_versions_v1_style_versions__self_face__get"];
         put?: never;
@@ -1964,8 +2147,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Revert Style Version
-         * @description Go back one step: reactivate the style this face had before the last build.
+         * Revert a style
+         * @description Go back one step: make active again the style the face had in a medium before its last
+         *     build. Send `self_face`, and `medium` unless the face has a single style (409 otherwise).
+         *     Reverting again returns to where you were.
          */
         post: operations["revert_style_version_v1_style_versions_revert_post"];
         delete?: never;
@@ -1985,8 +2170,10 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Purge Style
-         * @description Delete the face's style build, and nothing else.
+         * Delete a style
+         * @description Delete a face's style builds and their versions, or only one medium's with `medium`. On a
+         *     face with several, deleting all of them needs `all=true` (409 otherwise). What the face learned
+         *     from its sources, and the sources themselves, are kept.
          */
         delete: operations["purge_style_v1_style_faces__self_face__delete"];
         options?: never;
@@ -2002,14 +2189,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Runs
-         * @description This caller's benchmark runs, newest first.
+         * List benchmarks
+         * @description Your benchmark runs, newest first, optionally for one face.
          */
         get: operations["list_runs_v1_benchmark_runs_get"];
         put?: never;
         /**
-         * Start Run
-         * @description Start a benchmark of a face you own against a reference model.
+         * Start a benchmark
+         * @description Benchmark a face you own against a reference model. Runs in the background: returns the run
+         *     at once (202); poll `GET /v1/benchmark/runs/{run_id}`. Send `dry_run: true` for the credit
+         *     estimate only, and `max_spend_usd` to cap the spend.
          */
         post: operations["start_run_v1_benchmark_runs_post"];
         delete?: never;
@@ -2025,7 +2214,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Run */
+        /**
+         * Get a benchmark
+         * @description One benchmark run: its status (`queued`, `running`, `done` or `failed`), progress, and when
+         *     done a summary of the result.
+         */
         get: operations["get_run_v1_benchmark_runs__run_id__get"];
         put?: never;
         post?: never;
@@ -2043,8 +2236,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Results
-         * @description The finished result: winner, gap and its interval, by length and by medium.
+         * Get benchmark results
+         * @description A finished benchmark's result: the winner, the gap and its interval, by length and by
+         *     medium. 409 while the run is still going.
          */
         get: operations["get_results_v1_benchmark_runs__run_id__results_get"];
         put?: never;
@@ -2065,8 +2259,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start Fidelity
-         * @description Start a fidelity run on a face you own: ten blind turns, scored out of 10.
+         * Start a fidelity run
+         * @description Start a fidelity run on a face you own: ten blind turns, scored out of 10. Each turn you
+         *     send a message, see two answers, and pick the one that sounds more like the person. Refused up
+         *     front when the balance cannot cover the part paid from credits.
          */
         post: operations["start_fidelity_v1_faces__face_id__fidelity_post"];
         delete?: never;
@@ -2085,8 +2281,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fidelity Turn
-         * @description Send this turn's message. Returns two answers, `a` and `b`, in random order.
+         * Send a fidelity turn
+         * @description Send this turn's message. Returns two answers, `a` and `b`, in random order: one is the
+         *     face's.
          */
         post: operations["fidelity_turn_v1_fidelity__run_id__turns_post"];
         delete?: never;
@@ -2105,9 +2302,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fidelity Choice
-         * @description Pick `a` or `b` for a turn, and accept it or send a correction. Returns the turn's
-         *     score; after the tenth turn the run's score is saved on the face.
+         * Pick a fidelity answer
+         * @description Pick `a` or `b` for a turn, and accept it or send a correction. Returns the turn's score;
+         *     after the tenth turn the run's score is saved on the face.
          */
         post: operations["fidelity_choice_v1_fidelity__run_id__turns__n__choice_post"];
         delete?: never;
@@ -2124,9 +2321,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Fidelity Run
-         * @description A run's progress, its turns and, once finished, its score. Which answer was the
-         *     face's is shown only after the run is finished.
+         * Get a fidelity run
+         * @description A run's progress, its turns and, once finished, its score. Which answer was the face's is
+         *     shown only after the run is finished.
          */
         get: operations["get_fidelity_run_v1_fidelity__run_id__get"];
         put?: never;
@@ -2147,10 +2344,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Save Fidelity Thread
-         * @description Save a finished run's conversation as a thread on the face, so it can be compiled.
-         *     Each turn becomes your message and the reply you settled on: your correction where you
-         *     made one, otherwise the answer you accepted.
+         * Save a fidelity run as a thread
+         * @description Save a finished run's conversation as a thread on the face, so it can be compiled. Each turn
+         *     becomes your message and the reply you settled on: your correction where you made one,
+         *     otherwise the answer you accepted.
          */
         post: operations["save_fidelity_thread_v1_fidelity__run_id__save_thread_post"];
         delete?: never;
@@ -2169,14 +2366,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Decide (OpenAI Decisions format)
-         * @description A face decides, in OpenAI's Decisions format: `input` and an array of `questions`,
-         *     answered in that format. `model` is `@<owner>~<face>:maestro-1/<decision model>` (a
-         *     composite `(@you~a | @you~b):maestro-1/<decision model>` too, operators | & - ^;
-         *     `maestro-1-fast` steers sooner); the decision model is any listed by `GET
-         *     /v1/models?kind=decision`. A decision model that answers only in OpenAI's format is
-         *     served here only. No `cause` is returned. The System One format is served at POST
-         *     /v1/systemone.
+         * Decisions
+         * @description A face answers decision questions in OpenAI's Decisions format: `input` and an array of
+         *     `questions`, answered in order. `model` is `@<owner>~<face>:maestro-1/<decision model>`, a
+         *     composite such as `(@you~a | @you~b):maestro-1/<decision model>` (operators `|` `&` `-` `^`),
+         *     or a decision model alone, which the default face `@seed` steers; `maestro-1-fast` answers
+         *     sooner. The decision models are listed by `GET /v1/models?kind=decision`.
          */
         post: operations["decisions_v1_decisions_post"];
         delete?: never;
@@ -2195,13 +2390,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Decide (System One format)
-         * @description A face decides, in the System One format: `state` and `questions` keyed by id,
-         *     answered in that format. `model` is `@<owner>~<face>:maestro-1/<decision model>` (a
-         *     composite `(@you~a | @you~b):maestro-1/<decision model>` too, operators | & - ^;
-         *     `maestro-1-fast` steers sooner); the decision model is any listed by `GET
-         *     /v1/models?kind=decision`, except one that answers only in OpenAI's format, which is
-         *     served on POST /v1/decisions only. No `cause` is returned.
+         * System One decisions
+         * @description A face answers decision questions in the System One format: `state` and `questions` keyed by
+         *     id, answered by id. `model` is as on `POST /v1/decisions`; a decision model that answers only
+         *     in OpenAI's Decisions format is served there only.
          */
         post: operations["systemone_v1_systemone_post"];
         delete?: never;
@@ -2219,7 +2411,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Choices */
+        /**
+         * Choices
+         * @description A face proposes the options for a decision: up to `max_choices` options, each a `name` and a
+         *     `description`, strongest first, ready to use as a choice question's options. `model` is
+         *     `@<owner>~<face>:maestro-1` or a composite of faces; send the state as `state` and the
+         *     question as `instructions`. Without a question, returns the question the face would ask. A face
+         *     compiled without what choices need is a 409, and nothing is charged.
+         */
         post: operations["choices_v1_choices_post"];
         delete?: never;
         options?: never;
@@ -2235,19 +2434,17 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List States
-         * @description The caller's own open, unexpired states, newest first, `limit` (1 to 100, default 20)
-         *     at a time, starting after the state `after` (an id from an earlier page; any other is a
-         *     422): {object: "list", data, first_id, last_id, has_more}. Each is the state as GET
-         *     /v1/states/{state_id} shows it.
+         * List states
+         * @description Your open, unexpired states, newest first, a page at a time. `q` searches names and
+         *     descriptions.
          */
         get: operations["list_states_v1_states_get"];
         put?: never;
         /**
-         * Create State
-         * @description Open a state. `name` (up to 128 characters) and `description` (up to 1024) are optional
-         *     text for finding it again with `GET /v1/states?q=`; null or "" is none. Its items are
-         *     written with POST /v1/states/{state_id}/items. Any other field is refused with a 422 that
+         * Create a state
+         * @description Open a state: a shared record of a piece of work, its goals, premises, decisions and
+         *     messages, that clients read and write. `name` and `description` are optional text for finding
+         *     it again. Add its items with `POST /v1/states/{state_id}/items`. Any other field is a 422 that
          *     names it.
          */
         post: operations["create_state_v1_states_post"];
@@ -2265,24 +2462,27 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get State
-         * @description The state: its name, description, status and expiry.
+         * Get a state
+         * @description A state: its name, description, status and expiry, and the parts of it you name. The
+         *     parts are the graph (every premise in force, computed by replaying the log), the log, a
+         *     query, a set of keys and the synopsis; with none named, the graph. 404 when it is not yours
+         *     or has expired, or when a key is not a premise or `at` is not in the log.
          */
         get: operations["get_state_v1_states__state_id__get"];
         put?: never;
         post?: never;
         /**
-         * Close State
-         * @description Close the state: a closed state takes no more writes. Its items are deleted when it
-         *     expires.
+         * Close a state
+         * @description Close a state: it takes no more writes and is no longer returned (404). Its items are
+         *     deleted when it expires.
          */
         delete: operations["close_state_v1_states__state_id__delete"];
         options?: never;
         head?: never;
         /**
-         * Update State
-         * @description Set a state's `name` (up to 128 characters) and/or `description` (up to 1024). A field
-         *     left out is unchanged; null or "" clears it. Returns the state.
+         * Update a state
+         * @description Set a state's `name`, `description` or both. A field left out is unchanged; null or ""
+         *     clears it. Returns the state.
          */
         patch: operations["update_state_v1_states__state_id__patch"];
         trace?: never;
@@ -2297,16 +2497,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fork State
-         * @description Copy the caller's own state as it stood at a history item into a new state:
-         *     `at` (an id from GET /v1/states/{state_id}/history; without it, everything), `name` and
-         *     `description` (optional; each defaults to the original's, null or "" clears it). The copy
-         *     holds the history up to and including `at`, verbatim and in order and numbered again from
-         *     the new state's own counter, so its items read as they did there; it has a fresh expiry
-         *     and no claims. Returns the new state, as GET /v1/states/{state_id} shows it, with
-         *     `forked_from: {id, at}` and `copied` (how many history items it holds). The original is
-         *     unchanged. 404 for a state that is not yours or has expired; 422 for an `at` that is not
-         *     in its history.
+         * Fork a state
+         * @description Copy a state as it stood at a history item into a new state, with a fresh expiry and no
+         *     claims. Without `at`, everything is copied. The original is unchanged. 422 for an `at` that is
+         *     not in its history, or that is inside one write: the 422 names the write's last item, which is
+         *     where to fork.
          */
         post: operations["fork_state_v1_states__state_id__fork_post"];
         delete?: never;
@@ -2323,12 +2518,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get State History
-         * @description Every write to the state in order, read-only: each premise reading, rename, deletion,
-         *     claim, decision, choices item and message, `limit` (1 to 100, default 20) at a time,
-         *     `order` `desc` (newest first, the default) or `asc`, starting after the history item
-         *     `after`; `first_id`, `last_id` and `has_more` say where the page sits. Every page ends
-         *     with the premises in force now (`premises`), each key's latest reading.
+         * List state history
+         * @description Every write to a state, in order, a page at a time: each premise reading, rename, deletion,
+         *     claim, decision, choices item and message. Every page ends with the premises in force now, in
+         *     `premises`.
          */
         get: operations["state_history_v1_states__state_id__history_get"];
         put?: never;
@@ -2347,14 +2540,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get State Synopsis
-         * @description What to do next in the state: `next` (the first goal premise not achieved whose
-         *     goal premises under it all are), `frontier` (what blocks it, each with its action: test,
-         *     decide, ask, expand or reopen, ordered by path weight), `changed` (the history items
-         *     written after `since`, a history item id), `outline` (the support tree under each goal
-         *     premise) and `text` (next, frontier and changed in under 1,500 characters). A goal premise
-         *     the agent set invalidated is never `next` and nothing under it is offered as work; the
-         *     outline still shows it.
+         * Get a state synopsis
+         * @description What to do next in a state: the next goal to work on, what blocks it (each with its action:
+         *     test, decide, ask, expand or reopen), what changed since a history item, the outline under each
+         *     goal, and all of it as short text.
          */
         get: operations["state_synopsis_v1_states__state_id__synopsis_get"];
         put?: never;
@@ -2373,28 +2562,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Items
-         * @description The state's trees. `format` text (the default, for a person: the outline, one line per
-         *     premise, numbered, [x] proved, [ ] open, [-] refuted, then the last line: proved or open,
-         *     the weakest link and what would prove it), context (for a model: each premise with its
-         *     role, status, truth and operator, what it says and what it means, then the messages linked
-         *     to it), json (every item with its fields: {object: "list", data, summary}), problog or
-         *     dot. `key`: one premise and its branch (`depth` levels,
-         *     default all), or with `up` the path from its root down to it, then every message linked
-         *     to it. `query`: the premises that best match it, by meaning (within the branch when `key`
-         *     is given). `all`: pruned alternatives too. `context` is what a client sends to
-         *     /v1/decisions, /v1/choices or a chat model as the situation.
+         * Read items
+         * @description Read a state's items: the whole state, one premise's branch (`key`), or the premises that
+         *     best match a search (`query`). `format` picks the form: an outline for a person (`text`), the
+         *     input state, as a model should read it (`context`, what a client sends to decisions, choices or
+         *     chat), every item with its fields (`json`), `problog` or `dot`.
          */
         get: operations["get_items_v1_states__state_id__items_get"];
         put?: never;
         /**
-         * Add Items
-         * @description Add an item to the state, or several as {"items": [...]} (1 to 20, written in order and
-         *     all or none: a later item may name an earlier one). Each has a `type`: `premise` (a node
-         *     of the proof; a key that exists is a 409), `message` (the usual message shape: `role` user or
-         *     assistant, `content`, linked to premises by `about`), `decision` (one the client made,
-         *     written back: `question`, `options`, `chosen`, `p`, `depends_on`, `why`, `model`) or
-         *     `choices` (options the client was given, written back; each option gets an id).
+         * Add items
+         * @description Add an item to a state, or up to 20 as `{"items": [...]}`, written in order and all or none
+         *     (a later item may name an earlier one). An item is a premise, a message, a decision the client
+         *     made, or choices it was given. A premise key that exists is a 409. Returns the items written
+         *     and every status the write changed.
          */
         post: operations["add_items_v1_states__state_id__items_post"];
         delete?: never;
@@ -2414,23 +2595,18 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete Item
-         * @description Delete a premise: it and its edges are removed (the history keeps them); no status
-         *     changes, nothing cascades. `as`: the writer, for a branch it claimed.
+         * Delete an item
+         * @description Delete a premise and its edges. The history keeps them; no other status changes. 404 when no
+         *     premise has the key.
          */
         delete: operations["delete_item_v1_states__state_id__items__key__delete"];
         options?: never;
         head?: never;
         /**
-         * Edit Item
-         * @description Change a premise: a partial update (404 when no premise has the key; messages,
-         *     decisions and choices are records, never edited). `to` renames it; its edges, claims and
-         *     messages follow. `await none` with a new `value` fills it. A test's run is an edit:
-         *     `status` verified or invalidated, with `evidence`; the candidate it ran on is `tested`.
-         *     `and` / `or` (a parent's key) moves the premise under that parent, off the one it had: a
-         *     premise has one parent. `op` (and, or) switches every child of the premise to that
-         *     operator. `p`, `decision` and `why` weigh the edge from its parent. Returns `item` (the
-         *     premise as GET shows it) and `status_changes`, as on add.
+         * Edit an item
+         * @description Change a premise: only the fields sent change. Rename it, change its value, status or role,
+         *     move it under another parent, or record a test's result (`status` with `evidence`). Messages,
+         *     decisions and choices are records and are never edited (422). 404 when no premise has the key.
          */
         patch: operations["edit_item_v1_states__state_id__items__key__patch"];
         trace?: never;
@@ -2445,10 +2621,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Claim Premise
-         * @description Claim a premise's branch: `agent` claims `key` and everything refined under it for
-         *     `ttl_seconds` (default 30 minutes); a write into it by anyone else is a 409. Claiming it
-         *     again renews it.
+         * Claim a branch
+         * @description Claim a premise and everything under it for an agent, for `ttl_seconds` (default 30
+         *     minutes): a write into it by anyone else is a 409. Claiming it again renews the claim.
          */
         post: operations["claim_v1_states__state_id__claim_post"];
         delete?: never;
@@ -2467,8 +2642,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Release Claim
-         * @description Release the claims on `key` (only those `agent` holds, when given).
+         * Release a claim
+         * @description Release the claims on a premise, or only those one agent holds. 404 when no claim holds on
+         *     it.
          */
         post: operations["release_v1_states__state_id__release_post"];
         delete?: never;
@@ -2487,10 +2663,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Release All Claims
-         * @description Release every claim `agent` holds in the state: each claim it took under that name,
-         *     or sent with that name in the X-Headwaters-Agent header. Without `agent`, the header's
-         *     value.
+         * Release an agent's claims
+         * @description Release every claim an agent holds in a state. Without `agent`, the agent named by the
+         *     `X-Headwaters-Agent` header.
          */
         post: operations["release_all_v1_states__state_id__release_all_post"];
         delete?: never;
@@ -2503,49 +2678,107 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** APIKeyListResponse */
+        /**
+         * APIKeyListResponse
+         * @description An API key, without the key itself.
+         */
         APIKeyListResponse: {
-            /** Id */
+            /**
+             * Id
+             * @description The key's id.
+             */
             id: string;
-            /** Key Prefix */
+            /**
+             * Key Prefix
+             * @description The start of the key, to recognise it by.
+             */
             key_prefix: string;
-            /** Name */
+            /**
+             * Name
+             * @description The key's label, or null.
+             */
             name: string | null;
             /**
              * Created At
              * Format: date-time
+             * @description When the key was created.
              */
             created_at: string;
-            /** Last Used At */
+            /**
+             * Last Used At
+             * @description When the key was last used, or null if never.
+             */
             last_used_at: string | null;
-            /** Expires At */
+            /**
+             * Expires At
+             * @description When the key expires, or null if it never does.
+             */
             expires_at: string | null;
-            /** Revoked */
+            /**
+             * Revoked
+             * @description True once the key has been revoked: it no longer works.
+             */
             revoked: boolean;
-            /** Budget Usd */
+            /**
+             * Budget Usd
+             * @description The key's lifetime spend cap in USD, or null for none.
+             */
             budget_usd: number | null;
-            /** Spent Usd */
+            /**
+             * Spent Usd
+             * @description What the key has spent, in USD.
+             */
             spent_usd: number;
-            /** Allowed Face Ids */
+            /**
+             * Allowed Face Ids
+             * @description The faces this key may use, by alias; null for all of yours.
+             */
             allowed_face_ids: string[] | null;
-            /** Allowed Llm Models */
+            /**
+             * Allowed Llm Models
+             * @description The models this key may call; null for all.
+             */
             allowed_llm_models: string[] | null;
         };
-        /** AccountClosePreview */
+        /**
+         * AccountClosePreview
+         * @description What closing the account would delete, keep and release, and what blocks it now.
+         */
         AccountClosePreview: {
-            /** Account Uid */
+            /**
+             * Account Uid
+             * @description The account's id.
+             */
             account_uid: string;
-            /** Username */
+            /**
+             * Username
+             * @description The account's username.
+             */
             username?: string | null;
-            /** Email */
+            /**
+             * Email
+             * @description The account's email.
+             */
             email?: string | null;
-            /** Face Count */
+            /**
+             * Face Count
+             * @description How many faces closing would delete.
+             */
             face_count: number;
-            /** Faces */
+            /**
+             * Faces
+             * @description The faces closing would delete, each with its `uid` and alias (`username`).
+             */
             faces: unknown[];
-            /** Blockers */
+            /**
+             * Blockers
+             * @description What stops the close now, such as a subscription that would renew. Empty when nothing does.
+             */
             blockers: unknown[];
-            /** Would Free */
+            /**
+             * Would Free
+             * @description What closing would release for reuse: the `username` and `email`.
+             */
             would_free: {
                 [key: string]: unknown;
             };
@@ -2555,23 +2788,47 @@ export interface components {
              */
             retained: unknown[];
         };
-        /** AccountCloseResult */
+        /**
+         * AccountCloseResult
+         * @description The closed account: what was deleted, released and kept.
+         */
         AccountCloseResult: {
-            /** Closed */
+            /**
+             * Closed
+             * @description True: the account is closed.
+             */
             closed: boolean;
-            /** Subscription Cancelled */
+            /**
+             * Subscription Cancelled
+             * @description The subscription cancelled as part of the close, or null when there was none.
+             */
             subscription_cancelled?: {
                 [key: string]: unknown;
             } | null;
-            /** Account Uid */
+            /**
+             * Account Uid
+             * @description The closed account's id.
+             */
             account_uid: string;
-            /** Was Username */
+            /**
+             * Was Username
+             * @description The username it had, now free for reuse.
+             */
             was_username?: string | null;
-            /** Was Email */
+            /**
+             * Was Email
+             * @description The email it had, now free for reuse.
+             */
             was_email?: string | null;
-            /** Faces Deleted */
+            /**
+             * Faces Deleted
+             * @description The faces deleted.
+             */
             faces_deleted: unknown[];
-            /** Released */
+            /**
+             * Released
+             * @description What the close released for reuse.
+             */
             released: {
                 [key: string]: unknown;
             };
@@ -2580,182 +2837,351 @@ export interface components {
              * @description What closing keeps, because billing and tax records must outlive the account: usage_records (what was used and charged), payments (credit bought), credit_balance (the balance at close) and subscription_history.
              */
             retained: unknown[];
-            /** Archived At */
+            /**
+             * Archived At
+             * @description When the account was closed.
+             */
             archived_at: string;
-            /** States Deleted */
+            /**
+             * States Deleted
+             * @description How much of the account's states was deleted, or null when that is left to their expiry.
+             */
             states_deleted?: {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * AccountStateResponse
+         * @description The account's state, in one call.
+         */
         AccountStateResponse: {
-            [key: string]: unknown;
+            /**
+             * User Id
+             * @description The account's id.
+             */
+            user_id: string;
+            /**
+             * Plan
+             * @description The plan: `free`, `connect` or `pro`.
+             */
+            plan: string;
+            /**
+             * Subscription Status
+             * @description The subscription's status, e.g. `active` or `past_due`.
+             */
+            subscription_status: string;
+            /**
+             * Has Payment Method
+             * @description Whether a card is saved. Null to a connected app.
+             */
+            has_payment_method: boolean | null;
+            /**
+             * Has First Face
+             * @description Whether the account has created a face besides its own `me` face.
+             */
+            has_first_face: boolean;
+            /**
+             * Onboarding Complete
+             * @description True once a card is saved and the first face exists.
+             */
+            onboarding_complete: boolean;
+            /**
+             * Balance Usd
+             * @description The credit balance, in USD. Null to a connected app.
+             */
+            balance_usd: number | null;
+            /**
+             * Frozen
+             * @description True when the account is frozen: paid requests are refused.
+             */
+            frozen: boolean;
         };
         /**
          * AddGroupMembersRequest
          * @description One face (`face_id`) or several (`face_ids`): a face id or `owner:alias`.
          */
         AddGroupMembersRequest: {
-            /** Face Id */
+            /**
+             * Face Id
+             * @description One face to add: its id or `<owner>:<alias>`.
+             */
             face_id?: string | null;
-            /** Face Ids */
+            /**
+             * Face Ids
+             * @description Several faces to add, each an id or `<owner>:<alias>`.
+             */
             face_ids?: string[] | null;
         };
-        /** BalanceResponse */
+        /**
+         * BalanceResponse
+         * @description The credit balance.
+         */
         BalanceResponse: {
-            /** Account Id */
+            /**
+             * Account Id
+             * @description The account's id.
+             */
             account_id: string;
-            /** Balance Usd */
+            /**
+             * Balance Usd
+             * @description The credit balance, in USD.
+             */
             balance_usd: number;
-            /** Frozen */
+            /**
+             * Frozen
+             * @description True when the account is frozen: paid requests are refused.
+             */
             frozen: boolean;
-            /** Has Payment Method */
+            /**
+             * Has Payment Method
+             * @description Whether a card is saved.
+             */
             has_payment_method: boolean;
-            /** Is Active */
+            /**
+             * Is Active
+             * @description Whether the credit account is active.
+             */
             is_active: boolean;
         };
-        /** Body_upload_face_avatar_v1_faces__face_id__avatar_upload_put */
-        Body_upload_face_avatar_v1_faces__face_id__avatar_upload_put: {
-            /** File */
-            file: string;
-        };
-        /** Body_upload_face_source_file_v1_faces__face_id__upload_post */
-        Body_upload_face_source_file_v1_faces__face_id__upload_post: {
-            /** File */
-            file: string;
-        };
-        /** BuildJobResponse */
+        /**
+         * BuildJobResponse
+         * @description A style build, just started.
+         */
         BuildJobResponse: {
-            /** Job Id */
+            /**
+             * Job Id
+             * @description The build's id: poll `GET /v1/style/builds/{job_id}`.
+             */
             job_id: string;
-            /** Status */
+            /**
+             * Status
+             * @description The build's status: `queued` at first.
+             */
             status: string;
         };
         /**
          * BuildListResponse
-         * @description Jobs for a self face, newest first: the durable re-attach handle when the
-         *     client lost its job_id (app quit/crash mid-build). Each entry also carries
-         *     `kind` ("build" | "refine", best-effort) and `created_at`.
+         * @description A face's style builds, newest first.
          */
         BuildListResponse: {
-            /** Self Face */
+            /**
+             * Self Face
+             * @description The face, by alias.
+             */
             self_face: string;
-            /** Jobs */
+            /**
+             * Jobs
+             * @description The builds, newest first, each with its `job_id`, `status`, `kind` and `created_at`.
+             */
             jobs: {
                 [key: string]: unknown;
             }[];
         };
         /**
          * BuildRequest
-         * @description Build a face's style from material you have uploaded to it.
+         * @description What to build a face's style from.
          */
         BuildRequest: {
-            /** Self Face */
+            /**
+             * Self Face
+             * @description The face to build a style for, by alias: one of yours.
+             */
             self_face: string;
             /**
              * Model
+             * @description The model to build with. On a paid plan with a linked ChatGPT account a build runs on that account at no charge; otherwise it runs on the default model and is charged to credits.
              * @default gpt-6-luna
              */
             model?: string;
             /**
              * Oauth Only
+             * @description Build only on the linked ChatGPT account, and never charge credits.
              * @default false
              */
             oauth_only?: boolean;
-            /** Sources */
+            /**
+             * Sources
+             * @description The threads and documents to build from, each with its medium. Each medium is built on its own.
+             */
             sources: components["schemas"]["SourceRef"][];
             /**
              * Compile
+             * @description First compile any named source that has not been compiled (charged as a compile). Defaults to true; false builds from the sources as they stand.
              * @default true
              */
             compile?: boolean;
         };
-        /** BuildStatusResponse */
+        /**
+         * BuildStatusResponse
+         * @description A style build's status and, when done, its result.
+         */
         BuildStatusResponse: {
-            /** Job Id */
+            /**
+             * Job Id
+             * @description The build's id.
+             */
             job_id: string;
-            /** Status */
+            /**
+             * Status
+             * @description `queued`, `intake`, `analyzing`, `applying`, `done` or `failed`.
+             */
             status: string;
             /**
              * Media
+             * @description Every medium the build covers.
              * @default []
              */
             media?: string[];
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium, when the build covers exactly one; null otherwise.
+             */
             medium?: string | null;
-            /** Progress */
+            /**
+             * Progress
+             * @description How far the build has got.
+             */
             progress?: {
                 [key: string]: unknown;
             } | null;
-            /** Report */
+            /**
+             * Report
+             * @description When done: what the build read and made.
+             */
             report?: {
                 [key: string]: unknown;
             } | null;
-            /** Face Id */
+            /**
+             * Face Id
+             * @description The face the build is for.
+             */
             face_id?: string | null;
-            /** Version Id */
+            /**
+             * Version Id
+             * @description When done: the style version it made.
+             */
             version_id?: string | null;
-            /** Error */
+            /**
+             * Error
+             * @description When failed: what went wrong.
+             */
             error?: string | null;
-            /** Error Code */
+            /**
+             * Error Code
+             * @description When failed: why, as a code.
+             */
             error_code?: string | null;
         };
-        /** CancelSubscriptionResponse */
+        /**
+         * CancelSubscriptionResponse
+         * @description The cancelled subscription.
+         */
         CancelSubscriptionResponse: {
-            /** Canceled At Period End */
+            /**
+             * Canceled At Period End
+             * @description True: the subscription ends at `current_period_end`.
+             */
             canceled_at_period_end: boolean;
-            /** Current Period End */
+            /**
+             * Current Period End
+             * @description When the paid plan ends.
+             */
             current_period_end: string | null;
         };
-        /** CardSetupRequest */
+        /**
+         * CardSetupRequest
+         * @description How to save the new card.
+         */
         CardSetupRequest: {
             /**
              * Make Default
+             * @description Make the new card the default, the one renewals and top-ups charge. Defaults to true; the first card is always the default.
              * @default true
              */
             make_default?: boolean;
         };
-        /** ChangePasswordRequest */
+        /**
+         * ChangePasswordRequest
+         * @description The current password and the new one.
+         */
         ChangePasswordRequest: {
-            /** Current Password */
+            /**
+             * Current Password
+             * @description The account's current password.
+             */
             current_password: string;
-            /** New Password */
+            /**
+             * New Password
+             * @description The new password, up to 64 characters.
+             */
             new_password: string;
         };
-        /** CheckoutResponse */
+        /**
+         * CheckoutResponse
+         * @description The payment page.
+         */
         CheckoutResponse: {
-            /** Checkout Url */
+            /**
+             * Checkout Url
+             * @description The payment page to send the user to.
+             */
             checkout_url: string;
         };
-        /** CompileDocumentEditRequest */
+        /**
+         * CompileDocumentEditRequest
+         * @description The fields to change: a field left out is unchanged.
+         */
         CompileDocumentEditRequest: {
-            /** Label */
+            /**
+             * Label
+             * @description A new label.
+             */
             label?: string | null;
-            /** Content */
+            /**
+             * Content
+             * @description New text. Makes a new revision.
+             */
             content?: string | null;
-            /** Perspective */
+            /**
+             * Perspective
+             * @description `first-person` or `third-person`.
+             */
             perspective?: string | null;
-            /** Medium */
+            /**
+             * Medium
+             * @description What the document is: one of `GET /v1/media`.
+             */
             medium?: string | null;
         };
         /**
          * CompileDocumentPrepareResponse
-         * @description The 202 from POST /compile/documents/{id}/make: the compile is queued. Poll GET
-         *     /compile/documents/{id} for `status` and `progress`.
+         * @description A document compile, queued: poll the document for `status` and `progress`.
          */
         CompileDocumentPrepareResponse: {
-            /** Document Id */
+            /**
+             * Document Id
+             * @description The document's id.
+             */
             document_id: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Label */
+            /**
+             * Label
+             * @description The document's label.
+             */
             label: string;
             /**
              * Status
+             * @description `queued`: the compile is waiting to start.
              * @default queued
              */
             status?: string;
             /**
              * Progress
+             * @description 0: nothing has run yet.
              * @default 0
              */
             progress?: number;
@@ -2778,7 +3204,7 @@ export interface components {
         };
         /**
          * CompileDocumentResponse
-         * @description Shared shape for submit, get, edit responses.
+         * @description A compile document, with its text and compile status.
          */
         CompileDocumentResponse: {
             /**
@@ -2786,25 +3212,55 @@ export interface components {
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Document Id */
+            /**
+             * Document Id
+             * @description The document's id.
+             */
             document_id: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Label */
+            /**
+             * Label
+             * @description The source's label.
+             */
             label: string;
-            /** Source */
+            /**
+             * Source
+             * @description How the source was created: `compile_upload` for an uploaded file, `compile_interview` for an interview, `compile_import` for an import, `compile_v1` for one written through the API.
+             */
             source: string;
-            /** Version */
+            /**
+             * Version
+             * @description The document's current revision. Changes when its text changes.
+             */
             version: number;
-            /** Content */
+            /**
+             * Content
+             * @description The document's text.
+             */
             content: string;
-            /** Token Count */
+            /**
+             * Token Count
+             * @description How many tokens the source holds. A preview: nothing is charged until it compiles.
+             */
             token_count: number;
-            /** Tokens Used */
+            /**
+             * Tokens Used
+             * @description Source tokens compiled on this account in the plan's current month.
+             */
             tokens_used: number;
-            /** Tokens Limit */
+            /**
+             * Tokens Limit
+             * @description The plan's monthly compile allowance, in source tokens: 0 on a plan with none (pay as you go), -1 when unlimited.
+             */
             tokens_limit: number;
-            /** Synced */
+            /**
+             * Synced
+             * @description True when the current revision has been compiled.
+             */
             synced: boolean;
             /**
              * Synced Version
@@ -2818,25 +3274,32 @@ export interface components {
             synced_at?: string | null;
             /**
              * Read Only
+             * @description True when the source is locked: edits to it are refused.
              * @default false
              */
             read_only?: boolean;
             /**
              * Perspective
+             * @description `first-person` when the face wrote it, `third-person` when it is about the face.
              * @default first-person
              */
             perspective?: string;
             /**
              * Created At
              * Format: date-time
+             * @description When it was created.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When it was last changed.
              */
             updated_at: string;
-            /** Medium */
+            /**
+             * Medium
+             * @description What the document is, as declared, or null when nothing was.
+             */
             medium?: string | null;
             /**
              * Warnings
@@ -2845,36 +3308,59 @@ export interface components {
             warnings?: {
                 [key: string]: unknown;
             }[];
-            /** Stall Reason */
+            /**
+             * Stall Reason
+             * @description Why a compile stopped, when it did; null while it is healthy.
+             */
             stall_reason?: string | null;
-            /** Error Code */
+            /**
+             * Error Code
+             * @description Why a failed compile cannot succeed as it stands, as a code: `nothing_extracted` when nothing usable was found in the text. Null otherwise.
+             */
             error_code?: string | null;
             /**
              * Finishing
+             * @description True while the compile is running or will be retried without you doing anything. False once it is done, out of attempts, or paused.
              * @default false
              */
             finishing?: boolean;
-            /** Current Counts */
+            /**
+             * Current Counts
+             * @description How much the face holds as this compile runs: one count per kind of knowledge, in the same fixed order as a face's `component_counts`.
+             */
             current_counts?: number[] | null;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
-            /** Word Count */
+            /**
+             * Word Count
+             * @description Documents: the text's length in words, counted as the minimum-length rule counts it.
+             */
             word_count?: number | null;
-            /** Compile Min Words */
+            /**
+             * Compile Min Words
+             * @description Documents: the fewest words a document needs to compile, or null when there is no minimum.
+             */
             compile_min_words?: number | null;
-            /** Style */
+            /**
+             * Style
+             * @description When this source was last read by a style build, and as what: `{captured_at, medium, job_id}`. Null when no build has read it.
+             */
             style?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -2895,21 +3381,37 @@ export interface components {
              */
             readonly rush: boolean;
         };
-        /** CompileDocumentSubmitRequest */
+        /**
+         * CompileDocumentSubmitRequest
+         * @description A document to add to a face.
+         */
         CompileDocumentSubmitRequest: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face the document is for, by alias.
+             */
             alias: string;
-            /** Label */
+            /**
+             * Label
+             * @description A label; defaults to one with the time it was added.
+             */
             label?: string | null;
-            /** Content */
+            /**
+             * Content
+             * @description The document's text.
+             */
             content: string;
             /**
              * Perspective
+             * @description `first-person` (the default) when the face wrote it, `third-person` when it is about the face.
              * @default first-person
              * @enum {string}
              */
             perspective?: "first-person" | "third-person";
-            /** Medium */
+            /**
+             * Medium
+             * @description What the document is (email, essay, conversation and so on): one of `GET /v1/media`. Never guessed from the text.
+             */
             medium?: string | null;
         };
         /**
@@ -2926,12 +3428,18 @@ export interface components {
         };
         /**
          * CompileMessageObject
-         * @description One message being read back from a thread.
+         * @description One message of a thread.
          */
         CompileMessageObject: {
-            /** Role */
+            /**
+             * Role
+             * @description `user` for the person's words, `assistant` for the other side.
+             */
             role: string;
-            /** Content */
+            /**
+             * Content
+             * @description The message text.
+             */
             content: string;
             /**
              * Name
@@ -2946,7 +3454,7 @@ export interface components {
         };
         /**
          * CompileStatusResponse
-         * @description Lightweight status-only response for polling. No messages or content.
+         * @description A source's compile status, without its text or messages, for polling.
          */
         CompileStatusResponse: {
             /**
@@ -2954,22 +3462,41 @@ export interface components {
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Id */
+            /**
+             * Id
+             * @description The thread's or document's id.
+             */
             id: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Label */
+            /**
+             * Label
+             * @description The source's label.
+             */
             label?: string | null;
-            /** Stall Reason */
+            /**
+             * Stall Reason
+             * @description Why a compile stopped, when it did; null while it is healthy.
+             */
             stall_reason?: string | null;
-            /** Error Code */
+            /**
+             * Error Code
+             * @description Why a failed compile cannot succeed as it stands, as a code: `nothing_extracted` when nothing usable was found in the text. Null otherwise.
+             */
             error_code?: string | null;
             /**
              * Finishing
+             * @description True while the compile is running or will be retried without you doing anything. False once it is done, out of attempts, or paused.
              * @default false
              */
             finishing?: boolean;
-            /** Current Counts */
+            /**
+             * Current Counts
+             * @description How much the face holds as this compile runs: one count per kind of knowledge, in the same fixed order as a face's `component_counts`.
+             */
             current_counts?: number[] | null;
             /**
              * Synced
@@ -2995,19 +3522,29 @@ export interface components {
             synced_at?: string | null;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
-            /** Word Count */
+            /**
+             * Word Count
+             * @description Documents: the text's length in words, counted as the minimum-length rule counts it.
+             */
             word_count?: number | null;
-            /** Compile Min Words */
+            /**
+             * Compile Min Words
+             * @description Documents: the fewest words a document needs to compile, or null when there is no minimum.
+             */
             compile_min_words?: number | null;
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -3028,28 +3565,55 @@ export interface components {
              */
             readonly rush: boolean;
         };
-        /** CompileThreadGetResponse */
+        /**
+         * CompileThreadGetResponse
+         * @description A compile thread, with its messages and compile status.
+         */
         CompileThreadGetResponse: {
             /**
              * Rush Premium Usd
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Thread Id */
+            /**
+             * Thread Id
+             * @description The thread's id.
+             */
             thread_id: string;
-            /** Label */
+            /**
+             * Label
+             * @description The source's label.
+             */
             label: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Source */
+            /**
+             * Source
+             * @description How the source was created: `compile_upload` for an uploaded file, `compile_interview` for an interview, `compile_import` for an import, `compile_v1` for one written through the API.
+             */
             source: string;
-            /** Messages */
+            /**
+             * Messages
+             * @description The thread's messages, in order.
+             */
             messages: components["schemas"]["CompileMessageObject"][];
-            /** Message Count */
+            /**
+             * Message Count
+             * @description How many messages the thread holds.
+             */
             message_count: number;
-            /** Messages Archived */
+            /**
+             * Messages Archived
+             * @description How many messages the last compile read; 0 when never compiled.
+             */
             messages_archived: number;
-            /** Synced */
+            /**
+             * Synced
+             * @description True when every message has been compiled.
+             */
             synced: boolean;
             /**
              * Synced At
@@ -3067,53 +3631,85 @@ export interface components {
              * @description The revision the compile read. Lower than `version` means the messages have changed since. Null with a non-null `synced_at` means the thread was compiled before this was recorded: unknown, not stale.
              */
             synced_version?: number | null;
-            /** Token Count */
+            /**
+             * Token Count
+             * @description How many tokens the messages hold. A preview: nothing is charged until it compiles.
+             */
             token_count: number;
-            /** Tokens Used */
+            /**
+             * Tokens Used
+             * @description Source tokens compiled on this account in the plan's current month.
+             */
             tokens_used: number;
-            /** Tokens Limit */
+            /**
+             * Tokens Limit
+             * @description The plan's monthly compile allowance, in source tokens: 0 on a plan with none (pay as you go), -1 when unlimited.
+             */
             tokens_limit: number;
-            /** Interviewer Billing Source */
+            /**
+             * Interviewer Billing Source
+             * @description How the interviewer would be paid next: `oauth` or `credits`.
+             */
             interviewer_billing_source?: string | null;
             /**
              * Read Only
+             * @description True when the source is locked: edits to it are refused.
              * @default false
              */
             read_only?: boolean;
             /**
              * Created At
              * Format: date-time
+             * @description When it was created.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When it was last changed.
              */
             updated_at: string;
-            /** Corpus Medium */
+            /**
+             * Corpus Medium
+             * @description Bulk uploads only: the medium the upload's own messages declared, e.g. `email`. Null for any other thread. `unknown` when nothing declared one: set `medium` instead.
+             */
             corpus_medium?: string | null;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium you set for the thread, or null for none (then `corpus_medium` applies).
+             */
             medium?: string | null;
-            /** Stall Reason */
+            /**
+             * Stall Reason
+             * @description Why a compile stopped, when it did; null while it is healthy.
+             */
             stall_reason?: string | null;
             /**
              * Finishing
+             * @description True while the compile is running or will be retried without you doing anything. False once it is done, out of attempts, or paused.
              * @default false
              */
             finishing?: boolean;
-            /** Current Counts */
+            /**
+             * Current Counts
+             * @description How much the face holds as this compile runs: one count per kind of knowledge, in the same fixed order as a face's `component_counts`.
+             */
             current_counts?: number[] | null;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -3134,26 +3730,50 @@ export interface components {
              */
             readonly rush: boolean;
         };
-        /** CompileThreadListItem */
+        /**
+         * CompileThreadListItem
+         * @description A compile thread, without its messages.
+         */
         CompileThreadListItem: {
             /**
              * Rush Premium Usd
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Thread Id */
+            /**
+             * Thread Id
+             * @description The thread's id.
+             */
             thread_id: string;
-            /** Label */
+            /**
+             * Label
+             * @description The source's label.
+             */
             label: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Source */
+            /**
+             * Source
+             * @description How the source was created: `compile_upload` for an uploaded file, `compile_interview` for an interview, `compile_import` for an import, `compile_v1` for one written through the API.
+             */
             source: string;
-            /** Message Count */
+            /**
+             * Message Count
+             * @description How many messages the thread holds.
+             */
             message_count: number;
-            /** Messages Archived */
+            /**
+             * Messages Archived
+             * @description How many messages the last compile read; 0 when never compiled.
+             */
             messages_archived: number;
-            /** Synced */
+            /**
+             * Synced
+             * @description True when every message has been compiled.
+             */
             synced: boolean;
             /**
              * Synced At
@@ -3171,62 +3791,98 @@ export interface components {
              * @description The revision the compile read. Lower than `version` means the messages have changed since. Null with a non-null `synced_at` means the thread was compiled before this was recorded: unknown, not stale.
              */
             synced_version?: number | null;
-            /** Token Count */
+            /**
+             * Token Count
+             * @description How many tokens the messages hold, from both sides.
+             */
             token_count: number;
-            /** User Token Count */
+            /**
+             * User Token Count
+             * @description How many tokens the person's own messages hold: what a compile counts.
+             */
             user_token_count: number;
             /**
              * Authored Message Count
+             * @description How many messages a style build would read from this thread: the person's own. Zero means a build over it will fail.
              * @default 0
              */
             authored_message_count?: number;
-            /** Tokens Used */
+            /**
+             * Tokens Used
+             * @description Source tokens compiled on this account in the plan's current month.
+             */
             tokens_used: number;
-            /** Tokens Limit */
+            /**
+             * Tokens Limit
+             * @description The plan's monthly compile allowance, in source tokens: 0 on a plan with none (pay as you go), -1 when unlimited.
+             */
             tokens_limit: number;
             /**
              * Read Only
+             * @description True when the source is locked: edits to it are refused.
              * @default false
              */
             read_only?: boolean;
             /**
              * Created At
              * Format: date-time
+             * @description When it was created.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When it was last changed.
              */
             updated_at: string;
-            /** Stall Reason */
+            /**
+             * Stall Reason
+             * @description Why a compile stopped, when it did; null while it is healthy.
+             */
             stall_reason?: string | null;
             /**
              * Finishing
+             * @description True while the compile is running or will be retried without you doing anything. False once it is done, out of attempts, or paused.
              * @default false
              */
             finishing?: boolean;
-            /** Current Counts */
+            /**
+             * Current Counts
+             * @description How much the face holds as this compile runs: one count per kind of knowledge, in the same fixed order as a face's `component_counts`.
+             */
             current_counts?: number[] | null;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
-            /** Style */
+            /**
+             * Style
+             * @description When this source was last read by a style build, and as what: `{captured_at, medium, job_id}`. Null when no build has read it.
+             */
             style?: {
                 [key: string]: unknown;
             } | null;
-            /** Corpus Medium */
+            /**
+             * Corpus Medium
+             * @description Bulk uploads only: the medium the upload's own messages declared, e.g. `email`. Null for any other thread. `unknown` when nothing declared one: set `medium` instead.
+             */
             corpus_medium?: string | null;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium you set for the thread, or null for none (then `corpus_medium` applies).
+             */
             medium?: string | null;
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -3249,19 +3905,23 @@ export interface components {
         };
         /**
          * CompileThreadMakeResponse
-         * @description The 202 from POST /compile/threads/{id}/make: the compile is queued. Poll GET
-         *     /compile/threads/{id} for `status` and `progress`.
+         * @description A thread compile, queued: poll the thread for `status` and `progress`.
          */
         CompileThreadMakeResponse: {
-            /** Thread Id */
+            /**
+             * Thread Id
+             * @description The thread's id.
+             */
             thread_id: string;
             /**
              * Status
+             * @description `queued`: the compile is waiting to start.
              * @default queued
              */
             status?: string;
             /**
              * Progress
+             * @description 0: nothing has run yet.
              * @default 0
              */
             progress?: number;
@@ -3284,8 +3944,7 @@ export interface components {
         };
         /**
          * CompileThreadResponse
-         * @description Shared shape for /start and /messages responses. `status` and `progress` are the
-         *     compile's, as on GET.
+         * @description An interview thread and the interviewer's latest message.
          */
         CompileThreadResponse: {
             /**
@@ -3293,40 +3952,65 @@ export interface components {
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Thread Id */
+            /**
+             * Thread Id
+             * @description The thread's id.
+             */
             thread_id: string;
-            /** Label */
+            /**
+             * Label
+             * @description The thread's label.
+             */
             label: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
+            /** @description The interviewer's latest message. */
             message: components["schemas"]["CompileMessageObject"];
-            /** Tokens Used */
+            /**
+             * Tokens Used
+             * @description Source tokens compiled on this account in the plan's current month.
+             */
             tokens_used: number;
-            /** Tokens Limit */
+            /**
+             * Tokens Limit
+             * @description The plan's monthly compile allowance, in source tokens: 0 on a plan with none (pay as you go), -1 when unlimited.
+             */
             tokens_limit: number;
             /**
              * Tokens Charged
+             * @description Compile tokens charged for this message.
              * @default 0
              */
             tokens_charged?: number;
-            /** Interviewer Billing Source */
+            /**
+             * Interviewer Billing Source
+             * @description How the interviewer was paid: `oauth` or `credits`.
+             */
             interviewer_billing_source?: string | null;
             /**
              * Read Only
+             * @description True when the thread is locked: edits to it are refused.
              * @default false
              */
             read_only?: boolean;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -3347,51 +4031,114 @@ export interface components {
              */
             readonly rush: boolean;
         };
-        /** CompileThreadSendRequest */
+        /**
+         * CompileThreadSendRequest
+         * @description The person's answer.
+         */
         CompileThreadSendRequest: {
-            /** Message */
+            /**
+             * Message
+             * @description The person's answer.
+             */
             message: string;
-            /** Interviewer Billing Source */
+            /**
+             * Interviewer Billing Source
+             * @description How the interviewer is paid: `oauth` (a linked ChatGPT account), `credits`, or null to choose automatically.
+             */
             interviewer_billing_source?: string | null;
         };
-        /** CompileThreadStartRequest */
+        /**
+         * CompileThreadStartRequest
+         * @description The face to interview, and a label for the thread.
+         */
         CompileThreadStartRequest: {
-            /** Label */
+            /**
+             * Label
+             * @description A label for the thread.
+             */
             label: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face to interview, by alias.
+             */
             alias: string;
-            /** Interviewer Billing Source */
+            /**
+             * Interviewer Billing Source
+             * @description How the interviewer is paid: `oauth` (a linked ChatGPT account), `credits`, or null to choose automatically.
+             */
             interviewer_billing_source?: string | null;
         };
-        /** ConnectedProvider */
+        /**
+         * ConnectedProvider
+         * @description A model provider account linked to yours.
+         */
         ConnectedProvider: {
-            /** Provider */
+            /**
+             * Provider
+             * @description The provider, e.g. `openai`.
+             */
             provider: string;
-            /** Scope */
+            /**
+             * Scope
+             * @description What the link allows.
+             */
             scope: string | null;
-            /** Connected At */
+            /**
+             * Connected At
+             * @description When it was linked.
+             */
             connected_at: string;
-            /** Chatgpt Account Id */
+            /**
+             * Chatgpt Account Id
+             * @description The linked ChatGPT account's id.
+             */
             chatgpt_account_id?: string | null;
-            /** Chatgpt Plan Type */
+            /**
+             * Chatgpt Plan Type
+             * @description The linked ChatGPT account's plan.
+             */
             chatgpt_plan_type?: string | null;
-            /** Account Email */
+            /**
+             * Account Email
+             * @description The linked account's email.
+             */
             account_email?: string | null;
         };
-        /** CorpusDeleteResponse */
+        /**
+         * CorpusDeleteResponse
+         * @description What was deleted from the face's uploaded corpus.
+         */
         CorpusDeleteResponse: {
-            /** Deleted */
+            /**
+             * Deleted
+             * @description True: the corpus was deleted.
+             */
             deleted: boolean;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium deleted, or null when every medium was.
+             */
             medium?: string | null;
-            /** Threads Deleted */
+            /**
+             * Threads Deleted
+             * @description How many corpus threads were deleted.
+             */
             threads_deleted: number;
-            /** Messages Deleted */
+            /**
+             * Messages Deleted
+             * @description How many messages they held.
+             */
             messages_deleted: number;
         };
-        /** CreateAPIKeyRequest */
+        /**
+         * CreateAPIKeyRequest
+         * @description A new API key's name, expiry, spend cap and allowlists.
+         */
         CreateAPIKeyRequest: {
             /**
              * Name
@@ -3408,347 +4155,697 @@ export interface components {
              * @description Lifetime spend cap in USD. Omit for no cap.
              */
             budget_usd?: number | null;
-            /** Allowed Face Ids */
+            /**
+             * Allowed Face Ids
+             * @description The faces this key may use, by alias. Omit or null for all of yours.
+             */
             allowed_face_ids?: string[] | null;
-            /** Allowed Llm Models */
+            /**
+             * Allowed Llm Models
+             * @description The models this key may call, by id. Omit or null for all.
+             */
             allowed_llm_models?: string[] | null;
         };
-        /** CreateAPIKeyResponse */
+        /**
+         * CreateAPIKeyResponse
+         * @description The new API key, shown in full only here.
+         */
         CreateAPIKeyResponse: {
-            /** Key */
+            /**
+             * Key
+             * @description The full API key. Shown only in this response: store it now.
+             */
             key: string;
-            /** Id */
+            /**
+             * Id
+             * @description The key's id.
+             */
             id: string;
-            /** Name */
+            /**
+             * Name
+             * @description The key's label, or null.
+             */
             name: string | null;
             /**
              * Created At
              * Format: date-time
+             * @description When the key was created.
              */
             created_at: string;
-            /** Expires At */
+            /**
+             * Expires At
+             * @description When the key expires, or null if it never does.
+             */
             expires_at: string | null;
-            /** Key Prefix */
+            /**
+             * Key Prefix
+             * @description The start of the key, to recognise it by.
+             */
             key_prefix: string;
-            /** Budget Usd */
+            /**
+             * Budget Usd
+             * @description The key's lifetime spend cap in USD, or null for none.
+             */
             budget_usd: number | null;
-            /** Spent Usd */
+            /**
+             * Spent Usd
+             * @description What the key has spent, in USD.
+             */
             spent_usd: number;
-            /** Allowed Face Ids */
+            /**
+             * Allowed Face Ids
+             * @description The faces this key may use, by alias; null for all of yours.
+             */
             allowed_face_ids: string[] | null;
-            /** Allowed Llm Models */
+            /**
+             * Allowed Llm Models
+             * @description The models this key may call; null for all.
+             */
             allowed_llm_models: string[] | null;
         };
         /**
          * CreateFaceRequest
-         * @description Request to create a new face.
+         * @description A new face.
          */
         CreateFaceRequest: {
-            /** Name */
+            /**
+             * Name
+             * @description The face's display name.
+             */
             name: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description A unique alias among your faces: lowercase letters, numbers and dashes, up to 32 characters.
+             */
             alias: string;
-            /** Specialty */
+            /**
+             * Specialty
+             * @description What the face is known for, in a few words (up to 80 characters).
+             */
             specialty?: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description A plain-text description, up to 1,500 characters.
+             */
             description?: string | null;
             /**
              * Basic Facts
+             * @description Basic facts about the person, by the keys `GET /v1/faces/attributes` lists.
              * @default {}
              */
             basic_facts?: {
                 [key: string]: unknown;
             } | null;
-            /** Formula */
+            /**
+             * Formula
+             * @description Makes a composite face: a formula over your other faces, e.g. `a | b` (operators `|` `&` `-` `^`).
+             */
             formula?: string | null;
-            /** Profile Addendum */
+            /**
+             * Profile Addendum
+             * @description Text added after the face's profile when it answers, up to 100,000 characters.
+             */
             profile_addendum?: string | null;
         };
-        /** CreateGroupRequest */
+        /**
+         * CreateGroupRequest
+         * @description A new group.
+         */
         CreateGroupRequest: {
-            /** Name */
+            /**
+             * Name
+             * @description The group's name.
+             */
             name: string;
-            /** Description */
+            /**
+             * Description
+             * @description A plain-text description, up to 1,500 characters.
+             */
             description?: string | null;
-            /** Protocol */
+            /**
+             * Protocol
+             * @description Free text, often a diagram, for how the group's faces work together; up to 1,000 words.
+             */
             protocol?: string | null;
         };
-        /** DecisionUsage */
+        /**
+         * DecisionUsage
+         * @description The tokens a decision request counted.
+         */
         DecisionUsage: {
-            /** Input Tokens */
+            /**
+             * Input Tokens
+             * @description Input tokens counted.
+             */
             input_tokens: number;
-            /** Output Tokens */
+            /**
+             * Output Tokens
+             * @description Output tokens counted.
+             */
             output_tokens: number;
-            /** Input Tokens Details */
+            /**
+             * Input Tokens Details
+             * @description For decision models that cache prompts: `cached_tokens` and `cache_write_tokens`, both included in `input_tokens`.
+             */
             input_tokens_details?: {
                 [key: string]: unknown;
             } | null;
-            /** Output Tokens Details */
+            /**
+             * Output Tokens Details
+             * @description A breakdown of the output tokens, where the model reports one.
+             */
             output_tokens_details?: {
                 [key: string]: unknown;
             } | null;
-            /** Total Tokens */
+            /**
+             * Total Tokens
+             * @description Input and output tokens together, where reported.
+             */
             total_tokens?: number | null;
         };
         /**
          * DetailedError
-         * @description Detailed error information.
+         * @description What went wrong.
          */
         DetailedError: {
-            /** Code */
+            /**
+             * Code
+             * @description A stable code for the error.
+             */
             code: string;
-            /** Message */
+            /**
+             * Message
+             * @description What went wrong.
+             */
             message: string;
-            /** Details */
+            /**
+             * Details
+             * @description More about it, where there is more.
+             */
             details?: {
                 [key: string]: unknown;
             } | null;
         };
-        /** DeviceCancelRequest */
+        /**
+         * DeviceCancelRequest
+         * @description The sign-in to abandon.
+         */
         DeviceCancelRequest: {
-            /** Device Auth Id */
+            /**
+             * Device Auth Id
+             * @description The id from `device/start`.
+             */
             device_auth_id: string;
         };
-        /** DevicePollRequest */
+        /**
+         * DevicePollRequest
+         * @description The sign-in to check.
+         */
         DevicePollRequest: {
-            /** Device Auth Id */
+            /**
+             * Device Auth Id
+             * @description The id from `device/start`.
+             */
             device_auth_id: string;
         };
-        /** DevicePollResponse */
+        /**
+         * DevicePollResponse
+         * @description Whether the user has finished signing in.
+         */
         DevicePollResponse: {
-            /** Status */
+            /**
+             * Status
+             * @description `pending`, `completed` or `expired`.
+             */
             status: string;
-            /** Retry After */
+            /**
+             * Retry After
+             * @description Present when polling too fast: wait this many seconds before polling again.
+             */
             retry_after?: number | null;
-            /** Chatgpt Account Id */
+            /**
+             * Chatgpt Account Id
+             * @description When completed: the linked ChatGPT account's id.
+             */
             chatgpt_account_id?: string | null;
-            /** Chatgpt Plan Type */
+            /**
+             * Chatgpt Plan Type
+             * @description When completed: the linked ChatGPT account's plan.
+             */
             chatgpt_plan_type?: string | null;
-            /** Account Email */
+            /**
+             * Account Email
+             * @description When completed: the linked account's email.
+             */
             account_email?: string | null;
         };
-        /** DeviceStartResponse */
+        /**
+         * DeviceStartResponse
+         * @description A sign-in for the user to finish.
+         */
         DeviceStartResponse: {
-            /** Device Auth Id */
+            /**
+             * Device Auth Id
+             * @description This sign-in's id: send it to `device/poll` and `device/cancel`.
+             */
             device_auth_id: string;
-            /** User Code */
+            /**
+             * User Code
+             * @description The code for the user to enter.
+             */
             user_code: string;
-            /** Verification Uri */
+            /**
+             * Verification Uri
+             * @description Where the user enters it.
+             */
             verification_uri: string;
-            /** Interval */
+            /**
+             * Interval
+             * @description How often to poll, in seconds.
+             */
             interval: number;
-            /** Expires At */
+            /**
+             * Expires At
+             * @description When the code stops working.
+             */
             expires_at: string;
         };
-        /** FaceAvatarListResponse */
+        /**
+         * FaceAvatarListResponse
+         * @description A face's avatar versions.
+         */
         FaceAvatarListResponse: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
-            /** Owned By */
+            /**
+             * Owned By
+             * @description The face's owner.
+             */
             owned_by?: string | null;
-            /** Current Version */
+            /**
+             * Current Version
+             * @description The current version's number, or null when there is none.
+             */
             current_version?: number | null;
-            /** Versions */
+            /**
+             * Versions
+             * @description The versions, newest first.
+             */
             versions: components["schemas"]["FaceAvatarVersion"][];
         };
         /**
          * FaceAvatarSaveResponse
-         * @description The version just written, and where to fetch it.
+         * @description The avatar version just drawn, and where to fetch it.
          */
         FaceAvatarSaveResponse: {
-            /** Version */
+            /**
+             * Version
+             * @description The version's number.
+             */
             version: number;
             /**
              * Stale
+             * @description True when the face has changed since this version was drawn.
              * @default false
              */
             stale?: boolean;
-            /** Etag */
+            /**
+             * Etag
+             * @description The picture's ETag, for `If-None-Match`.
+             */
             etag: string;
-            /** Rows */
+            /**
+             * Rows
+             * @description The dot grid's rows.
+             */
             rows: number;
-            /** Cols */
+            /**
+             * Cols
+             * @description The dot grid's columns.
+             */
             cols: number;
-            /** Bytes */
+            /**
+             * Bytes
+             * @description The stored size, in bytes.
+             */
             bytes: number;
-            /** Seed */
+            /**
+             * Seed
+             * @description The seed it was drawn with: pass it again to redraw the same picture.
+             */
             seed?: number | null;
-            /** Created At */
+            /**
+             * Created At
+             * @description When it was drawn.
+             */
             created_at?: string | null;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
-            /** Url */
+            /**
+             * Url
+             * @description This version's address. It never changes, so it can be cached forever.
+             */
             url: string;
-            /** Current Url */
+            /**
+             * Current Url
+             * @description The address of the face's current avatar, whichever that becomes.
+             */
             current_url: string;
-            /** Amount Charged Usd */
+            /**
+             * Amount Charged Usd
+             * @description What drawing it cost, in USD.
+             */
             amount_charged_usd: number;
         };
         /**
          * FaceAvatarUploadResponse
-         * @description The uploaded picture, after it has become a dot matrix and the file is gone.
+         * @description The uploaded picture, as stored.
          */
         FaceAvatarUploadResponse: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
             /**
              * Source
+             * @description Always `uploaded`.
              * @default uploaded
              */
             source?: string;
-            /** Cols */
+            /**
+             * Cols
+             * @description The dot grid's columns.
+             */
             cols: number;
-            /** Rows */
+            /**
+             * Rows
+             * @description The dot grid's rows.
+             */
             rows: number;
-            /** Source Width */
+            /**
+             * Source Width
+             * @description The width of the picture sent, before cropping.
+             */
             source_width?: number | null;
-            /** Source Height */
+            /**
+             * Source Height
+             * @description The height of the picture sent, before cropping.
+             */
             source_height?: number | null;
-            /** Replaced */
+            /**
+             * Replaced
+             * @description Whether it replaced a picture uploaded before.
+             */
             replaced: boolean;
-            /** Url */
+            /**
+             * Url
+             * @description Where to fetch it: the avatar with `prefer=uploaded`.
+             */
             url: string;
         };
         /**
          * FaceAvatarVersion
-         * @description One stored avatar version. Metadata only; the picture is a separate GET.
+         * @description One stored avatar version: its details, not the picture.
          */
         FaceAvatarVersion: {
-            /** Version */
+            /**
+             * Version
+             * @description The version's number.
+             */
             version: number;
             /**
              * Stale
+             * @description True when the face has changed since this version was drawn.
              * @default false
              */
             stale?: boolean;
-            /** Etag */
+            /**
+             * Etag
+             * @description The picture's ETag, for `If-None-Match`.
+             */
             etag: string;
-            /** Rows */
+            /**
+             * Rows
+             * @description The dot grid's rows.
+             */
             rows: number;
-            /** Cols */
+            /**
+             * Cols
+             * @description The dot grid's columns.
+             */
             cols: number;
-            /** Bytes */
+            /**
+             * Bytes
+             * @description The stored size, in bytes.
+             */
             bytes: number;
-            /** Seed */
+            /**
+             * Seed
+             * @description The seed it was drawn with: pass it again to redraw the same picture.
+             */
             seed?: number | null;
-            /** Created At */
+            /**
+             * Created At
+             * @description When it was drawn.
+             */
             created_at?: string | null;
         };
         /**
          * FaceGroupItem
-         * @description Embedded group summary on a face response.
+         * @description A group a face belongs to.
          */
         FaceGroupItem: {
-            /** Id */
+            /**
+             * Id
+             * @description The group's id.
+             */
             id: string;
-            /** Name */
+            /**
+             * Name
+             * @description The group's name.
+             */
             name: string;
         };
         /**
          * FaceGroupsResponse
-         * @description Response shape for ``PUT /v1/faces/{alias}/groups``: the post-update list.
+         * @description The groups the face belongs to now.
          */
         FaceGroupsResponse: {
-            /** Groups */
+            /**
+             * Groups
+             * @description The groups the face now belongs to.
+             */
             groups: components["schemas"]["FaceGroupItem"][];
         };
         /**
          * FaceListResponse
-         * @description List response for faces.
+         * @description A page of faces.
          */
         FaceListResponse: {
             /**
              * Object
+             * @description Always `list`.
              * @default list
              */
             object?: string;
-            /** Data */
+            /**
+             * Data
+             * @description The faces on this page.
+             */
             data: components["schemas"]["FaceObject"][];
-            /** Next Cursor */
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` for the next page; absent on the last one.
+             */
             next_cursor?: string | null;
             /**
              * Has More
+             * @description Whether there is another page.
              * @default false
              */
             has_more?: boolean;
         };
         /**
          * FaceObject
-         * @description Public representation of a face.
+         * @description A face.
          */
         FaceObject: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias: unique among its owner's faces.
+             */
             alias: string;
-            /** Uid */
+            /**
+             * Uid
+             * @description The face's id.
+             */
             uid?: string | null;
             /**
              * Object
+             * @description Always `face`.
              * @default face
              */
             object?: string;
-            /** Created */
+            /**
+             * Created
+             * @description When the face was created, in Unix seconds.
+             */
             created: number;
-            /** Owned By */
+            /**
+             * Owned By
+             * @description The owner's username. Another account's face is addressed as `<owned_by>:<alias>`.
+             */
             owned_by: string;
-            /** Name */
+            /**
+             * Name
+             * @description The face's display name.
+             */
             name?: string | null;
-            /** Specialty */
+            /**
+             * Specialty
+             * @description What the face is known for, in a few words.
+             */
             specialty?: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description A plain-text description of the face, up to 1,500 characters.
+             */
             description?: string | null;
-            /** Fit */
+            /**
+             * Fit
+             * @description With `for` on `GET /v1/faces`: how well the face fits the task, 0 to 1, best highest. Comparable only within one response.
+             */
             fit?: number | null;
-            /** Basic Facts */
+            /**
+             * Basic Facts
+             * @description Basic facts about the person: the keys `GET /v1/faces/attributes` lists.
+             */
             basic_facts?: {
                 [key: string]: unknown;
             } | null;
-            /** Formula */
+            /**
+             * Formula
+             * @description For a composite face: the formula over other faces it is made of, e.g. `a | b`. Null for a face compiled from its own sources.
+             */
             formula?: string | null;
-            /** Profile Addendum */
+            /**
+             * Profile Addendum
+             * @description Text added after the face's profile when it answers. Shown to the owner only.
+             */
             profile_addendum?: string | null;
-            /** Published */
+            /**
+             * Published
+             * @description True when the face is published: every account can read it and chat with it as `<owned_by>:<alias>`.
+             */
             published?: boolean | null;
-            /** Via */
+            /**
+             * Via
+             * @description With `include_shared`, on another account's face: how you reach it, `shared`, `workspace` or both. Null for your own and for published faces.
+             */
             via?: string[] | null;
-            /** Shared With */
+            /**
+             * Shared With
+             * @description The accounts the face is shared with, by username. Owner only; null when not requested, `[]` when shared with nobody.
+             */
             shared_with?: string[] | null;
-            /** Read Only */
+            /**
+             * Read Only
+             * @description True when the face is locked: every change to it or its sources is refused (409); reading and chat still work.
+             */
             read_only?: boolean | null;
-            /** Warnings */
+            /**
+             * Warnings
+             * @description Notes about the request, such as attributes that were dropped.
+             */
             warnings?: string[] | null;
-            /** Fidelity */
+            /**
+             * Fidelity
+             * @description The owner's latest fidelity score for the face, out of 10. Owner only; null when never run.
+             */
             fidelity?: number | null;
-            /** Fidelity At */
+            /**
+             * Fidelity At
+             * @description When that fidelity run finished.
+             */
             fidelity_at?: string | null;
-            /** Fidelity Competitor */
+            /**
+             * Fidelity Competitor
+             * @description The model the face was compared with in that run.
+             */
             fidelity_competitor?: string | null;
-            /** Tags */
+            /**
+             * Tags
+             * @description The face's tags.
+             */
             tags?: string[] | null;
-            /** Groups */
+            /**
+             * Groups
+             * @description With `include=groups`: the groups the face belongs to.
+             */
             groups?: components["schemas"]["FaceGroupItem"][] | null;
-            /** Component Counts */
+            /**
+             * Component Counts
+             * @description With `include=profile`: how much the face holds, one count per kind of knowledge, in a fixed order. New kinds are added at the end.
+             */
             component_counts?: number[] | null;
-            /** Compiled */
+            /**
+             * Compiled
+             * @description With `include=profile`: true once a compile has added knowledge to the face.
+             */
             compiled?: boolean | null;
-            /** Avatar Status */
+            /**
+             * Avatar Status
+             * @description With `include=avatar`: `none`, `current`, or `stale` when the face has changed since its avatar was drawn.
+             */
             avatar_status?: string | null;
-            /** Avatar Version */
+            /**
+             * Avatar Version
+             * @description With `include=avatar`: the current avatar's version, for a URL that never changes (`.../avatar?v=<version>`).
+             */
             avatar_version?: number | null;
-            /** Avatar Uploaded */
+            /**
+             * Avatar Uploaded
+             * @description With `include=avatar`: whether the owner uploaded a picture for the face.
+             */
             avatar_uploaded?: boolean | null;
-            /** Owner Followed */
+            /**
+             * Owner Followed
+             * @description With `include=owner_follow`: whether you follow the face's owner. Null on your own faces.
+             */
             owner_followed?: boolean | null;
-            /** Owner Avatar */
+            /**
+             * Owner Avatar
+             * @description With `include=owner_avatar`: whether the owner's own `me` face has a picture.
+             */
             owner_avatar?: boolean | null;
-            /** Usage */
+            /**
+             * Usage
+             * @description With `include=usage`: `{users_30d, tokens_30d}`, other accounts' use of the face over 30 days.
+             */
             usage?: {
                 [key: string]: number;
             } | null;
-            /** Updated At */
+            /**
+             * Updated At
+             * @description When the face last changed in any way a card shows: renamed, published, locked, compiled, or given a new avatar. Pass it as `since` to fetch only what changed.
+             */
             updated_at?: string | null;
-            /** Compile Tokens Synced */
+            /**
+             * Compile Tokens Synced
+             * @description With `include=profile`: source tokens compiled into the face.
+             */
             compile_tokens_synced?: number | null;
-            /** Last Synced At */
+            /**
+             * Last Synced At
+             * @description With `include=profile`: when the face last finished a compile.
+             */
             last_synced_at?: string | null;
             /**
              * Styles
@@ -3756,10 +4853,14 @@ export interface components {
              */
             readonly styles: string[];
         };
-        /** FidelityChoiceRequest */
+        /**
+         * FidelityChoiceRequest
+         * @description The answer picked for a turn, and an optional correction.
+         */
         FidelityChoiceRequest: {
             /**
              * Pick
+             * @description The answer that sounds more like the person: `a` or `b`.
              * @enum {string}
              */
             pick: "a" | "b";
@@ -3769,7 +4870,10 @@ export interface components {
              */
             correction?: string | null;
         };
-        /** FidelityStartRequest */
+        /**
+         * FidelityStartRequest
+         * @description Which models the face and its competitor answer on.
+         */
         FidelityStartRequest: {
             /**
              * Competitor
@@ -3782,7 +4886,10 @@ export interface components {
              */
             model?: string | null;
         };
-        /** FidelityTurnRequest */
+        /**
+         * FidelityTurnRequest
+         * @description This turn's message.
+         */
         FidelityTurnRequest: {
             /**
              * Message
@@ -3797,161 +4904,315 @@ export interface components {
         FollowCounts: {
             /**
              * Following
+             * @description How many accounts it follows.
              * @default 0
              */
             following?: number;
-            /** Followers */
+            /**
+             * Followers
+             * @description How many accounts follow it. Null when it could not be counted, which is not zero.
+             */
             followers?: number | null;
         };
         /**
          * FollowResponse
-         * @description The result of following or unfollowing.
+         * @description Where the relationship stands after following or unfollowing.
          */
         FollowResponse: {
             /**
              * Object
+             * @description Always `follow`.
              * @default follow
              */
             object?: string;
-            /** Username */
+            /**
+             * Username
+             * @description The account acted on.
+             */
             username: string;
-            /** Is Following */
+            /**
+             * Is Following
+             * @description Whether you follow it now.
+             */
             is_following: boolean;
             /**
+             * @description Its follow counts now.
              * @default {
              *       "following": 0
              *     }
              */
             counts?: components["schemas"]["FollowCounts"];
         };
-        /** ForgotPasswordRequest */
+        /**
+         * ForgotPasswordRequest
+         * @description The account to send a reset email for.
+         */
         ForgotPasswordRequest: {
-            /** Email */
+            /**
+             * Email
+             * @description The account's email.
+             */
             email: string;
         };
-        /** Group */
+        /**
+         * Group
+         * @description A group of faces.
+         */
         Group: {
-            /** Id */
+            /**
+             * Id
+             * @description The group's id.
+             */
             id: string;
-            /** Name */
+            /**
+             * Name
+             * @description The group's name.
+             */
             name: string;
-            /** Tags */
+            /**
+             * Tags
+             * @description The group's tags, lowercase.
+             */
             tags?: string[] | null;
-            /** Description */
+            /**
+             * Description
+             * @description A plain-text description, up to 1,500 characters.
+             */
             description?: string | null;
-            /** Protocol */
+            /**
+             * Protocol
+             * @description Free text, often a diagram, for how the group's faces work together; up to 1,000 words.
+             */
             protocol?: string | null;
-            /** Member Count */
+            /**
+             * Member Count
+             * @description How many faces are in the group.
+             */
             member_count?: number | null;
-            /** Kind */
+            /**
+             * Kind
+             * @description `personal` for your own group, made with your account, or `group` for one you created.
+             */
             kind?: string | null;
-            /** Created At */
+            /**
+             * Created At
+             * @description When the group was created.
+             */
             created_at?: string | null;
-            /** Updated At */
+            /**
+             * Updated At
+             * @description When the group was last changed.
+             */
             updated_at?: string | null;
         };
-        /** GroupListResponse */
+        /**
+         * GroupListResponse
+         * @description Groups.
+         */
         GroupListResponse: {
             /**
              * Object
+             * @description Always `list`.
              * @default list
              */
             object?: string;
-            /** Data */
+            /**
+             * Data
+             * @description The groups.
+             */
             data: components["schemas"]["Group"][];
         };
-        /** GroupMember */
+        /**
+         * GroupMember
+         * @description A face in a group.
+         */
         GroupMember: {
-            /** Face Id */
+            /**
+             * Face Id
+             * @description The face's id.
+             */
             face_id: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias, or null when it has been deleted.
+             */
             alias?: string | null;
             /**
              * Reachable
+             * @description Whether you can still read this face. A face that was deleted, unpublished or unshared stays in the group, marked false.
              * @default true
              */
             reachable?: boolean;
-            /** Unreachable Reason */
+            /**
+             * Unreachable Reason
+             * @description Why not, when `reachable` is false: `deleted` or `unpublished_or_unshared`.
+             */
             unreachable_reason?: string | null;
         };
-        /** GroupMembersResponse */
+        /**
+         * GroupMembersResponse
+         * @description A group's faces.
+         */
         GroupMembersResponse: {
             /**
              * Object
+             * @description Always `list`.
              * @default list
              */
             object?: string;
-            /** Data */
+            /**
+             * Data
+             * @description The group's faces.
+             */
             data: components["schemas"]["GroupMember"][];
         };
-        /** HTTPValidationError */
+        /**
+         * HTTPValidationError
+         * @description The request did not validate.
+         */
         HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
+            /** @description What was wrong: each problem as `<where>: <what>`, joined by `; `. */
+            detail?: string;
         };
-        /** InvoiceItem */
+        /**
+         * InvoiceItem
+         * @description An invoice or receipt.
+         */
         InvoiceItem: {
-            /** Id */
+            /**
+             * Id
+             * @description The invoice's id.
+             */
             id: string;
-            /** Date */
+            /**
+             * Date
+             * @description The date, in UTC.
+             */
             date: string;
-            /** Amount Usd */
+            /**
+             * Amount Usd
+             * @description The amount, in USD.
+             */
             amount_usd: number;
-            /** Status */
+            /**
+             * Status
+             * @description `paid`, `open`, `void`, `uncollectible` or `draft`.
+             */
             status: string;
-            /** Type */
+            /**
+             * Type
+             * @description `topup` or `subscription`.
+             */
             type: string;
-            /** Receipt Url */
+            /**
+             * Receipt Url
+             * @description A link to the receipt or the invoice's PDF.
+             */
             receipt_url: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description What it was for.
+             */
             description: string | null;
         };
         /**
          * LLMCostRow
-         * @description One row in the GET /v1/billing/llm-costs response.
+         * @description A model's price as charged, and your use of it.
          */
         LLMCostRow: {
-            /** Llm Model */
+            /**
+             * Llm Model
+             * @description The model's id.
+             */
             llm_model: string;
-            /** Lab */
+            /**
+             * Lab
+             * @description The lab that made the model.
+             */
             lab?: string | null;
-            /** Input Cost Per Million */
+            /**
+             * Input Cost Per Million
+             * @description The price per million input tokens, in USD, as charged.
+             */
             input_cost_per_million: number;
-            /** Output Cost Per Million */
+            /**
+             * Output Cost Per Million
+             * @description The price per million output tokens, in USD, as charged.
+             */
             output_cost_per_million: number;
-            /** Billing Unit */
+            /**
+             * Billing Unit
+             * @description Null for a model priced per token; `per_hour` for one priced by time.
+             */
             billing_unit?: string | null;
-            /** Unit Cost Usd */
+            /**
+             * Unit Cost Usd
+             * @description For a model not priced per token: its price per unit, as charged.
+             */
             unit_cost_usd?: number | null;
-            /** Billing Applies To */
+            /**
+             * Billing Applies To
+             * @description Which tokens the price applies to: `input`, `output` or `both`; null for both.
+             */
             billing_applies_to?: string | null;
-            /** User Input Tokens */
+            /**
+             * User Input Tokens
+             * @description Your input tokens on this model, all time.
+             */
             user_input_tokens: number;
-            /** User Output Tokens */
+            /**
+             * User Output Tokens
+             * @description Your output tokens on this model, all time.
+             */
             user_output_tokens: number;
-            /** User Total Cost Usd */
+            /**
+             * User Total Cost Usd
+             * @description What you have spent on this model, in USD, all time.
+             */
             user_total_cost_usd: number;
-            /** User Request Count */
+            /**
+             * User Request Count
+             * @description How many requests you have made to this model, all time.
+             */
             user_request_count: number;
         };
-        /** LockFaceRequest */
+        /**
+         * LockFaceRequest
+         * @description Lock or unlock.
+         */
         LockFaceRequest: {
-            /** Read Only */
+            /**
+             * Read Only
+             * @description True to lock the face, false to unlock it.
+             */
             read_only: boolean;
         };
-        /** LockFaceResponse */
+        /**
+         * LockFaceResponse
+         * @description Whether the face is locked now.
+         */
         LockFaceResponse: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
-            /** Read Only */
+            /**
+             * Read Only
+             * @description Whether it is locked now.
+             */
             read_only: boolean;
             /**
              * Affected
+             * @description Every face whose lock was set by this call.
              * @default []
              */
             affected?: string[];
         };
-        /** LoginRequest */
+        /**
+         * LoginRequest
+         * @description The account and its password.
+         */
         LoginRequest: {
             /**
              * Login
@@ -3964,73 +5225,174 @@ export interface components {
              * @description Deprecated alias of `login` (an email or a username). Send `login`.
              */
             email?: string | null;
-            /** Password */
+            /**
+             * Password
+             * @description The account's password.
+             */
             password: string;
         };
+        /**
+         * LoginResponse
+         * @description The session token.
+         */
         LoginResponse: {
-            [key: string]: unknown;
+            /**
+             * Token
+             * @description The session token: send it as `Authorization: Bearer <token>`.
+             */
+            token: string;
+            /**
+             * User Id
+             * @description The account's id.
+             */
+            user_id: string;
         };
+        /**
+         * MeResponse
+         * @description The signed-in account.
+         */
         MeResponse: {
-            [key: string]: unknown;
+            /**
+             * User Id
+             * @description The account's id.
+             */
+            user_id: string;
+            /**
+             * Username
+             * @description The account's username.
+             */
+            username: string;
+            /**
+             * Email
+             * @description The account's email.
+             */
+            email: string | null;
+            /**
+             * Name
+             * @description The account's display name.
+             */
+            name: string | null;
         };
-        /** MediumListResponse */
+        /**
+         * MediumListResponse
+         * @description The media.
+         */
         MediumListResponse: {
             /**
              * Object
+             * @description Always `list`.
              * @default list
              */
             object?: string;
-            /** Data */
+            /**
+             * Data
+             * @description The media.
+             */
             data: components["schemas"]["MediumObject"][];
         };
-        /** MediumObject */
+        /**
+         * MediumObject
+         * @description A medium: a kind of writing.
+         */
         MediumObject: {
             /**
              * Object
+             * @description Always `medium`.
              * @default medium
              */
             object?: string;
-            /** Name */
+            /**
+             * Name
+             * @description The medium's name, as you send it in `medium`.
+             */
             name: string;
-            /** Description */
+            /**
+             * Description
+             * @description What it covers.
+             */
             description: string;
-            /** Subcategories */
+            /**
+             * Subcategories
+             * @description Kinds of writing it includes.
+             */
             subcategories: string[];
         };
         /**
          * ModelStatsEntry
-         * @description Per-model stats: compile quota + chat billing usage + last sync timestamp.
+         * @description A face's compile and chat usage.
          */
         ModelStatsEntry: {
-            /** Compile Tokens Used */
+            /**
+             * Compile Tokens Used
+             * @description Source tokens compiled into this face in the current month.
+             */
             compile_tokens_used: number;
-            /** Compile Tokens Synced */
+            /**
+             * Compile Tokens Synced
+             * @description Source tokens compiled into this face in all.
+             */
             compile_tokens_synced: number;
-            /** Compile Quota Reset At */
+            /**
+             * Compile Quota Reset At
+             * @description When the monthly compile allowance resets, or null.
+             */
             compile_quota_reset_at: string | null;
-            /** Last Synced At */
+            /**
+             * Last Synced At
+             * @description When this face last finished a compile, or null if never.
+             */
             last_synced_at: string | null;
-            /** Chat Input Tokens */
+            /**
+             * Chat Input Tokens
+             * @description Input tokens of chat with this face, all time.
+             */
             chat_input_tokens: number;
-            /** Chat Output Tokens */
+            /**
+             * Chat Output Tokens
+             * @description Output tokens of chat with this face, all time.
+             */
             chat_output_tokens: number;
-            /** Chat Total Cost Usd */
+            /**
+             * Chat Total Cost Usd
+             * @description What chat with this face has cost, in USD, all time.
+             */
             chat_total_cost_usd: number;
-            /** Component Counts */
+            /**
+             * Component Counts
+             * @description How much the face holds: one count per kind of knowledge, in a fixed order. New kinds are added at the end.
+             */
             component_counts?: number[] | null;
-            /** Compiled */
+            /**
+             * Compiled
+             * @description True once a compile has added knowledge to the face. The field to read for whether a face has compiled anything.
+             */
             compiled?: boolean | null;
-            /** Avatar Status */
+            /**
+             * Avatar Status
+             * @description With `include=avatar`: `none`, `current`, or `stale` when the face has changed since its avatar was drawn.
+             */
             avatar_status?: string | null;
-            /** Avatar Version */
+            /**
+             * Avatar Version
+             * @description With `include=avatar`: the current avatar's version, for a URL that never changes (`.../avatar?v=<version>`).
+             */
             avatar_version?: number | null;
-            /** Avatar Uploaded */
+            /**
+             * Avatar Uploaded
+             * @description With `include=avatar`: whether the owner uploaded a picture for the face.
+             */
             avatar_uploaded?: boolean | null;
-            /** Usage */
+            /**
+             * Usage
+             * @description With `include=usage`: `{users_30d, tokens_30d}`, other accounts' use of the face over 30 days.
+             */
             usage?: {
                 [key: string]: number;
             } | null;
-            /** Updated At */
+            /**
+             * Updated At
+             * @description When the face last changed in any way a card shows: renamed, published, locked, compiled, or given a new avatar. Pass it as `since` to fetch only what changed.
+             */
             updated_at?: string | null;
             /**
              * Styles
@@ -4047,175 +5409,388 @@ export interface components {
         OpenAIDecisionAnswer: {
             /**
              * Type
+             * @description The question's type, or `refusal` when it has no usable answer.
              * @enum {string}
              */
             type: "predicate" | "choice" | "score" | "refusal";
-            /** Name */
+            /**
+             * Name
+             * @description The question's name.
+             */
             name: string;
-            /** Probability */
+            /**
+             * Probability
+             * @description For a yes-or-no question: the probability of yes, 0 to 1.
+             */
             probability?: number | null;
-            /** Choice */
+            /**
+             * Choice
+             * @description For `choice`: the option picked.
+             */
             choice?: string | null;
-            /** Score */
+            /**
+             * Score
+             * @description For `score`: the level picked.
+             */
             score?: number | null;
-            /** Confidence */
+            /**
+             * Confidence
+             * @description For `choice` and `score`: the probability of the pick, 0 to 1.
+             */
             confidence?: number | null;
-            /** Probabilities */
+            /**
+             * Probabilities
+             * @description For `choice` and `score`: each option's or level's probability.
+             */
             probabilities?: components["schemas"]["OpenAIDecisionProbability"][] | null;
-            /** Refusal */
+            /**
+             * Refusal
+             * @description For `refusal`: why there is no answer.
+             */
             refusal?: string | null;
         };
-        /** OpenAIDecisionProbability */
+        /**
+         * OpenAIDecisionProbability
+         * @description One option's or level's probability.
+         */
         OpenAIDecisionProbability: {
-            /** Value */
+            /**
+             * Value
+             * @description The option's value, or the level's index.
+             */
             value: string | number;
-            /** Label */
+            /**
+             * Label
+             * @description The level's label, for a score.
+             */
             label?: string | null;
-            /** Probability */
+            /**
+             * Probability
+             * @description Its probability, 0 to 1.
+             */
             probability: number;
         };
         /**
          * OpenAIDecisionsResponse
-         * @description OpenAI's Decisions response, at POST /v1/decisions: the answers, in the order the
-         *     questions were asked, and the usage. `gpt-6-luna` answers also carry `id` and OpenAI's full `usage` (`input_tokens_details`
-         *     with `cached_tokens` and `cache_write_tokens`, `output_tokens_details`, `total_tokens`).
+         * @description The answers, in the order the questions were asked, and the tokens counted, in OpenAI's
+         *     Decisions format.
          */
         OpenAIDecisionsResponse: {
-            /** Id */
+            /**
+             * Id
+             * @description The response's id, where the decision model gives one.
+             */
             id?: string | null;
             /**
              * Object
+             * @description Always `decision`.
              * @default decision
              * @constant
              */
             object?: "decision";
-            /** Model */
+            /**
+             * Model
+             * @description The model, as sent.
+             */
             model: string;
-            /** Answers */
+            /**
+             * Answers
+             * @description The answers, in the order the questions were asked.
+             */
             answers?: components["schemas"]["OpenAIDecisionAnswer"][];
+            /** @description The tokens counted. */
             usage: components["schemas"]["DecisionUsage"];
-            /** Answered By */
+            /**
+             * Answered By
+             * @description The decision model that answered.
+             */
             answered_by?: string | null;
-            /** Fallback */
+            /**
+             * Fallback
+             * @description Present when the decision model that answered is not the one asked for: `{requested, answered_by}`.
+             */
             fallback?: {
                 [key: string]: string;
             } | null;
         };
-        /** PaymentMethodItem */
+        /**
+         * PaymentMethodItem
+         * @description A saved card.
+         */
         PaymentMethodItem: {
-            /** Id */
+            /**
+             * Id
+             * @description The card's id.
+             */
             id: string;
-            /** Brand */
+            /**
+             * Brand
+             * @description The card's brand, e.g. `visa`.
+             */
             brand: string | null;
-            /** Last4 */
+            /**
+             * Last4
+             * @description The card number's last 4 digits.
+             */
             last4: string | null;
-            /** Exp Month */
+            /**
+             * Exp Month
+             * @description The expiry month.
+             */
             exp_month: number | null;
-            /** Exp Year */
+            /**
+             * Exp Year
+             * @description The expiry year.
+             */
             exp_year: number | null;
-            /** Is Default */
+            /**
+             * Is Default
+             * @description Whether this is the default card.
+             */
             is_default: boolean;
         };
-        /** PaymentMethodsResponse */
+        /**
+         * PaymentMethodsResponse
+         * @description The saved cards and which is the default.
+         */
         PaymentMethodsResponse: {
-            /** Default Payment Method */
+            /**
+             * Default Payment Method
+             * @description The default card's id, or null when no card is saved.
+             */
             default_payment_method: string | null;
-            /** Payment Methods */
+            /**
+             * Payment Methods
+             * @description The saved cards.
+             */
             payment_methods: components["schemas"]["PaymentMethodItem"][];
         };
-        /** PlanChangeResponse */
+        /**
+         * PlanChangeResponse
+         * @description The plan before and after the change.
+         */
         PlanChangeResponse: {
-            /** Plan */
+            /**
+             * Plan
+             * @description The plan now.
+             */
             plan: string;
-            /** Previous Plan */
+            /**
+             * Previous Plan
+             * @description The plan before.
+             */
             previous_plan: string;
-            /** Status */
+            /**
+             * Status
+             * @description The subscription's status.
+             */
             status: string;
         };
-        /** PublishFaceRequest */
+        /**
+         * PublishFaceRequest
+         * @description Publish or unpublish.
+         */
         PublishFaceRequest: {
-            /** Published */
+            /**
+             * Published
+             * @description True to publish the face, false to unpublish it.
+             */
             published: boolean;
         };
-        /** PublishFaceResponse */
+        /**
+         * PublishFaceResponse
+         * @description Whether the face is published now, and how others address it.
+         */
         PublishFaceResponse: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
-            /** Published */
+            /**
+             * Published
+             * @description Whether it is published now.
+             */
             published: boolean;
-            /** Handle */
+            /**
+             * Handle
+             * @description How every account addresses it, `<owner>:<alias>`, when published; else null.
+             */
             handle?: string | null;
         };
-        /** PurgeResponse */
+        /**
+         * PurgeResponse
+         * @description What was deleted.
+         */
         PurgeResponse: {
-            /** Deleted */
+            /**
+             * Deleted
+             * @description True: the style was deleted.
+             */
             deleted: boolean;
-            /** Self Face */
+            /**
+             * Self Face
+             * @description The face, by alias.
+             */
             self_face: string;
-            /** Versions Deleted */
+            /**
+             * Versions Deleted
+             * @description How many style versions were deleted.
+             */
             versions_deleted: number;
-            /** Build Jobs Deleted */
+            /**
+             * Build Jobs Deleted
+             * @description How many builds were deleted.
+             */
             build_jobs_deleted: number;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium deleted, or null when every style was.
+             */
             medium?: string | null;
             /**
              * Scoped
+             * @description True when one medium was deleted and the face's other styles remain.
              * @default false
              */
             scoped?: boolean;
         };
-        /** ReactivateSubscriptionResponse */
+        /**
+         * ReactivateSubscriptionResponse
+         * @description The subscription, renewing again.
+         */
         ReactivateSubscriptionResponse: {
-            /** Cancel At Period End */
+            /**
+             * Cancel At Period End
+             * @description False: the subscription renews again.
+             */
             cancel_at_period_end: boolean;
-            /** Current Period End */
+            /**
+             * Current Period End
+             * @description When it next renews.
+             */
             current_period_end: string | null;
         };
-        /** RegisterEmailRequest */
+        /**
+         * RegisterEmailRequest
+         * @description A new account.
+         */
         RegisterEmailRequest: {
-            /** Name */
+            /**
+             * Name
+             * @description A display name; defaults to the username.
+             */
             name?: string | null;
-            /** Email */
+            /**
+             * Email
+             * @description The account's email. Must not be in use.
+             */
             email: string;
-            /** Password */
+            /**
+             * Password
+             * @description The account's password.
+             */
             password: string;
-            /** Username */
+            /**
+             * Username
+             * @description The account's username: public, it is the owner in every face handle, and it can't be changed later.
+             */
             username: string;
-            /** Source */
+            /**
+             * Source
+             * @description Where the sign-up came from, e.g. `cli`.
+             */
             source?: string | null;
         };
+        /**
+         * RegisterResponse
+         * @description The new account's session token.
+         */
         RegisterResponse: {
-            [key: string]: unknown;
+            /**
+             * Token
+             * @description The session token: send it as `Authorization: Bearer <token>`.
+             */
+            token: string;
+            /**
+             * User Id
+             * @description The new account's id.
+             */
+            user_id: string;
+            /**
+             * Activation Required
+             * @description Whether the credit account still needs its first purchase of credits before paid requests succeed.
+             * @default true
+             */
+            activation_required?: boolean;
+            /**
+             * Activation Checkout Url
+             * @description The payment page for that first purchase, when there is one.
+             */
+            activation_checkout_url?: string | null;
         };
         /**
          * ReplaceFaceGroupsRequest
-         * @description Request body for ``PUT /v1/faces/{alias}/groups``: set-replace semantics.
+         * @description Every group the face should belong to.
          */
         ReplaceFaceGroupsRequest: {
-            /** Group Ids */
+            /**
+             * Group Ids
+             * @description Every group the face should belong to, by id. `[]` removes it from all.
+             */
             group_ids: string[];
         };
-        /** ResetPasswordRequest */
+        /**
+         * ResetPasswordRequest
+         * @description The reset token and the new password.
+         */
         ResetPasswordRequest: {
-            /** Token */
+            /**
+             * Token
+             * @description The token from the password-reset email.
+             */
             token: string;
-            /** New Password */
+            /**
+             * New Password
+             * @description The new password, up to 64 characters.
+             */
             new_password: string;
         };
-        /** RevertResponse */
+        /**
+         * RevertResponse
+         * @description The style reverted, and the versions before and after.
+         */
         RevertResponse: {
-            /** Self Face */
+            /**
+             * Self Face
+             * @description The face, by alias.
+             */
             self_face: string;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium whose style was reverted.
+             */
             medium?: string | null;
-            /** From Version */
+            /**
+             * From Version
+             * @description The version that was active.
+             */
             from_version: number;
-            /** To Version */
+            /**
+             * To Version
+             * @description The version active now.
+             */
             to_version: number;
         };
-        /** RunList */
+        /**
+         * RunList
+         * @description Benchmark runs.
+         */
         RunList: {
-            /** Runs */
+            /**
+             * Runs
+             * @description The runs, newest first.
+             */
             runs: components["schemas"]["RunStatus"][];
         };
         /**
@@ -4265,66 +5840,129 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** RunStatus */
+        /**
+         * RunStatus
+         * @description A benchmark run's status.
+         */
         RunStatus: {
-            /** Run Id */
+            /**
+             * Run Id
+             * @description The run's id.
+             */
             run_id: string;
-            /** Self Face */
+            /**
+             * Self Face
+             * @description The face benchmarked, by alias.
+             */
             self_face: string;
             /**
              * Status
              * @description One of queued, running, done or failed.
              */
             status: string;
-            /** Model */
+            /**
+             * Model
+             * @description The model the face answered with.
+             */
             model: string;
-            /** Reference Model */
+            /**
+             * Reference Model
+             * @description The model it was compared with.
+             */
             reference_model: string;
-            /** Progress */
+            /**
+             * Progress
+             * @description How far the run has got.
+             */
             progress?: {
                 [key: string]: unknown;
             } | null;
-            /** Result */
+            /**
+             * Result
+             * @description When done: a summary of the result. The full result is at `.../results`.
+             */
             result?: {
                 [key: string]: unknown;
             } | null;
-            /** Error */
+            /**
+             * Error
+             * @description When failed: what went wrong.
+             */
             error?: string | null;
-            /** Created At */
+            /**
+             * Created At
+             * @description When the run started.
+             */
             created_at?: string | null;
         };
-        /** SetTagsRequest */
+        /**
+         * SetTagsRequest
+         * @description Tags.
+         */
         SetTagsRequest: {
-            /** Tags */
+            /**
+             * Tags
+             * @description The tags: lowercase, 1 to 64 characters each, starting with a letter or digit, using `a-z 0-9: - _.`.
+             */
             tags: string[];
         };
-        /** SetThreadMessagesRequest */
+        /**
+         * SetThreadMessagesRequest
+         * @description The messages the thread should hold.
+         */
         SetThreadMessagesRequest: {
-            /** Messages */
+            /**
+             * Messages
+             * @description Every message the thread should hold, in order.
+             */
             messages: components["schemas"]["ThreadMessageInput"][];
         };
-        /** ShareFaceRequest */
+        /**
+         * ShareFaceRequest
+         * @description Every account to share the face with.
+         */
         ShareFaceRequest: {
-            /** Shared With */
+            /**
+             * Shared With
+             * @description Every account the face should be shared with, each a username or an email. An account left out loses access; `[]` stops sharing.
+             */
             shared_with: string[];
         };
-        /** ShareFaceResponse */
+        /**
+         * ShareFaceResponse
+         * @description Who the face is shared with now.
+         */
         ShareFaceResponse: {
-            /** Alias */
+            /**
+             * Alias
+             * @description The face, by alias.
+             */
             alias: string;
-            /** Shared With */
+            /**
+             * Shared With
+             * @description The accounts it is shared with now, by username.
+             */
             shared_with: string[];
-            /** Handle */
+            /**
+             * Handle
+             * @description How those accounts address it: `<owner>:<alias>`.
+             */
             handle?: string | null;
         };
         /**
          * SourceRef
-         * @description One thread or document to build from, with the MEDIUM of writing it contains.
+         * @description One thread or document to build from, and the medium of writing it holds.
          */
         SourceRef: {
-            /** Id */
+            /**
+             * Id
+             * @description The thread's or document's id.
+             */
             id: string;
-            /** Medium */
+            /**
+             * Medium
+             * @description What the source is (one of `GET /v1/media`). Omit to use the medium the source already declares; a source that declares none is refused.
+             */
             medium?: string | null;
             /**
              * Source Type
@@ -4333,192 +5971,339 @@ export interface components {
              */
             source_type?: string;
         };
-        /** StandardResponse[Dict[str, str]] */
+        /**
+         * StandardResponse[Dict[str, str]]
+         * @description The response: `success`, and the result in `data`.
+         */
         StandardResponse_Dict_str__str__: {
-            /** Success */
+            /**
+             * Success
+             * @description True when the request succeeded.
+             */
             success: boolean;
             /**
              * Messages
+             * @description Notes about the request.
              * @default []
              */
             messages?: string[] | null;
-            /** Data */
+            /**
+             * Data
+             * @description The result.
+             */
             data?: {
                 [key: string]: string;
             } | null;
-            /** Error */
+            /**
+             * Error
+             * @description What went wrong, when it did.
+             */
             error?: string | components["schemas"]["DetailedError"] | null;
-            /** Meta */
+            /**
+             * Meta
+             * @description More about the response, where there is more.
+             */
             meta?: {
                 [key: string]: unknown;
             } | null;
         };
-        /** StandardResponse[LoginResponse] */
+        /**
+         * StandardResponse[LoginResponse]
+         * @description The response: `success`, and the result in `data`.
+         */
         StandardResponse_LoginResponse_: {
-            /** Success */
+            /**
+             * Success
+             * @description True when the request succeeded.
+             */
             success: boolean;
             /**
              * Messages
+             * @description Notes about the request.
              * @default []
              */
             messages?: string[] | null;
+            /** @description The result. */
             data?: components["schemas"]["LoginResponse"] | null;
-            /** Error */
+            /**
+             * Error
+             * @description What went wrong, when it did.
+             */
             error?: string | components["schemas"]["DetailedError"] | null;
-            /** Meta */
+            /**
+             * Meta
+             * @description More about the response, where there is more.
+             */
             meta?: {
                 [key: string]: unknown;
             } | null;
         };
-        /** StandardResponse[MeResponse] */
+        /**
+         * StandardResponse[MeResponse]
+         * @description The response: `success`, and the result in `data`.
+         */
         StandardResponse_MeResponse_: {
-            /** Success */
+            /**
+             * Success
+             * @description True when the request succeeded.
+             */
             success: boolean;
             /**
              * Messages
+             * @description Notes about the request.
              * @default []
              */
             messages?: string[] | null;
+            /** @description The result. */
             data?: components["schemas"]["MeResponse"] | null;
-            /** Error */
+            /**
+             * Error
+             * @description What went wrong, when it did.
+             */
             error?: string | components["schemas"]["DetailedError"] | null;
-            /** Meta */
+            /**
+             * Meta
+             * @description More about the response, where there is more.
+             */
             meta?: {
                 [key: string]: unknown;
             } | null;
         };
-        /** StandardResponse[RegisterResponse] */
+        /**
+         * StandardResponse[RegisterResponse]
+         * @description The response: `success`, and the result in `data`.
+         */
         StandardResponse_RegisterResponse_: {
-            /** Success */
+            /**
+             * Success
+             * @description True when the request succeeded.
+             */
             success: boolean;
             /**
              * Messages
+             * @description Notes about the request.
              * @default []
              */
             messages?: string[] | null;
+            /** @description The result. */
             data?: components["schemas"]["RegisterResponse"] | null;
-            /** Error */
+            /**
+             * Error
+             * @description What went wrong, when it did.
+             */
             error?: string | components["schemas"]["DetailedError"] | null;
-            /** Meta */
+            /**
+             * Meta
+             * @description More about the response, where there is more.
+             */
             meta?: {
                 [key: string]: unknown;
             } | null;
         };
-        /** SubscriptionResponse */
+        /**
+         * SubscriptionResponse
+         * @description The account's plan and subscription.
+         */
         SubscriptionResponse: {
-            /** Plan */
+            /**
+             * Plan
+             * @description The plan: `free`, `connect` or `pro`.
+             */
             plan: string;
-            /** Status */
+            /**
+             * Status
+             * @description The subscription's status, e.g. `active` or `past_due`.
+             */
             status: string;
-            /** Face Count */
+            /**
+             * Face Count
+             * @description How many faces you have.
+             */
             face_count: number;
-            /** Face Limit */
+            /**
+             * Face Limit
+             * @description The most faces the plan allows, or null for no limit.
+             */
             face_limit: number | null;
-            /** Current Period End */
+            /**
+             * Current Period End
+             * @description When the current period ends: the renewal date.
+             */
             current_period_end: string | null;
-            /** Is Active */
+            /**
+             * Is Active
+             * @description Whether the subscription is in effect.
+             */
             is_active: boolean;
             /**
              * Cancel At Period End
+             * @description True when it is cancelled and ends at `current_period_end`.
              * @default false
              */
             cancel_at_period_end?: boolean;
-            /** Allowances */
+            /**
+             * Allowances
+             * @description The plan's allowances, each `{limit, used, remaining, resets_at}`. Null on the free plan, which pays as it goes.
+             */
             allowances?: {
                 [key: string]: {
                     [key: string]: unknown;
                 };
             } | null;
-            /** Rates */
+            /**
+             * Rates
+             * @description The pay-as-you-go prices, per million tokens.
+             */
             rates?: {
                 [key: string]: unknown;
             } | null;
         };
         /**
          * SupportedModelListResponse
-         * @description OpenAI-compatible list of supported LLMs.
+         * @description The models.
          */
         SupportedModelListResponse: {
             /**
              * Object
+             * @description Always `list`.
              * @default list
              */
             object?: string;
-            /** Data */
+            /**
+             * Data
+             * @description The models.
+             */
             data: components["schemas"]["SupportedModelObject"][];
         };
         /**
          * SupportedModelObject
-         * @description A supported underlying LLM with pricing.
+         * @description A model you can call, and its prices as charged.
          */
         SupportedModelObject: {
-            /** Id */
+            /**
+             * Id
+             * @description The model's id, as you name it in `model`.
+             */
             id: string;
             /**
              * Object
+             * @description Always `model`.
              * @default model
              */
             object?: string;
-            /** Provider */
+            /**
+             * Provider
+             * @description The lab that made the model.
+             */
             provider: string;
             /**
              * Owned By
+             * @description The lab that made the model (the same as `provider`).
              * @default
              */
             owned_by?: string;
             /**
              * Endpoint
+             * @description The main route that serves the model.
              * @default /v1/chat/completions
              */
             endpoint?: string;
-            /** Endpoints */
+            /**
+             * Endpoints
+             * @description Every route that serves the model.
+             */
             endpoints?: string[];
             /**
              * Kind
+             * @description What the model is for: `upstream` (a maestro, written after a face), `chat`, `decision`, `compile` or `image`.
              * @default chat
              */
             kind?: string;
             /**
              * Layer
+             * @description `upstream` for the maestros, which steer a face, and `downstream` for the models that write the answer. A call to `@<owner>~<face>:maestro-1/<model>` pays for both.
              * @default downstream
              */
             layer?: string;
-            /** Steering */
+            /**
+             * Steering
+             * @description A maestro's price for steering a face over a downstream model: its routes, input price per million tokens, fixed price per call and what its tokens count. Null for other models.
+             */
             steering?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Codex Eligible
+             * @description True when, on the Connect plan with a linked ChatGPT account, the model runs on that account at no charge through `POST /v1/responses`.
              * @default false
              */
             codex_eligible?: boolean;
-            /** Input Cost Per Million Tokens */
+            /**
+             * Input Cost Per Million Tokens
+             * @description The price per million input tokens, in USD, as charged.
+             */
             input_cost_per_million_tokens?: number | null;
-            /** Cached Input Cost Per Million Tokens */
+            /**
+             * Cached Input Cost Per Million Tokens
+             * @description The price per million input tokens read from the prompt cache, for models that cache. Null otherwise.
+             */
             cached_input_cost_per_million_tokens?: number | null;
-            /** Cache Write Cost Per Million Tokens */
+            /**
+             * Cache Write Cost Per Million Tokens
+             * @description The price per million input tokens written to the prompt cache, for models that cache. Null otherwise.
+             */
             cache_write_cost_per_million_tokens?: number | null;
-            /** Output Cost Per Million Tokens */
+            /**
+             * Output Cost Per Million Tokens
+             * @description The price per million output tokens, in USD, as charged.
+             */
             output_cost_per_million_tokens?: number | null;
-            /** Billing Unit */
+            /**
+             * Billing Unit
+             * @description Null for a model priced per token; `per_hour` for one priced by time.
+             */
             billing_unit?: string | null;
-            /** Unit Cost Usd */
+            /**
+             * Unit Cost Usd
+             * @description For a model not priced per token: its price per unit.
+             */
             unit_cost_usd?: number | null;
-            /** Billing Applies To */
+            /**
+             * Billing Applies To
+             * @description Which tokens the price applies to: `input`, `output` or `both`; null for both.
+             */
             billing_applies_to?: string | null;
-            /** Added Tokens Per Request */
+            /**
+             * Added Tokens Per Request
+             * @description Tokens added to every request's input count before it is priced. Null for most models.
+             */
             added_tokens_per_request?: number | null;
-            /** Token Basis */
+            /**
+             * Token Basis
+             * @description What the listed price counts: `source` (the text compiled, each time it compiles), `processed` (every token a run processed for you), or null for the request's own tokens.
+             */
             token_basis?: string | null;
-            /** Included Tokens Per Month */
+            /**
+             * Included Tokens Per Month
+             * @description Tokens each plan includes per month before the listed price applies, by plan. Null when no plan includes any.
+             */
             included_tokens_per_month?: {
                 [key: string]: number;
             } | null;
-            /** Rush Input Cost Per Million Tokens */
+            /**
+             * Rush Input Cost Per Million Tokens
+             * @description The compile model's rush price per million source tokens. Null for every other model.
+             */
             rush_input_cost_per_million_tokens?: number | null;
-            /** Max Input Tokens */
+            /**
+             * Max Input Tokens
+             * @description The most input the model takes, in tokens, where known.
+             */
             max_input_tokens?: number | null;
-            /** Max Request Tokens With Face */
+            /**
+             * Max Request Tokens With Face
+             * @description The most a request to a face on this model may carry, in tokens. Null for models that are not chat models.
+             */
             max_request_tokens_with_face?: number | null;
         };
         /**
@@ -4529,58 +6314,96 @@ export interface components {
         SystemOneAnswer: {
             /**
              * Type
+             * @description The question's type: `noul`, `choice` or `score`.
              * @enum {string}
              */
             type: "noul" | "choice" | "score";
-            /** Noul */
+            /**
+             * Noul
+             * @description For `noul`: the probability of yes, 0 to 1.
+             */
             noul?: number | null;
-            /** Choice */
+            /**
+             * Choice
+             * @description For `choice`: the option picked.
+             */
             choice?: string | null;
-            /** Score */
+            /**
+             * Score
+             * @description For `score`: the level picked.
+             */
             score?: number | null;
-            /** Confidence */
+            /**
+             * Confidence
+             * @description For `choice` and `score`: the probability of the pick, 0 to 1.
+             */
             confidence?: number | null;
-            /** Probabilities */
+            /**
+             * Probabilities
+             * @description For `choice` and `score`: each option's or level's probability.
+             */
             probabilities?: {
                 [key: string]: number;
             } | null;
         };
         /**
          * SystemOneResponse
-         * @description TypeSafe Jev's System One response, at POST /v1/systemone: the answers, keyed by
-         *     question id, and the usage.
+         * @description The answers, keyed by question id, and the tokens counted, in the System One format.
          */
         SystemOneResponse: {
-            /** Model */
+            /**
+             * Model
+             * @description The model, as sent.
+             */
             model: string;
-            /** Answers */
+            /**
+             * Answers
+             * @description The answers, keyed by question id.
+             */
             answers?: {
                 [key: string]: components["schemas"]["SystemOneAnswer"];
             };
+            /** @description The tokens counted. */
             usage: components["schemas"]["DecisionUsage"];
-            /** Answered By */
+            /**
+             * Answered By
+             * @description The decision model that answered.
+             */
             answered_by?: string | null;
-            /** Fallback */
+            /**
+             * Fallback
+             * @description Present when the decision model that answered is not the one asked for: `{requested, answered_by}`.
+             */
             fallback?: {
                 [key: string]: string;
             } | null;
         };
-        /** TagsResponse */
+        /**
+         * TagsResponse
+         * @description Tags.
+         */
         TagsResponse: {
-            /** Tags */
+            /**
+             * Tags
+             * @description The tags, lowercase.
+             */
             tags: string[];
         };
         /**
          * ThreadMessageInput
-         * @description One message being written into a thread.
+         * @description One message to write into a thread.
          */
         ThreadMessageInput: {
             /**
              * Role
+             * @description `user` for the person's words, `assistant` for the other side.
              * @enum {string}
              */
             role: "user" | "assistant";
-            /** Content */
+            /**
+             * Content
+             * @description The message text.
+             */
             content: string;
             /**
              * Name
@@ -4588,28 +6411,53 @@ export interface components {
              */
             name?: string | null;
         };
-        /** TopupRequest */
+        /**
+         * TopupRequest
+         * @description How much to add, and which card to charge.
+         */
         TopupRequest: {
-            /** Amount Usd */
+            /**
+             * Amount Usd
+             * @description The amount to add, in USD: at least 1.00, in whole cents.
+             */
             amount_usd: number;
             /**
              * Allow Duplicate
+             * @description Allow a second top-up of the same amount shortly after the first. Without it, one is refused (409) as a likely double click.
              * @default false
              */
             allow_duplicate?: boolean;
-            /** Payment Method Id */
+            /**
+             * Payment Method Id
+             * @description A saved card to charge, from `GET /v1/billing/payment-methods`. Omit to charge the default.
+             */
             payment_method_id?: string | null;
         };
-        /** TopupResponse */
+        /**
+         * TopupResponse
+         * @description The balance after the top-up.
+         */
         TopupResponse: {
-            /** Success */
+            /**
+             * Success
+             * @description True when the top-up went through.
+             */
             success: boolean;
-            /** New Balance Usd */
+            /**
+             * New Balance Usd
+             * @description The balance after it, in USD.
+             */
             new_balance_usd: number;
-            /** Frozen */
+            /**
+             * Frozen
+             * @description Whether the account is still frozen.
+             */
             frozen: boolean;
         };
-        /** UpdateAPIKeyRequest */
+        /**
+         * UpdateAPIKeyRequest
+         * @description The API key's fields to change: a field left out or null is unchanged.
+         */
         UpdateAPIKeyRequest: {
             /**
              * Name
@@ -4623,109 +6471,194 @@ export interface components {
             budget_usd?: number | null;
             /**
              * Reset Spent
+             * @description Set what the key has spent back to 0.
              * @default false
              */
             reset_spent?: boolean;
-            /** Allowed Face Ids */
+            /**
+             * Allowed Face Ids
+             * @description Replace the faces this key may use, by alias. Null leaves them unchanged.
+             */
             allowed_face_ids?: string[] | null;
-            /** Allowed Llm Models */
+            /**
+             * Allowed Llm Models
+             * @description Replace the models this key may call. Null leaves them unchanged.
+             */
             allowed_llm_models?: string[] | null;
             /**
              * Clear Face Allowlist
+             * @description Let the key use all your faces again.
              * @default false
              */
             clear_face_allowlist?: boolean;
             /**
              * Clear Llm Allowlist
+             * @description Let the key call every model again.
              * @default false
              */
             clear_llm_allowlist?: boolean;
             /**
              * Clear Budget
+             * @description Remove the key's spend cap.
              * @default false
              */
             clear_budget?: boolean;
         };
         /**
          * UpdateFaceRequest
-         * @description Request to update a face.
+         * @description The face's fields to change: a field left out or null is unchanged.
          */
         UpdateFaceRequest: {
-            /** Name */
+            /**
+             * Name
+             * @description A new display name.
+             */
             name?: string | null;
-            /** Specialty */
+            /**
+             * Specialty
+             * @description What the face is known for; "" clears it.
+             */
             specialty?: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description A new description; "" clears it.
+             */
             description?: string | null;
-            /** Basic Facts */
+            /**
+             * Basic Facts
+             * @description New basic facts.
+             */
             basic_facts?: {
                 [key: string]: unknown;
             } | null;
-            /** Formula */
+            /**
+             * Formula
+             * @description A new formula, for a composite face.
+             */
             formula?: string | null;
-            /** Profile Addendum */
+            /**
+             * Profile Addendum
+             * @description New text added after the profile; "" clears it.
+             */
             profile_addendum?: string | null;
         };
         /**
          * UpdateGroupRequest
-         * @description Update request for group metadata.
+         * @description The group's fields to change: a field left out or null is unchanged.
          */
         UpdateGroupRequest: {
-            /** Name */
+            /**
+             * Name
+             * @description A new name.
+             */
             name?: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description A new description; "" clears it.
+             */
             description?: string | null;
-            /** Protocol */
+            /**
+             * Protocol
+             * @description A new protocol; "" clears it.
+             */
             protocol?: string | null;
         };
-        /** UpdateMeRequest */
+        /**
+         * UpdateMeRequest
+         * @description The current password and the new email.
+         */
         UpdateMeRequest: {
-            /** Current Password */
+            /**
+             * Current Password
+             * @description The account's current password.
+             */
             current_password: string;
             /**
              * Username
              * @description Ignored when it equals the current username; any other value is refused, a username can't be changed.
              */
             username?: string | null;
-            /** Email */
+            /**
+             * Email
+             * @description The new email.
+             */
             email?: string | null;
         };
         /**
          * UpdateThreadRequest
-         * @description A PARTIAL update: every field is optional and only what was sent is written.
+         * @description The thread's fields to change: a field left out is unchanged.
          */
         UpdateThreadRequest: {
-            /** Label */
+            /**
+             * Label
+             * @description A new label.
+             */
             label?: string | null;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium the thread should be read as (one of `GET /v1/media`); null clears it, so the medium its messages declared applies.
+             */
             medium?: string | null;
         };
-        /** UploadDocumentResult */
+        /**
+         * UploadDocumentResult
+         * @description The document created from the upload.
+         */
         UploadDocumentResult: {
             /**
              * Rush Premium Usd
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Document Id */
+            /**
+             * Document Id
+             * @description The document's id.
+             */
             document_id: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Label */
+            /**
+             * Label
+             * @description The source's label.
+             */
             label: string;
-            /** Source */
+            /**
+             * Source
+             * @description How the source was created: `compile_upload` for an uploaded file, `compile_interview` for an interview, `compile_import` for an import, `compile_v1` for one written through the API.
+             */
             source: string;
-            /** Version */
+            /**
+             * Version
+             * @description The document's current revision. Changes when its text changes.
+             */
             version: number;
-            /** Content */
+            /**
+             * Content
+             * @description The document's text.
+             */
             content: string;
-            /** Token Count */
+            /**
+             * Token Count
+             * @description How many tokens the source holds. A preview: nothing is charged until it compiles.
+             */
             token_count: number;
-            /** Tokens Used */
+            /**
+             * Tokens Used
+             * @description Source tokens compiled on this account in the plan's current month.
+             */
             tokens_used: number;
-            /** Tokens Limit */
+            /**
+             * Tokens Limit
+             * @description The plan's monthly compile allowance, in source tokens: 0 on a plan with none (pay as you go), -1 when unlimited.
+             */
             tokens_limit: number;
-            /** Synced */
+            /**
+             * Synced
+             * @description True when the current revision has been compiled.
+             */
             synced: boolean;
             /**
              * Synced Version
@@ -4739,25 +6672,32 @@ export interface components {
             synced_at?: string | null;
             /**
              * Read Only
+             * @description True when the source is locked: edits to it are refused.
              * @default false
              */
             read_only?: boolean;
             /**
              * Perspective
+             * @description `first-person` when the face wrote it, `third-person` when it is about the face.
              * @default first-person
              */
             perspective?: string;
             /**
              * Created At
              * Format: date-time
+             * @description When it was created.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When it was last changed.
              */
             updated_at: string;
-            /** Medium */
+            /**
+             * Medium
+             * @description What the document is, as declared, or null when nothing was.
+             */
             medium?: string | null;
             /**
              * Warnings
@@ -4766,41 +6706,65 @@ export interface components {
             warnings?: {
                 [key: string]: unknown;
             }[];
-            /** Stall Reason */
+            /**
+             * Stall Reason
+             * @description Why a compile stopped, when it did; null while it is healthy.
+             */
             stall_reason?: string | null;
-            /** Error Code */
+            /**
+             * Error Code
+             * @description Why a failed compile cannot succeed as it stands, as a code: `nothing_extracted` when nothing usable was found in the text. Null otherwise.
+             */
             error_code?: string | null;
             /**
              * Finishing
+             * @description True while the compile is running or will be retried without you doing anything. False once it is done, out of attempts, or paused.
              * @default false
              */
             finishing?: boolean;
-            /** Current Counts */
+            /**
+             * Current Counts
+             * @description How much the face holds as this compile runs: one count per kind of knowledge, in the same fixed order as a face's `component_counts`.
+             */
             current_counts?: number[] | null;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
-            /** Word Count */
+            /**
+             * Word Count
+             * @description Documents: the text's length in words, counted as the minimum-length rule counts it.
+             */
             word_count?: number | null;
-            /** Compile Min Words */
+            /**
+             * Compile Min Words
+             * @description Documents: the fewest words a document needs to compile, or null when there is no minimum.
+             */
             compile_min_words?: number | null;
-            /** Style */
+            /**
+             * Style
+             * @description When this source was last read by a style build, and as what: `{captured_at, medium, job_id}`. Null when no build has read it.
+             */
             style?: {
                 [key: string]: unknown;
             } | null;
             /**
              * Type
+             * @description Always `document`.
              * @default document
              */
             type?: string;
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -4823,7 +6787,7 @@ export interface components {
         };
         /**
          * UploadThreadResult
-         * @description Result of a `type=thread` transcript upload.
+         * @description The thread created from the upload, and what in the file did not become a message.
          */
         UploadThreadResult: {
             /**
@@ -4831,21 +6795,45 @@ export interface components {
              * @description While this compile is queued for its scheduled start: what a rush would cost you now, in USD, paid from credit (the difference from the standard rate when your plan covers the compile, the whole rush price when it is paid as you go). Null once it has started, when it is already a rush, or when there is no scheduled start.
              */
             rush_premium_usd?: number | null;
-            /** Thread Id */
+            /**
+             * Thread Id
+             * @description The thread's id.
+             */
             thread_id: string;
-            /** Label */
+            /**
+             * Label
+             * @description The source's label.
+             */
             label: string;
-            /** Alias */
+            /**
+             * Alias
+             * @description The face's alias.
+             */
             alias: string;
-            /** Source */
+            /**
+             * Source
+             * @description How the source was created: `compile_upload` for an uploaded file, `compile_interview` for an interview, `compile_import` for an import, `compile_v1` for one written through the API.
+             */
             source: string;
-            /** Messages */
+            /**
+             * Messages
+             * @description The thread's messages, in order.
+             */
             messages: components["schemas"]["CompileMessageObject"][];
-            /** Message Count */
+            /**
+             * Message Count
+             * @description How many messages the thread holds.
+             */
             message_count: number;
-            /** Messages Archived */
+            /**
+             * Messages Archived
+             * @description How many messages the last compile read; 0 when never compiled.
+             */
             messages_archived: number;
-            /** Synced */
+            /**
+             * Synced
+             * @description True when every message has been compiled.
+             */
             synced: boolean;
             /**
              * Synced At
@@ -4863,61 +6851,96 @@ export interface components {
              * @description The revision the compile read. Lower than `version` means the messages have changed since. Null with a non-null `synced_at` means the thread was compiled before this was recorded: unknown, not stale.
              */
             synced_version?: number | null;
-            /** Token Count */
+            /**
+             * Token Count
+             * @description How many tokens the messages hold. A preview: nothing is charged until it compiles.
+             */
             token_count: number;
-            /** Tokens Used */
+            /**
+             * Tokens Used
+             * @description Source tokens compiled on this account in the plan's current month.
+             */
             tokens_used: number;
-            /** Tokens Limit */
+            /**
+             * Tokens Limit
+             * @description The plan's monthly compile allowance, in source tokens: 0 on a plan with none (pay as you go), -1 when unlimited.
+             */
             tokens_limit: number;
-            /** Interviewer Billing Source */
+            /**
+             * Interviewer Billing Source
+             * @description How the interviewer would be paid next: `oauth` or `credits`.
+             */
             interviewer_billing_source?: string | null;
             /**
              * Read Only
+             * @description True when the source is locked: edits to it are refused.
              * @default false
              */
             read_only?: boolean;
             /**
              * Created At
              * Format: date-time
+             * @description When it was created.
              */
             created_at: string;
             /**
              * Updated At
              * Format: date-time
+             * @description When it was last changed.
              */
             updated_at: string;
-            /** Corpus Medium */
+            /**
+             * Corpus Medium
+             * @description Bulk uploads only: the medium the upload's own messages declared, e.g. `email`. Null for any other thread. `unknown` when nothing declared one: set `medium` instead.
+             */
             corpus_medium?: string | null;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium you set for the thread, or null for none (then `corpus_medium` applies).
+             */
             medium?: string | null;
-            /** Stall Reason */
+            /**
+             * Stall Reason
+             * @description Why a compile stopped, when it did; null while it is healthy.
+             */
             stall_reason?: string | null;
             /**
              * Finishing
+             * @description True while the compile is running or will be retried without you doing anything. False once it is done, out of attempts, or paused.
              * @default false
              */
             finishing?: boolean;
-            /** Current Counts */
+            /**
+             * Current Counts
+             * @description How much the face holds as this compile runs: one count per kind of knowledge, in the same fixed order as a face's `component_counts`.
+             */
             current_counts?: number[] | null;
             /**
              * Compilable
+             * @description Whether this source can be compiled at all. `POST.../make` refuses one that cannot, for the reason in `compile_blocked_reason`.
              * @default true
              */
             compilable?: boolean;
-            /** Compile Blocked Reason */
+            /**
+             * Compile Blocked Reason
+             * @description Why the source cannot be compiled, as a code, when `compilable` is false: `empty` (a document with no text), `no_medium` (a document that has not said what it is), `no_user_messages` (a thread with nothing the person wrote) or `corpus_room` (a bulk corpus upload). More codes may be added. Null when it can be compiled.
+             */
             compile_blocked_reason?: string | null;
             /**
              * Type
+             * @description Always `thread`.
              * @default thread
              */
             type?: string;
             /**
              * Warning Count
+             * @description How many problems were found in the file.
              * @default 0
              */
             warning_count?: number;
             /**
              * Warnings
+             * @description What did not become a message, each with a `code` (e.g. `unattributed_lines`, `face_speaker_not_found`) and a message. The list may be capped; `warning_count` is exact.
              * @default []
              */
             warnings?: {
@@ -4925,8 +6948,8 @@ export interface components {
             }[];
             /**
              * Status
-             * @description One of `not_compiled`, `transcribing`, `queued`, `compiling`, `compiled`,
-             *     `paused`, `failed`.
+             * @description One of `not_compiled`, `queued`, `compiling`, `compiled`, `paused` or `failed`.
+             *     `transcribing` appears only on an older upload still being prepared.
              */
             readonly status: string;
             /**
@@ -4949,73 +6972,128 @@ export interface components {
         };
         /**
          * UsageQueryResponse
-         * @description Response for GET /v1/billing/usage grouped query.
+         * @description Usage, one row per group, and the totals.
          */
         UsageQueryResponse: {
-            /** Rows */
+            /**
+             * Rows
+             * @description One row per group.
+             */
             rows: components["schemas"]["UsageRow"][];
+            /** @description The totals over every row. */
             totals: components["schemas"]["UsageRow"];
         };
         /**
          * UsageRow
-         * @description One row in a usage GROUP BY result.
+         * @description Usage for one group.
          */
         UsageRow: {
-            /** Group Key */
+            /**
+             * Group Key
+             * @description The value this row groups by: an id, a model, an alias or a date.
+             */
             group_key: string;
-            /** Group Label */
+            /**
+             * Group Label
+             * @description A readable label for it.
+             */
             group_label: string;
-            /** Input Tokens */
+            /**
+             * Input Tokens
+             * @description Input tokens; null when the row's requests were not priced by token.
+             */
             input_tokens: number | null;
-            /** Output Tokens */
+            /**
+             * Output Tokens
+             * @description Output tokens; null when the row's requests were not priced by token.
+             */
             output_tokens: number | null;
-            /** Total Cost Usd */
+            /**
+             * Total Cost Usd
+             * @description What you were charged, in USD.
+             */
             total_cost_usd: number;
-            /** Request Count */
+            /**
+             * Request Count
+             * @description How many requests.
+             */
             request_count: number;
         };
         /**
          * UserCard
-         * @description One account, as a followers/following row renders it.
+         * @description An account, as a list of accounts shows it.
          */
         UserCard: {
             /**
              * Object
+             * @description Always `user`.
              * @default user
              */
             object?: string;
-            /** Username */
+            /**
+             * Username
+             * @description The account's username.
+             */
             username: string;
-            /** Name */
+            /**
+             * Name
+             * @description Its display name, or null.
+             */
             name?: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description Its description, or null.
+             */
             description?: string | null;
-            /** Created */
+            /**
+             * Created
+             * @description When it joined, in Unix seconds.
+             */
             created?: number | null;
-            /** Is Following */
+            /**
+             * Is Following
+             * @description Whether you follow it. Null on your own row.
+             */
             is_following?: boolean | null;
         };
         /**
          * UserDetail
-         * @description One account, enough to title a page.
+         * @description An account's public profile.
          */
         UserDetail: {
             /**
              * Object
+             * @description Always `user`.
              * @default user
              */
             object?: string;
-            /** Username */
+            /**
+             * Username
+             * @description The account's username.
+             */
             username: string;
-            /** Name */
+            /**
+             * Name
+             * @description Its display name, or null.
+             */
             name?: string | null;
-            /** Description */
+            /**
+             * Description
+             * @description Its description, or null.
+             */
             description?: string | null;
-            /** Created */
+            /**
+             * Created
+             * @description When it joined, in Unix seconds.
+             */
             created?: number | null;
-            /** Is Following */
+            /**
+             * Is Following
+             * @description Whether you follow it. Null when it is your own account.
+             */
             is_following?: boolean | null;
             /**
+             * @description How many accounts it follows and how many follow it.
              * @default {
              *       "following": 0
              *     }
@@ -5024,121 +7102,176 @@ export interface components {
         };
         /**
          * UserListResponse
-         * @description A page of accounts, plus the subject's counts for the page header.
+         * @description A page of accounts, and the counts of the account whose list it is.
          */
         UserListResponse: {
             /**
              * Object
+             * @description Always `list`.
              * @default list
              */
             object?: string;
-            /** Data */
+            /**
+             * Data
+             * @description The accounts on this page.
+             */
             data: components["schemas"]["UserCard"][];
             /**
+             * @description The counts of the account whose list this is.
              * @default {
              *       "following": 0
              *     }
              */
             counts?: components["schemas"]["FollowCounts"];
-            /** Next Cursor */
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` for the next page; absent on the last one.
+             */
             next_cursor?: string | null;
             /**
              * Has More
+             * @description Whether there is another page.
              * @default false
              */
             has_more?: boolean;
         };
-        /** UserPreferencesPatchRequest */
+        /**
+         * UserPreferencesPatchRequest
+         * @description The preferences to change: a field left out is unchanged.
+         */
         UserPreferencesPatchRequest: {
-            /** Api Fallback */
+            /**
+             * Api Fallback
+             * @description When a linked ChatGPT account cannot serve a request, pay for it from credits instead of refusing it.
+             */
             api_fallback?: boolean | null;
-            /** Auto Style */
+            /**
+             * Auto Style
+             * @description `on`, `off`, or `default` (back to the plan's default).
+             */
             auto_style?: string | null;
-            /** Auto Style Thresholds */
+            /**
+             * Auto Style Thresholds
+             * @description Per medium, how many words of new writing start an automatic style build. A null value resets that medium to its default.
+             */
             auto_style_thresholds?: {
                 [key: string]: number | null;
             } | null;
         };
-        /** UserPreferencesResponse */
+        /**
+         * UserPreferencesResponse
+         * @description The account's preferences.
+         */
         UserPreferencesResponse: {
-            /** Api Fallback */
+            /**
+             * Api Fallback
+             * @description When a linked ChatGPT account cannot serve a request, pay for it from credits instead of refusing it.
+             */
             api_fallback: boolean;
             /**
              * Auto Style
+             * @description Whether style builds run automatically for this account: the setting, or the plan's default when it is not set.
              * @default false
              */
             auto_style?: boolean;
-            /** Auto Style Setting */
+            /**
+             * Auto Style Setting
+             * @description What is set: `on`, `off`, or null for the plan's default.
+             */
             auto_style_setting?: string | null;
             /**
              * Auto Style Thresholds
+             * @description For each medium, how many words of new writing start an automatic style build.
              * @default {}
              */
             auto_style_thresholds?: {
                 [key: string]: number;
             };
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
-        };
-        /** VersionInfo */
+        /**
+         * VersionInfo
+         * @description One kept style version.
+         */
         VersionInfo: {
-            /** Version */
+            /**
+             * Version
+             * @description The version's number, counted per medium.
+             */
             version: number;
-            /** Medium */
+            /**
+             * Medium
+             * @description The medium the style is for. Null for one built before media were recorded.
+             */
             medium?: string | null;
-            /** Active */
+            /**
+             * Active
+             * @description Whether this is the active style for its medium.
+             */
             active: boolean;
             /**
              * Can Revert
+             * @description Whether `POST /v1/style/versions/revert` would succeed for this medium now.
              * @default false
              */
             can_revert?: boolean;
-            /** Model */
+            /**
+             * Model
+             * @description The model the style was built with.
+             */
             model?: string | null;
-            /** Created At */
+            /**
+             * Created At
+             * @description When it was built.
+             */
             created_at?: string | null;
-            /** Sources Printed */
+            /**
+             * Sources Printed
+             * @description How many sources the build read, or null when not recorded.
+             */
             sources_printed?: number | null;
-            /** Job Id */
+            /**
+             * Job Id
+             * @description The build that made it.
+             */
             job_id?: string | null;
         };
-        /** VersionsResponse */
+        /**
+         * VersionsResponse
+         * @description A face's kept style versions.
+         */
         VersionsResponse: {
-            /** Self Face */
+            /**
+             * Self Face
+             * @description The face, by alias.
+             */
             self_face: string;
-            /** Versions */
+            /**
+             * Versions
+             * @description The kept versions: per medium, the active one and the one before it.
+             */
             versions: components["schemas"]["VersionInfo"][];
         };
         /**
          * DecisionQuestion
-         * @description One question. `criteria` by type, as Jev takes it:
-         *     noul   optional {"true":.., "false":..};
-         *     choice {option: description or null}, 2 to 255 options;
-         *     score  [level descriptions] in order, 2 to 10 levels.
+         * @description One question, in the System One format.
          */
         DecisionQuestion: {
             /**
              * Type
+             * @description `noul` (yes or no), `choice` (one of several options) or `score` (a level on a scale).
              * @enum {string}
              */
             type: "noul" | "choice" | "score";
-            /** Instructions */
+            /**
+             * Instructions
+             * @description The question, as text or structured content.
+             */
             instructions: string | {
                 [key: string]: unknown;
             } | unknown[];
             /**
              * Criteria
+             * @description By type: for `noul`, optionally `{"true":..., "false":...}`; for `choice`, `{option: description or null}` with 2 to 255 options; for `score`, the level descriptions in order, 2 to 10 levels.
              * @default null
              */
             criteria?: {
@@ -5151,119 +7284,167 @@ export interface components {
         };
         /**
          * DecisionsRequest
-         * @description The System One request, at POST /v1/systemone. `model` is
-         *     `@<owner>~<face>:maestro-1/<decision model>` (a composite `(@you~a | @you~b):maestro-1/<dm>` too), a decision
-         *     model alone (any listed by `GET /v1/models?kind=decision`), or `@<owner>~<face>:maestro-1`
-         *     (the face's cause alone, no questions). With a face, `state` is the turn the face
-         *     is responding to.
+         * @description A decision request in the System One format: the state and the questions, keyed by id.
          */
         DecisionsRequest: {
-            /** Model */
+            /**
+             * Model
+             * @description `@<owner>~<face>:maestro-1/<decision model>`, a composite of faces in its place, or a decision model alone, which the default face `@seed` steers.
+             */
             model: string;
-            /** State */
+            /**
+             * State
+             * @description The state the face is deciding in, as text or structured content.
+             */
             state: string | {
                 [key: string]: unknown;
             } | unknown[];
-            /** Questions */
+            /**
+             * Questions
+             * @description The questions, keyed by an id of your choosing; the answers come back under the same ids.
+             */
             questions?: {
                 [key: string]: components["schemas"]["DecisionQuestion"];
             };
         };
-        /** OpenAIChoiceOption */
+        /**
+         * OpenAIChoiceOption
+         * @description One option of a choice question.
+         */
         OpenAIChoiceOption: {
-            /** Value */
+            /**
+             * Value
+             * @description The option.
+             */
             value: string;
             /**
              * Description
+             * @description What choosing it means.
              * @default null
              */
             description?: string | null;
         };
         /**
          * OpenAIDecisionQuestion
-         * @description `choices` goes with a choice question and `levels` (lowest first) with a score; a yes/no
-         *     question takes neither.
+         * @description One question. `choices` goes with a choice question and `levels` (lowest first) with a
+         *     score; a yes-or-no question takes neither.
          */
         OpenAIDecisionQuestion: {
             /**
              * Type
+             * @description The kind of question: yes or no, `choice` or `score`.
              * @enum {string}
              */
             type: "predicate" | "choice" | "score";
-            /** Name */
+            /**
+             * Name
+             * @description The question's name; its answer carries the same name.
+             */
             name: string;
-            /** Instructions */
+            /**
+             * Instructions
+             * @description The question: text, or a list of `input_text` parts read in order.
+             */
             instructions: string | components["schemas"]["OpenAIInputText"][];
             /**
              * Choices
+             * @description For a `choice` question: the options.
              * @default null
              */
             choices?: components["schemas"]["OpenAIChoiceOption"][] | null;
             /**
              * Levels
+             * @description For a `score` question: the levels, lowest first.
              * @default null
              */
             levels?: components["schemas"]["OpenAIScoreLevel"][] | null;
         };
-        /** OpenAIInputMessage */
+        /**
+         * OpenAIInputMessage
+         * @description A message of the state.
+         */
         OpenAIInputMessage: {
             /**
              * Role
+             * @description Always `user`.
              * @default user
              * @constant
              */
             role?: "user";
-            /** Content */
+            /**
+             * Content
+             * @description The message: text, or a list of `input_text` parts.
+             */
             content: string | components["schemas"]["OpenAIInputText"][];
         };
-        /** OpenAIInputText */
+        /**
+         * OpenAIInputText
+         * @description A text part.
+         */
         OpenAIInputText: {
             /**
              * Type
+             * @description Always `input_text`.
              * @constant
              */
             type: "input_text";
-            /** Text */
+            /**
+             * Text
+             * @description The text.
+             */
             text: string;
         };
-        /** OpenAIScoreLevel */
+        /**
+         * OpenAIScoreLevel
+         * @description One level of a score question.
+         */
         OpenAIScoreLevel: {
-            /** Label */
+            /**
+             * Label
+             * @description The level's label.
+             */
             label: string;
             /**
              * Description
+             * @description What the level means.
              * @default null
              */
             description?: string | null;
         };
         /**
          * OpenAIDecisionsRequest
-         * @description OpenAI's Decisions request, at POST /v1/decisions. `model` is
-         *     `@<owner>~<face>:maestro-1/<decision model>` (a composite `(@you~a | @you~b):maestro-1/<dm>` too), a decision
-         *     model alone, or `@<owner>~<face>:maestro-1` (the face's cause alone, no questions). An image anywhere
-         *     (`input_image` in `input`, in a question's `instructions` or in a tool's output) is refused
-         *     with a 422 for now, on every decision model: it is never dropped.
+         * @description A decision request in OpenAI's Decisions format: the state as `input` and an array of
+         *     `questions`. An image anywhere in it is refused with a 422.
          */
         OpenAIDecisionsRequest: {
-            /** Model */
+            /**
+             * Model
+             * @description `@<owner>~<face>:maestro-1/<decision model>`, a composite of faces in its place, or a decision model alone, which the default face `@seed` steers.
+             */
             model: string;
-            /** Input */
+            /**
+             * Input
+             * @description The state, under the name OpenAI's Decisions format uses: text, or an array of messages.
+             */
             input: string | (components["schemas"]["OpenAIInputMessage"] | {
                 [key: string]: unknown;
             })[];
-            /** Questions */
+            /**
+             * Questions
+             * @description The questions, answered in order.
+             */
             questions?: (components["schemas"]["OpenAIDecisionQuestion"] | {
                 [key: string]: unknown;
             })[];
             /**
              * Prompt Cache Key
-             * @description gpt-6-luna only: passed to OpenAI
+             * @description Only with a decision model that caches prompts (one with a cached input price in `GET /v1/models?kind=decision`): a key for requests that share a prompt, as in OpenAI's Decisions format. Refused with any other model.
              * @default null
              */
             prompt_cache_key?: string | null;
             /**
              * Prompt Cache Options
-             * @description gpt-6-luna only: passed to OpenAI
+             * @description Only with a decision model that caches prompts: cache options, as in OpenAI's Decisions format. Refused with any other model.
              * @default null
              */
             prompt_cache_options?: {
@@ -5271,24 +7452,24 @@ export interface components {
             } | null;
             /**
              * Safety Identifier
-             * @description gpt-6-luna only: passed to OpenAI
+             * @description Only with a decision model that caches prompts: an identifier for your end user, as in OpenAI's Decisions format. Refused with any other model.
              * @default null
              */
             safety_identifier?: string | null;
         };
         /**
          * ChoicesRequest
-         * @description `model` is the upstream model whose options these are: a face, or a composite of
-         *     faces, and the maestro that steers it, `@head~socrates:maestro-1` or
-         *     `(@head~socrates | @head~turing):maestro-1-fast` (operators | & - ^). After a `/`, only the decoder `choices`: on /v1/choices our model generates
-         *     the answer, and the reply's `model` echoes the string as sent. A call with no face
-         *     (`maestro-1`, `maestro-1-fast`, either with `/choices`) runs as `@seed` and echoes it. `view`, `version` and a bare face as `model` are removed (422).
+         * @description The face, the state and the question to propose options for.
          */
         ChoicesRequest: {
-            /** Model */
+            /**
+             * Model
+             * @description `@<owner>~<face>:maestro-1` (or `maestro-1-fast`), or a composite of faces in place of the face, e.g. `(@you~a | @you~b):maestro-1`.
+             */
             model: string;
             /**
              * State
+             * @description The state: the text content you ask a virtual model to consider. It can be the same context you give a typical chat or decision model: messages, tool calls, structured prompts, retrieved document chunks, and so on. Up to 3,000 tokens here. It goes in `state` on /v1/choices and /v1/systemone, and in `input` on /v1/decisions (the field name of OpenAI's Decisions format, the only exception). A virtual model never reads a causal state itself: send its text (`GET /v1/states/{state_id}/items?format=context`) as the state.
              * @default null
              */
             state?: string | {
@@ -5296,6 +7477,7 @@ export interface components {
             } | unknown[] | null;
             /**
              * Instructions
+             * @description The question the options answer. Leave it out to get the question the face would ask.
              * @default null
              */
             instructions?: string | {
@@ -5303,11 +7485,13 @@ export interface components {
             } | unknown[] | null;
             /**
              * Max Choices
+             * @description The most options to return, 1 to 32 (default 8). The face may propose fewer.
              * @default 8
              */
             max_choices?: number;
             /**
              * Hint
+             * @description Not accepted: options you already have go in `state` or the question (422).
              * @default null
              */
             hint?: {
@@ -5315,6 +7499,551 @@ export interface components {
                     [key: string]: unknown;
                 } | unknown[] | null;
             } | null;
+        };
+        /**
+         * CreateStateRequest
+         * @description A new state's name and description, both optional.
+         */
+        CreateStateRequest: {
+            /** @description A name for finding the state again; null or "" is none. */
+            name?: string | null;
+            /** @description What the state is about, searched with its name; null or "" is none. */
+            description?: string | null;
+        };
+        /**
+         * UpdateStateRequest
+         * @description The fields to change: a field left out is unchanged.
+         */
+        UpdateStateRequest: {
+            /** @description A name for finding the state again; null or "" is none. */
+            name?: string | null;
+            /** @description What the state is about, searched with its name; null or "" is none. */
+            description?: string | null;
+        };
+        /**
+         * ForkStateRequest
+         * @description Where to copy up to, and the copy's name and description.
+         */
+        ForkStateRequest: {
+            /** @description The history item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. It must be the last item of the write it belongs to: a 422 names that item otherwise. */
+            at?: string;
+            /** @description The copy's name; defaults to the original's. */
+            name?: string | null;
+            /** @description The copy's description; defaults to the original's. */
+            description?: string | null;
+        };
+        /**
+         * State
+         * @description A state.
+         */
+        State: {
+            /**
+             * @description Always `state`.
+             * @constant
+             */
+            object?: "state";
+            /** @description The state's id. */
+            id?: string;
+            /** @description Its name, or null. */
+            name?: string | null;
+            /** @description Its description, or null. */
+            description?: string | null;
+            /** @description Present on a fork: the state it was copied from (`id`) and the history item it was copied up to (`at`, null for everything). */
+            forked_from?: {
+                /** @description The original state's id. */
+                id?: string;
+                /** @description The history item copied up to, or null for everything. */
+                at?: string | null;
+            };
+            /** @description `open`. A closed or expired state is not returned: it is a 404. */
+            status?: string;
+            /**
+             * Format: date-time
+             * @description When it was opened.
+             */
+            created_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was last used.
+             */
+            last_used_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it expires: its items are deleted then.
+             */
+            expires_at?: string | null;
+            /** @description Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`) and, with `query`, the closest ones (`matches`). */
+            graph?: Record<string, never>;
+            /** @description Present when `log` was read: a page of entries, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`). */
+            log?: Record<string, never>;
+            /** @description Present when `synopsis` was read: the next goal to work on (`next`), what blocks it (`frontier`), what can be worked on now (`ready`, `groups`) and who holds what (`claims`). */
+            synopsis?: Record<string, never>;
+            /** @description Present with `format=input`, in place of the parts: what a virtual model would read for them. On the `text` route, `text` (the graph, then the log) and `log_dropped` (how many log entries were left out to fit, null without the log). On the `chat` route, `messages` (the `<premises>` block as one developer message, then the log as messages) and `frame` (the lines added to the system message). */
+            input?: Record<string, never>;
+            /** @description One line: whether the goals are open, and how many premises are verified. */
+            summary?: string;
+        };
+        /**
+         * ForkedState
+         * @description The new state, and how many history items were copied into it.
+         */
+        ForkedState: components["schemas"]["State"] & {
+            /** @description How many history items the copy holds. */
+            copied?: number;
+        };
+        /**
+         * StateList
+         * @description A page of states.
+         */
+        StateList: {
+            /**
+             * @description Always `list`.
+             * @constant
+             */
+            object?: "list";
+            /** @description The states on this page. */
+            data?: components["schemas"]["State"][];
+            /** @description The first id on this page, or null when it is empty. */
+            first_id?: string | null;
+            /** @description The last id on this page: pass it as `after` for the next page. */
+            last_id?: string | null;
+            /** @description Whether there is another page. */
+            has_more?: boolean;
+        };
+        /**
+         * StateClosed
+         * @description A closed state.
+         */
+        StateClosed: {
+            /** @description The state's id. */
+            id?: string;
+            /**
+             * @description Always `state.deleted`.
+             * @constant
+             */
+            object?: "state.deleted";
+            /**
+             * @description Always true.
+             * @constant
+             */
+            deleted?: true;
+        };
+        /**
+         * StateHistory
+         * @description A page of a state's history, and its premises in force now.
+         */
+        StateHistory: {
+            /**
+             * @description Always `list`.
+             * @constant
+             */
+            object?: "list";
+            /** @description The history items on this page, each with its `id` (what a fork's `at` and the synopsis' `since` take) and its `type`. */
+            data?: Record<string, never>[];
+            /** @description The first id on this page, or null when it is empty. */
+            first_id?: string | null;
+            /** @description The last id on this page: pass it as `after` for the next page. */
+            last_id?: string | null;
+            /** @description Whether there is another page. */
+            has_more?: boolean;
+            /** @description Every premise in force now, each key's latest reading, with its effective `status` (`stated`, `verified`, `assumed`, `unresolved` or `invalidated`); when something it depends on is invalidated, also the status the agent set (`asserted_status`) and the first item to blame (`because`). */
+            premises?: Record<string, never>[];
+        };
+        /**
+         * StateSynopsis
+         * @description What to do next in a state.
+         */
+        StateSynopsis: {
+            /** @description The state's id. */
+            id?: string;
+            /** @description The first goal premise not yet achieved whose goal premises under it all are, or null when there is none. */
+            next?: unknown;
+            /** @description What blocks `next`, each with its action (test, decide, ask, expand or reopen), ordered by path weight. */
+            frontier?: Record<string, never>[];
+            /** @description The history items written after `since`; null without it. */
+            changed?: Record<string, never>[] | null;
+            /** @description The support tree under each goal premise. A goal set invalidated is shown, and nothing under it is offered as work. */
+            outline?: unknown;
+            /** @description `next`, `frontier` and `changed` as text, in under 1,500 characters. */
+            text?: string;
+        };
+        /**
+         * PremiseItem
+         * @description A premise: a node of the state's proof, under at most one parent.
+         */
+        PremiseItem: {
+            /**
+             * @description Left out: a premise, unless the item has `content` and no `key` (a message).
+             * @constant
+             */
+            type?: "premise";
+            /** @description The premise key: plain text, 1 to 120 characters, unique in the state. */
+            key: string;
+            /** @description Its value: any JSON. */
+            value: unknown;
+            /** @description What it means, in plain words. */
+            description?: string;
+            /**
+             * @description What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (the person's word: verified by being written) or `test` (a check whose result settles it).
+             * @enum {string}
+             */
+            kind?: "goal" | "condition" | "fact" | "test";
+            /** @description A test only: the keys of the premises it checks. They never count for its truth; a change to one of them reopens the test until it is run again. */
+            reads?: string[];
+            /** @description What it was written from, by reference: ids of items of the log (nothing is copied) and free text. An id that is not in the log is a 404. */
+            context?: (string | {
+                /** @description A paraphrase, as free text. */
+                text: string;
+            })[];
+            /**
+             * @description goal or test; left out, a fact. The older name of `kind`.
+             * @enum {string}
+             */
+            role?: "goal" | "test";
+            /**
+             * @description Who set it: human, agent, tool or web.
+             * @enum {string}
+             */
+            origin?: "human" | "agent" | "tool" | "web";
+            /**
+             * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is the person's verdict, and needs `said`. (The older words still work.)
+             * @enum {string}
+             */
+            status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted" | "refuted" | "open";
+            /** @description Its parent's key: this premise is a sub-goal of it (the parent needs all its AND children). A premise has one parent. */
+            and?: string;
+            /** @description Its parent's key: this premise is a candidate for it (one proved candidate settles it). A premise has one parent. */
+            or?: string;
+            /** @description The inputs it reads: keys, each plain or weighted. A test reads them to check them, whatever they are. For any other premise a premise named here is needed too, as one more AND operand of what it needs (see `needs`); decisions and choices are only read. */
+            on?: (string | {
+                /** @description An input: a premise key, or a decision, choices or option id of this state. */
+                key: string;
+                /** @description The input's weight, 0 to 1. */
+                p?: number;
+                /** @description The id of the decision item that set `p`. */
+                decision?: string;
+                /** @description Why the edge holds. */
+                why?: string;
+            })[];
+            /** @description What it needs: one AND/OR expression over premises of this state, its children or any other (a shared fact). It is proved when the expression is, refuted when it is, whether or not its refinement is marked complete. A fact (the human's word) takes none. Every child placed under it must be named. */
+            needs?: Record<string, never> | string;
+            /** @description What it waits on: human, environment, a test's key, or none. */
+            await?: string;
+            /** @description The human's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
+            said?: string;
+            /** @description The writer, which a claim names. */
+            as?: string;
+            /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
+            p?: number;
+            /** @description The id of the decision item that set `p`. */
+            decision?: string;
+            /** @description Why the edge holds. */
+            why?: string;
+            /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
+            touches?: string[] | null;
+        };
+        /**
+         * MessageItem
+         * @description A message: the human's words or the agent's note, linked to the premises it is about.
+         */
+        MessageItem: {
+            /**
+             * @description Always `message`.
+             * @constant
+             */
+            type: "message";
+            /**
+             * @description user: the human's words; assistant: the agent's note.
+             * @default user
+             * @enum {string}
+             */
+            role?: "user" | "assistant";
+            /** @description The message: text, or a list of text parts. */
+            content: string | {
+                /**
+                 * @description The part's type: `input_text`, `output_text` or `text`.
+                 * @enum {string}
+                 */
+                type: "input_text" | "output_text" | "text";
+                /** @description The part's text. */
+                text: string;
+            }[];
+            /** @description The premise keys it is about; it is shown with them. */
+            about?: string | string[];
+            /** @description The writer, which a claim names. */
+            as?: string;
+        };
+        /**
+         * DecisionItem
+         * @description A decision the client made, written back to the state.
+         */
+        DecisionItem: {
+            /**
+             * @description Always `decision`.
+             * @constant
+             */
+            type: "decision";
+            /** @description What was decided. */
+            question: string;
+            /** @description The options it chose among. */
+            options: string[];
+            /** @description The option chosen: one of `options`. */
+            chosen?: string;
+            /** @description Each option's probability. */
+            p?: {
+                [key: string]: number;
+            };
+            /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
+            depends_on?: string[];
+            /** @description Why, in plain words. */
+            why?: string;
+            /** @description What decided it, e.g. the model string sent to /v1/decisions. */
+            model?: string;
+            /** @description True for a decision that is the client's own bookkeeping, such as a yes or no check it asks of itself. It stays in the log, and a virtual model that reads the log is never shown it. Left out, the decision is shown. */
+            gate?: boolean;
+            /** @description The writer, which a claim names. */
+            as?: string;
+        };
+        /**
+         * ChoicesItem
+         * @description Options the client was given, written back to the state.
+         */
+        ChoicesItem: {
+            /**
+             * @description Always `choices`.
+             * @constant
+             */
+            type: "choices";
+            /** @description The question the options answer. */
+            question?: string;
+            /** @description The options, each `{name, description}` or text. Each gets an id a premise's `on` or a decision's `depends_on` may name. */
+            options: (string | {
+                /** @description The option itself. */
+                name: string;
+                /** @description What choosing it means. */
+                description?: string;
+            })[];
+            /** @description The premise keys the options are for. */
+            about?: string | string[];
+            /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
+            depends_on?: string[];
+            /** @description What proposed them, e.g. the model string sent to /v1/choices. */
+            model?: string;
+            /** @description The writer, which a claim names. */
+            as?: string;
+        };
+        /**
+         * ItemBatch
+         * @description Several items, written in order and all or none: a later item may name an earlier one.
+         */
+        ItemBatch: {
+            /** @description The items, 1 to 20. */
+            items: (components["schemas"]["PremiseItem"] | components["schemas"]["MessageItem"] | components["schemas"]["DecisionItem"] | components["schemas"]["ChoicesItem"])[];
+        };
+        /**
+         * AddItemsRequest
+         * @description One item, or several as `{"items": [...]}`.
+         */
+        AddItemsRequest: components["schemas"]["PremiseItem"] | components["schemas"]["MessageItem"] | components["schemas"]["DecisionItem"] | components["schemas"]["ChoicesItem"] | components["schemas"]["ItemBatch"];
+        /**
+         * EditItemRequest
+         * @description The premise's fields to change: a field left out is unchanged.
+         */
+        EditItemRequest: {
+            /** @description A new value: any JSON. A goal's new value sets its refinement back to incomplete. */
+            value?: unknown;
+            /** @description A new key: renames it; its edges, claims and messages follow. */
+            to?: string;
+            /** @description A new key, as `to` says it: renames it. */
+            key?: string;
+            /**
+             * @description What it is: `goal` (what is wanted), `condition` (the default: what must hold), `fact` (the person's word: verified by being written) or `test` (a check whose result settles it).
+             * @enum {string}
+             */
+            kind?: "goal" | "condition" | "fact" | "test";
+            /** @description Replaces the premises a test checks. */
+            reads?: string[];
+            /** @description What it was written from, by reference: ids of items of the log (nothing is copied) and free text. An id that is not in the log is a 404. */
+            context?: (string | {
+                /** @description A paraphrase, as free text. */
+                text: string;
+            })[];
+            /** @description Whether its refinement is complete, as a flag: true, false, or null to clear it. */
+            complete?: boolean | null;
+            /**
+             * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is the person's verdict, and needs `said`. (The older words still work.)
+             * @enum {string}
+             */
+            status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted" | "refuted" | "open";
+            /** @description A new description. */
+            description?: string;
+            /** @description What it waits on: human, environment, a test's key, or none. */
+            await?: string;
+            /** @description A test's run: what it showed, a message linked to the test. */
+            evidence?: string;
+            /** @description With a test's status: the candidate it ran on. */
+            tested?: string;
+            /** @description Replaces its inputs. */
+            on?: (string | {
+                /** @description An input: a premise key, or a decision, choices or option id of this state. */
+                key: string;
+                /** @description The input's weight, 0 to 1. */
+                p?: number;
+                /** @description The id of the decision item that set `p`. */
+                decision?: string;
+                /** @description Why the edge holds. */
+                why?: string;
+            })[];
+            /** @description Replaces what it needs: the whole expression. Every child placed under it must be named. */
+            needs?: Record<string, never> | string;
+            /**
+             * @description Whether its children are enough: an AND premise marked incomplete is never proved.
+             * @enum {string|null}
+             */
+            refinement?: "complete" | "incomplete" | null;
+            /**
+             * @description Which path set the refinement; without it, it was set by hand.
+             * @enum {string}
+             */
+            refined_by?: "refine" | "choices";
+            /** @description The human's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
+            said?: string;
+            /** @description The writer, which a claim names. */
+            as?: string;
+            /**
+             * @description Switches every child of this premise to that operator at once, and clears its `needs`.
+             * @enum {string}
+             */
+            op?: "and" | "or";
+            /** @description A parent's key: moves this premise there, off the parent it had, as a sub-goal. */
+            and?: string;
+            /** @description A parent's key: moves this premise there, off the parent it had, as a candidate. */
+            or?: string;
+            /** @description A new weight for the edge from its parent (the one `and` / `or` names, or the one it has). */
+            p?: number;
+            /** @description The id of the decision item that set `p`. */
+            decision?: string;
+            /** @description Why the edge holds. */
+            why?: string;
+            /**
+             * @description goal or test; null makes it a fact.
+             * @enum {string|null}
+             */
+            role?: "goal" | "test" | null;
+            /**
+             * @description Who set it: human, agent, tool or web; null clears it.
+             * @enum {string|null}
+             */
+            origin?: "human" | "agent" | "tool" | "web" | null;
+            /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
+            touches?: string[] | null;
+        };
+        /**
+         * ClaimRequest
+         * @description The premise whose branch to claim, who claims it, and for how long.
+         */
+        ClaimRequest: {
+            /** @description The premise whose branch is claimed. */
+            key: string;
+            /** @description Who holds the claim: 1 to 100 characters. */
+            agent: string;
+            /** @description How long the claim holds, in seconds (default 1800). */
+            ttl_seconds?: number;
+        };
+        /**
+         * ReleaseRequest
+         * @description The premise whose claims to release.
+         */
+        ReleaseRequest: {
+            /** @description The premise whose claims are released. */
+            key: string;
+            /** @description Release only this agent's claims. */
+            agent?: string;
+        };
+        /**
+         * ReleaseAllRequest
+         * @description The agent whose claims to release.
+         */
+        ReleaseAllRequest: {
+            /** @description The agent whose claims are released (default: the X-Headwaters-Agent header). */
+            agent?: string;
+        };
+        /**
+         * StateReply
+         * @description What a write did: its result, the state's last line, and what it changed.
+         */
+        StateReply: {
+            /**
+             * @description Always `state.reply`.
+             * @constant
+             */
+            object?: "state.reply";
+            /** @description What the write did, in a sentence. */
+            result?: string;
+            /** @description The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), a test's `reads`, `was` (its value before, when the write changed it) and `reopened` (what the write reopened). On add, when one premise was written. */
+            reading?: Record<string, never>;
+            /** @description On add: the reading of each premise written, in order. */
+            readings?: Record<string, never>[];
+            /** @description The state's last line after the write: proved or open, the weakest link and what would prove it. */
+            summary?: string[];
+            /** @description `result` and `summary` as one text. */
+            text?: string;
+            /** @description On add: each item written, in order, as a read shows it. */
+            items?: Record<string, never>[];
+            /** @description On edit: the premise as a read shows it. */
+            item?: Record<string, never>;
+            /** @description Every status the write moved: an invalidated premise invalidates what rests on it, and setting it valid again restores them. */
+            status_changes?: Record<string, never>[];
+            /** @description What the write reopened: the premise keys that fell from proved to open because of it (a test whose `reads` premise changed, and what rests on it through `needs`), then the ids of the decisions that rested on a premise it changed. Empty when nothing. */
+            reopened?: string[];
+            /** @description Present when an `or` premise's children's `p` do not sum to 1. Never a refusal. */
+            warnings?: string[];
+            /** @description On claim: the claim, with its agent and expiry. */
+            claim?: Record<string, never>;
+            /** @description On release: the claims released. */
+            released?: string[];
+            /** @description On a refusal (with its 4xx status): why. */
+            error?: string;
+        };
+        /**
+         * StateItems
+         * @description The state's items: as text in the `format` asked for, or with `format=json` every item with its fields.
+         */
+        StateItems: {
+            /** @description `state.items` for a text format, `list` for json. */
+            object?: string;
+            /** @description The format of `text`. */
+            format?: string;
+            /** @description The items in that format. */
+            text?: string;
+            /** @description With `format=json`: every item with its fields: the premises in outline order, then decisions and choices, then messages. */
+            data?: Record<string, never>[];
+            /** @description With `format=json`: the state's last line. */
+            summary?: string[];
+            /** @description With `format=json` and `query`: each match's `key` and `score`, best first. */
+            matches?: Record<string, never>[];
+        };
+        /**
+         * AvatarUpload
+         * @description The picture to upload, as multipart form data.
+         */
+        AvatarUpload: {
+            /**
+             * File
+             * @description The picture: JPEG, PNG, WebP, GIF or BMP, up to 12 MB.
+             */
+            file: string;
+        };
+        /**
+         * SourceFileUpload
+         * @description The file to upload, as multipart form data.
+         */
+        SourceFileUpload: {
+            /**
+             * File
+             * @description The file to upload, of the `type` named.
+             */
+            file: string;
         };
     };
     responses: never;
@@ -5435,6 +8164,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. */
                 authorization?: string;
             };
             path?: never;
@@ -5466,6 +8196,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>` from sign-in, or `Bearer <API key>`. */
                 authorization?: string;
             };
             path?: never;
@@ -5497,6 +8228,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. */
                 authorization?: string;
             };
             path?: never;
@@ -5532,6 +8264,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. */
                 authorization?: string;
             };
             path?: never;
@@ -5633,9 +8366,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The connection request's id, from the address the app sent the user to. */
                 request_id: string;
             };
             cookie?: never;
@@ -5665,9 +8400,11 @@ export interface operations {
     read_request_by_user_code_v1_connections_requests_get: {
         parameters: {
             query: {
+                /** @description The code the app showed the user, e.g. `ABCD-EFGH`. */
                 user_code: string;
             };
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5699,9 +8436,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The connection request's id, from the address the app sent the user to. */
                 request_id: string;
             };
             cookie?: never;
@@ -5732,9 +8471,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The connection request's id, from the address the app sent the user to. */
                 request_id: string;
             };
             cookie?: never;
@@ -5765,6 +8506,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5796,9 +8538,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The connection's id, from `GET /v1/connections`. */
                 connection_id: string;
             };
             cookie?: never;
@@ -5829,6 +8573,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5860,6 +8605,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5891,6 +8637,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5926,6 +8673,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5956,10 +8704,13 @@ export interface operations {
     close_own_account_v1_account_delete: {
         parameters: {
             query: {
+                /** @description Your username, to confirm the close. */
                 confirm: string;
+                /** @description Cancel a subscription that would renew, as part of the close. Without it, such a subscription is a 409. */
                 cancel_subscription?: boolean;
             };
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -5991,6 +8742,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -6022,6 +8774,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -6057,9 +8810,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The API key's id. */
                 key_id: string;
             };
             cookie?: never;
@@ -6090,9 +8845,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The API key's id. */
                 key_id: string;
             };
             cookie?: never;
@@ -6130,7 +8887,7 @@ export interface operations {
                 tag?: string[] | null;
                 /** @description Filter to faces that are members of ANY of these groups (repeatable for OR / union semantics). Combines with ?tag= as: (tag1 AND tag2) ∩ (group1 OR group2). */
                 group_id?: string[] | null;
-                /** @description Optional enrichment fields to include on each face item. Repeatable or comma-separated. Recognized values: 'tags', 'groups', 'profile', 'sharing', 'avatar'. 'avatar' populates `avatar_status` and `avatar_uploaded` (`avatar_status` is one of 'none', 'current' or 'stale'), so a client can show a refresh affordance without a request per face. It is opt-in because deciding it reads the compiled-profile rows, which a bare listing does not fetch. 'sharing' populates `shared_with`, which is otherwise present but always empty on this route: it is the only way to see who a face is shared with in a listing. 'owner_follow' populates `owner_followed` (whether YOU follow each row's owner), so a wall of badges can style a Follow button per creator without fetching your whole following list first. Null on your own faces. 'owner_avatar' populates `owner_avatar`: whether the row's owner's `me` face has a REAL picture rather than the placeholder, so a badge fetches /v1/faces/{owned_by}:me/avatar only for the creators who have one and draws the placeholder locally for the rest. Unknown values are silently ignored. The face description is always included; tags, groups, and the compiled-profile fields (component_counts, compile_tokens_synced, last_synced_at) are populated only when requested here, and returned as null otherwise. */
+                /** @description Extra fields to include on each face. Repeatable or comma-separated: 'tags', 'groups', 'profile', 'sharing', 'avatar', 'owner_follow', 'owner_avatar'. 'avatar' populates `avatar_status` and `avatar_uploaded` (`avatar_status` is one of 'none', 'current' or 'stale'), so a client can show a refresh control without a request per face. 'sharing' populates `shared_with`, which is otherwise present but always empty on this route: it is the only way to see who a face is shared with in a listing. 'owner_follow' populates `owner_followed` (whether YOU follow each row's owner), so a wall of badges can style a Follow button per creator without fetching your whole following list first. Null on your own faces. 'owner_avatar' populates `owner_avatar`: whether the row's owner's `me` face has a REAL picture rather than the placeholder, so a badge fetches /v1/faces/{owned_by}:me/avatar only for the creators who have one and draws the placeholder locally for the rest. Unknown values are silently ignored. The face description is always included; tags, groups, and the compiled-profile fields (component_counts, compile_tokens_synced, last_synced_at) are populated only when requested here, and returned as null otherwise. */
                 include?: string[] | null;
                 /** @description Maximum faces to return. Pair with `cursor` to page. */
                 limit?: number;
@@ -6140,13 +8897,13 @@ export interface operations {
                 q?: string | null;
                 /** @description A task or question, in plain words. Ranks the faces by how well their `specialty` and `description` (the face's "use me for" line) fit it, best first, and gives each a `fit` from 0 to 1. It ranks and never filters, so every face that the other parameters let through comes back. Implies `sort=fit`; `order=asc` reads worst fit first. */
                 for?: string | null;
-                /** @description `created` (default, unchanged), `alias`, `relevance` (needs `q`), `usage` or `fit` (needs `for`, which sets it). Every ordering breaks ties on alias, then uid, so paging cannot skip or repeat a face. */
+                /** @description `created` (the default), `alias`, `relevance` (needs `q`), `usage` or `fit` (needs `for`, which sets it). Every ordering breaks ties on alias, then uid, so paging cannot skip or repeat a face. */
                 sort?: string;
-                /** @description Which way to read `sort`. Omit it for the field's own direction, which is what every ordering did before this existed: `created` newest first, `usage` most used first, `relevance` best match first, `alias` A to Z. So `?sort=usage&order=asc` is least-used and `?sort=alias&order=desc` is Z to A. The tiebreak is never reversed. */
+                /** @description Which way to read `sort`. Omit it for the field's own direction: `created` newest first, `usage` most used first, `relevance` best match first, `alias` A to Z. So `?sort=usage&order=asc` is least-used and `?sort=alias&order=desc` is Z to A. The tiebreak is never reversed. */
                 order?: string | null;
                 /** @description ISO-8601 timestamp. Return only faces whose `updated_at` is newer: created, renamed, published, locked, compiled, decompiled or re-avatared. Pass back the largest `updated_at` you hold to refetch only what moved. */
                 since?: string | null;
-                /** @description Also include faces published system-wide by other users. Each such item has published=true and a chat handle of <owned_by>:<alias>. Defaults to false (owned faces only; no breaking change). */
+                /** @description Also include faces published system-wide by other users. Each such item has published=true and a chat handle of <owned_by>:<alias>. Defaults to false: your own faces only. */
                 include_published?: boolean;
                 /** @description Also include faces other users have shared with you specifically, either by naming your account, or by putting the face on the roster of a workspace you actively belong to. Each such item carries `via` saying which of those applies (a face reachable both ways appears ONCE with both). Independent of include_published, which covers faces open to everyone. Defaults to false. */
                 include_shared?: boolean;
@@ -6154,12 +8911,13 @@ export interface operations {
                 from_users?: string[] | null;
                 /** @description Blocklist: exclude these owner usernames from published results (repeatable). Mutually exclusive with from_users. */
                 not_from_users?: string[] | null;
-                /** @description Filter to faces owned by these accounts (repeatable for OR / union, the same shape as ?group_id=). Case-insensitive. ANDs with every other filter: ?owner=head&q=engine&sort=usage means what it reads as. An unknown username is an empty page, not a 404: a creator with nothing published and a creator who does not exist look the same from here (GET /v1/users/{username} tells them apart). NARROWS what you can already see and never widens it, so pair it with include_published=true to read someone else's wall. */
+                /** @description Filter to faces owned by these accounts (repeatable for OR / union, the same shape as ?group_id=). Case-insensitive. ANDs with every other filter: ?owner=head&q=history&sort=usage means what it reads as. An unknown username is an empty page, not a 404: a creator with nothing published and a creator who does not exist look the same from here (GET /v1/users/{username} tells them apart). NARROWS what you can already see and never widens it, so pair it with include_published=true to read someone else's wall. */
                 owner?: string[] | null;
                 /** @description Restrict to faces owned by accounts you follow. IMPLIES include_published=true, because the faces of people you follow are reachable only as published ones; without that it would always return an empty page, which is the sort of answer a client cannot tell from a mistake of its own. Combines with ?owner= as an intersection. Following nobody returns an empty page, never the whole corpus. */
                 following?: boolean;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -6191,6 +8949,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -6226,6 +8985,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -6298,10 +9058,11 @@ export interface operations {
     diff_faces_v1_faces_diff_get: {
         parameters: {
             query: {
-                /** @description Comma-separated list of owned face usernames (min 2) */
+                /** @description Your faces to compare, by alias, comma-separated: at least two. */
                 faces: string;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -6338,9 +9099,11 @@ export interface operations {
                 include?: string[] | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6371,9 +9134,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6404,9 +9169,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6442,7 +9209,7 @@ export interface operations {
             query?: {
                 /** @description Number of neighbours (max 100) */
                 k?: number;
-                /** @description `own` (default, unchanged) searches your own faces. `published` searches the published corpus; use it with `owner` to name a query face you do not own. */
+                /** @description `own` (the default) searches your own faces. `published` searches the published corpus; use it with `owner` to name a query face you do not own. */
                 scope?: string;
                 /** @description The account that owns the QUERY face, when it is not you. The same thing as the `<owner>:<alias>` handle in the path: `/v1/faces/head:socrates/neighbors` and `/v1/faces/socrates/neighbors?owner=head` are one request. Sending both and disagreeing is a 422. This scopes the QUERY face only; `scope` decides what is searched. The resolved owner comes back as `owned_by` on the response, so a bare alias can be checked. */
                 owner?: string | null;
@@ -6452,9 +9219,11 @@ export interface operations {
                 direction?: string;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6485,9 +9254,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6525,9 +9296,11 @@ export interface operations {
                 medium?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6558,9 +9331,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6595,9 +9370,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6632,9 +9409,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6670,8 +9449,9 @@ export interface operations {
             query?: {
                 /** @description A specific version. Omit for the current one. Only applies to the generated avatar. */
                 v?: number | null;
+                /** @description `png` (the default) or `svg`. */
                 format?: string;
-                /** @description Dot grid: sm=32, md=64, lg=128 across. Coarser sizes are exact box averages of the stored grid, so they are what capture would have produced at that size. */
+                /** @description The dot grid's size: sm=32, md=64, lg=128 dots across. */
                 size?: string;
                 /** @description Render width in pixels. Defaults to 9 per dot, which is what the halftone needs to reach its darkest tone. */
                 width?: number | null;
@@ -6681,10 +9461,13 @@ export interface operations {
                 prefer?: string;
             };
             header?: {
+                /** @description An `ETag` from an earlier response: a 304 with no body when the picture has not changed. */
                 "If-None-Match"?: string | null;
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6718,9 +9501,11 @@ export interface operations {
                 seed?: number | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6751,16 +9536,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_upload_face_avatar_v1_faces__face_id__avatar_upload_put"];
+                "multipart/form-data": components["schemas"]["AvatarUpload"];
             };
         };
         responses: {
@@ -6784,20 +9571,22 @@ export interface operations {
             };
         };
     };
-    upload_face_avatar_v1_faces__face_id__avatar_upload_put_post: {
+    upload_face_avatar_v1_faces__face_id__avatar_upload_post: {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_upload_face_avatar_v1_faces__face_id__avatar_upload_put"];
+                "multipart/form-data": components["schemas"]["AvatarUpload"];
             };
         };
         responses: {
@@ -6825,9 +9614,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6859,9 +9650,11 @@ export interface operations {
                 owner?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -6893,26 +9686,30 @@ export interface operations {
             query?: {
                 /** @description What the file is: document, thread, thread_json or email_jsonl. Each line of an email_jsonl file is a JSON object with author ("self" if the face wrote it, else "other"), sender, date (ISO-8601) and the message text in plaintextBody (or htmlBody or snippet; body and text are accepted for plaintextBody), plus optional kind (the medium, e.g. "email"), subject, toRecipients, ccRecipients, id and prior_message. Any other field is refused, and an invalid line's error lists everything wrong with it. */
                 type?: string;
+                /** @description `type=document` only: `first-person` when the face wrote it, `third-person` (the default) when it is about the face. */
                 perspective?: string;
+                /** @description `type=thread` only: which speaker in the transcript is the face; everyone else is the other side of the conversation. */
                 face_speaker?: string | null;
                 /** @description Corpus uploads: messages per thread. */
                 per_thread?: number;
-                /** @description corpus uploads: all-or-nothing (422 on any invalid message) instead of the default skip-and-report */
+                /** @description Corpus uploads: all or nothing (a 422 on any invalid message) instead of the default, which skips invalid messages and reports them. */
                 strict?: boolean;
-                /** @description type=document only: what the uploaded file IS (email, essay, conversation,...) */
+                /** @description `type=document` only: what the uploaded file is (email, essay, conversation and so on). */
                 medium?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_upload_face_source_file_v1_faces__face_id__upload_post"];
+                "multipart/form-data": components["schemas"]["SourceFileUpload"];
             };
         };
         responses: {
@@ -6992,6 +9789,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7026,6 +9824,7 @@ export interface operations {
                 alias?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7062,6 +9861,7 @@ export interface operations {
                 include_uploads?: boolean;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7098,6 +9898,7 @@ export interface operations {
                 include_uploads?: boolean;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7129,6 +9930,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7164,9 +9966,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7201,9 +10005,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7238,9 +10044,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7275,9 +10083,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7308,9 +10118,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7344,9 +10156,11 @@ export interface operations {
                 status_only?: boolean;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7377,9 +10191,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7410,9 +10226,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The thread's id. */
                 thread_id: string;
             };
             cookie?: never;
@@ -7450,6 +10268,7 @@ export interface operations {
                 alias?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7481,6 +10300,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7519,9 +10339,11 @@ export interface operations {
                 status_only?: boolean;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The document's id. */
                 doc_id: string;
             };
             cookie?: never;
@@ -7552,9 +10374,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The document's id. */
                 doc_id: string;
             };
             cookie?: never;
@@ -7585,9 +10409,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The document's id. */
                 doc_id: string;
             };
             cookie?: never;
@@ -7622,9 +10448,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The document's id. */
                 doc_id: string;
             };
             cookie?: never;
@@ -7655,9 +10483,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The document's id. */
                 doc_id: string;
             };
             cookie?: never;
@@ -7688,9 +10518,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The document's id. */
                 doc_id: string;
             };
             cookie?: never;
@@ -7725,6 +10557,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7756,6 +10589,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7787,6 +10621,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7833,6 +10668,7 @@ export interface operations {
                 to_date?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7864,6 +10700,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7899,6 +10736,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7934,6 +10772,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -7965,9 +10804,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The saved card's id, from `GET /v1/billing/payment-methods`. */
                 payment_method_id: string;
             };
             cookie?: never;
@@ -7998,9 +10839,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The saved card's id, from `GET /v1/billing/payment-methods`. */
                 payment_method_id: string;
             };
             cookie?: never;
@@ -8031,6 +10874,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8087,6 +10931,7 @@ export interface operations {
                 source?: string | null;
             };
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8121,6 +10966,7 @@ export interface operations {
                 plan: string;
             };
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8152,6 +10998,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8183,6 +11030,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8214,6 +11062,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8245,6 +11094,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8276,6 +11126,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8307,6 +11158,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8338,6 +11190,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8373,6 +11226,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8404,9 +11258,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8437,9 +11293,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8470,9 +11328,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8507,9 +11367,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8540,9 +11402,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8577,10 +11441,13 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -8611,9 +11478,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8644,9 +11513,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8681,9 +11552,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
             };
             cookie?: never;
@@ -8718,9 +11591,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The group's id. */
                 group_id: string;
                 /** @description URL-encoded tag value */
                 tag: string;
@@ -8753,6 +11628,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -8784,9 +11660,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -8817,9 +11695,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -8854,9 +11734,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -8891,9 +11773,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
                 /** @description URL-encoded tag value */
                 tag: string;
@@ -8926,6 +11810,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
@@ -8960,6 +11845,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
@@ -8993,11 +11879,13 @@ export interface operations {
     list_following_v1_users__username__following_get: {
         parameters: {
             query?: {
+                /** @description How many accounts per page. */
                 limit?: number;
                 /** @description The `next_cursor` from a previous response, verbatim. */
                 cursor?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
@@ -9031,11 +11919,13 @@ export interface operations {
     list_followers_v1_users__username__followers_get: {
         parameters: {
             query?: {
+                /** @description How many accounts per page. */
                 limit?: number;
                 /** @description The `next_cursor` from a previous response, verbatim. */
                 cursor?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
@@ -9070,6 +11960,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
@@ -9104,6 +11995,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9135,6 +12027,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9170,6 +12063,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9203,6 +12097,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9234,9 +12129,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <session token>`: the token from sign-in. An API key is not accepted here. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The linked provider, as `GET /v1/oauth` names it (e.g. `openai`). */
                 provider: string;
             };
             cookie?: never;
@@ -9264,10 +12161,13 @@ export interface operations {
     list_builds_v1_style_builds_get: {
         parameters: {
             query: {
+                /** @description The face, by alias. */
                 self_face: string;
+                /** @description How many builds to return, newest first: 1 (the default) to 20. */
                 limit?: number;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9299,6 +12199,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9334,9 +12235,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The style build's `job_id`. */
                 job_id: string;
             };
             cookie?: never;
@@ -9367,9 +12270,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face, by alias. */
                 self_face: string;
             };
             cookie?: never;
@@ -9400,6 +12305,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9408,6 +12314,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The face, by alias. */
+                    self_face: string;
+                    /** @description The medium whose style to revert. Leave it out only when the face has a single style; null names a style built before media were recorded. */
+                    medium?: string | null;
+                } & {
                     [key: string]: unknown;
                 };
             };
@@ -9442,9 +12353,11 @@ export interface operations {
                 all?: boolean;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face, by alias. */
                 self_face: string;
             };
             cookie?: never;
@@ -9474,10 +12387,13 @@ export interface operations {
     list_runs_v1_benchmark_runs_get: {
         parameters: {
             query?: {
+                /** @description How many runs to return, 1 to 100. */
                 limit?: number;
+                /** @description Only the runs of this face, by alias. */
                 self_face?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9509,6 +12425,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9544,9 +12461,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The run's id. */
                 run_id: string;
             };
             cookie?: never;
@@ -9577,9 +12496,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The run's id. */
                 run_id: string;
             };
             cookie?: never;
@@ -9610,9 +12531,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The face: its alias for one of yours, or `<owner>:<alias>` for another account's. */
                 face_id: string;
             };
             cookie?: never;
@@ -9647,9 +12570,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The run's id. */
                 run_id: string;
             };
             cookie?: never;
@@ -9684,10 +12609,13 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The run's id. */
                 run_id: string;
+                /** @description The turn's number, from 1 to 10. */
                 n: number;
             };
             cookie?: never;
@@ -9722,9 +12650,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The run's id. */
                 run_id: string;
             };
             cookie?: never;
@@ -9755,9 +12685,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The run's id. */
                 run_id: string;
             };
             cookie?: never;
@@ -9788,6 +12720,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9855,6 +12788,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9922,6 +12856,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -9988,11 +12923,15 @@ export interface operations {
     list_states_v1_states_get: {
         parameters: {
             query?: {
+                /** @description How many states per page, 1 to 100. */
                 limit?: number;
+                /** @description Start after this state: the `last_id` of the page before. Any id not on your list is a 422. */
                 after?: string | null;
+                /** @description Words to search for, 1 to 200 characters and at most 10 words: every word must appear in the name or the description, in any case. States with every word in their name come first. */
                 q?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -10006,7 +12945,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateList"];
                 };
             };
             /** @description Validation Error */
@@ -10024,6 +12963,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path?: never;
@@ -10031,12 +12971,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    /** @description A name for finding the state again; null or "" is none. */
-                    name?: string | null;
-                    /** @description What the state is about, searched with its name; null or "" is none. */
-                    description?: string | null;
-                };
+                "application/json": components["schemas"]["CreateStateRequest"];
             };
         };
         responses: {
@@ -10046,7 +12981,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["State"];
                 };
             };
             /** @description Validation Error */
@@ -10062,11 +12997,36 @@ export interface operations {
     };
     get_state_v1_states__state_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Every premise in force, once, each with its context. With no part named, this is the part read. */
+                graph?: boolean;
+                /** @description Every entry of the log, in time order, a page at a time (`after`, `limit`, `order`). */
+                log?: boolean;
+                /** @description Text, 1 to 2,000 characters: the 5 premises closest to it by meaning, and what relates to them. */
+                query?: string | null;
+                /** @description A premise key, repeatable up to 40 times: those premises, and what relates to them. */
+                keys?: string[] | null;
+                /** @description Each goal, the facts, and what can be worked on now. */
+                synopsis?: boolean;
+                /** @description A log entry's id: read any graph part, or the log, as it stood after that entry. */
+                at?: string | null;
+                /** @description `json` (the default), or `input`: the exact text a virtual model would read for these parts. */
+                format?: string;
+                /** @description With `format=input`: `text` (the text routes: decisions, choices, systemone) or `chat` (the messages a chat call receives). */
+                route?: string;
+                /** @description With `log`: start after this entry's id. */
+                after?: string | null;
+                /** @description With `log`: entries per page, 1 to 100. */
+                limit?: number;
+                /** @description With `log`: `desc` (newest first, the default) or `asc`. */
+                order?: string;
+            };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
@@ -10079,7 +13039,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["State"];
                 };
             };
             /** @description Validation Error */
@@ -10097,9 +13057,11 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
@@ -10112,7 +13074,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateClosed"];
                 };
             };
             /** @description Validation Error */
@@ -10130,21 +13092,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @description A name for finding the state again; null or "" is none. */
-                    name?: string | null;
-                    /** @description What the state is about, searched with its name; null or "" is none. */
-                    description?: string | null;
-                };
+                "application/json": components["schemas"]["UpdateStateRequest"];
             };
         };
         responses: {
@@ -10154,7 +13113,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["State"];
                 };
             };
             /** @description Validation Error */
@@ -10172,23 +13131,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    /** @description The history item to copy up to and including (an id from GET /v1/states/{state_id}/history); without it, everything. */
-                    at?: string;
-                    /** @description The copy's name; defaults to the original's. */
-                    name?: string | null;
-                    /** @description The copy's description; defaults to the original's. */
-                    description?: string | null;
-                };
+                "application/json": components["schemas"]["ForkStateRequest"];
             };
         };
         responses: {
@@ -10198,7 +13152,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ForkedState"];
                 };
             };
             /** @description Validation Error */
@@ -10215,14 +13169,19 @@ export interface operations {
     state_history_v1_states__state_id__history_get: {
         parameters: {
             query?: {
+                /** @description Start after this history item: the `last_id` of the page before. One not in the history is a 422. */
                 after?: string | null;
+                /** @description How many items per page, 1 to 100. */
                 limit?: number;
+                /** @description `desc` (newest first, the default) or `asc`. */
                 order?: string;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
@@ -10235,7 +13194,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateHistory"];
                 };
             };
             /** @description Validation Error */
@@ -10252,12 +13211,15 @@ export interface operations {
     state_synopsis_v1_states__state_id__synopsis_get: {
         parameters: {
             query?: {
+                /** @description A history item id: `changed` lists what was written after it. One not in the state is a 422. */
                 since?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
@@ -10270,7 +13232,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateSynopsis"];
                 };
             };
             /** @description Validation Error */
@@ -10287,17 +13249,25 @@ export interface operations {
     get_items_v1_states__state_id__items_get: {
         parameters: {
             query?: {
+                /** @description One premise's key: read only it and its branch (or, with `up`, the path down to it). */
                 key?: string | null;
+                /** @description With `key`: how many levels of its branch to read, 0 to 50. Without it, all of them. */
                 depth?: number | null;
+                /** @description With `key`: read the path from its root down to it instead of its branch, then every message linked to it. */
                 up?: boolean;
+                /** @description Search text, 1 to 2,000 characters: read the premises that best match it by meaning, best first (within the branch when `key` is given). */
                 query?: string | null;
+                /** @description Also read alternatives that were pruned. */
                 all?: boolean;
+                /** @description `text` (the default): an outline for a person. `context`: the input state, as a model should read it. `json`: every item with its fields. `problog` or `dot`: the proof as a program or a graph. */
                 format?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
@@ -10310,7 +13280,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateItems"];
                 };
             };
             /** @description Validation Error */
@@ -10328,246 +13298,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": ({
-                    /**
-                     * @description Left out: a premise, unless the item has `content` and no `key` (a message).
-                     * @constant
-                     */
-                    type?: "premise";
-                    /** @description The premise key: plain text, 1 to 120 characters, unique in the state. */
-                    key: string;
-                    /** @description Its value: any JSON. */
-                    value: unknown;
-                    /** @description What it means, in plain words. */
-                    description?: string;
-                    /**
-                     * @description goal or test; left out, a fact.
-                     * @enum {string}
-                     */
-                    role?: "goal" | "test";
-                    /**
-                     * @description Who set it: human, agent, tool or web.
-                     * @enum {string}
-                     */
-                    origin?: "human" | "agent" | "tool" | "web";
-                    /**
-                     * @description Its status: a test's run sets verified or invalidated.
-                     * @enum {string}
-                     */
-                    status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
-                    /** @description Its parent's key: this premise is a sub-goal of it (the parent needs all its AND children). A premise has one parent. */
-                    and?: string;
-                    /** @description Its parent's key: this premise is a candidate for it (one proved candidate settles it). A premise has one parent. */
-                    or?: string;
-                    /** @description The inputs it reads (support, not a parent): keys, each plain or weighted. */
-                    on?: (string | {
-                        /** @description An input: a premise key, or a decision, choices or option id of this state. */
-                        key: string;
-                        /** @description The input's weight, 0 to 1. */
-                        p?: number;
-                        /** @description The id of the decision item that set `p`. */
-                        decision?: string;
-                        /** @description Why the edge holds. */
-                        why?: string;
-                    })[];
-                    /** @description What it waits on: human, environment, a test's key, or none. */
-                    await?: string;
-                    /** @description The human's words, stored once as a message and linked. */
-                    said?: string;
-                    /** @description The writer, which a claim names. */
-                    as?: string;
-                    /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
-                    p?: number;
-                    /** @description The id of the decision item that set `p`. */
-                    decision?: string;
-                    /** @description Why the edge holds. */
-                    why?: string;
-                    /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
-                    touches?: string[] | null;
-                } | {
-                    /** @constant */
-                    type: "message";
-                    /**
-                     * @description user: the human's words; assistant: the agent's note.
-                     * @default user
-                     * @enum {string}
-                     */
-                    role?: "user" | "assistant";
-                    /** @description The message: text, or a list of text parts. */
-                    content: string | {
-                        /** @enum {string} */
-                        type: "input_text" | "output_text" | "text";
-                        text: string;
-                    }[];
-                    /** @description The premise keys it is about; it is shown with them. */
-                    about?: string | string[];
-                    /** @description The writer, which a claim names. */
-                    as?: string;
-                } | {
-                    /** @constant */
-                    type: "decision";
-                    /** @description What was decided. */
-                    question: string;
-                    /** @description The options it chose among. */
-                    options: string[];
-                    /** @description The option chosen: one of `options`. */
-                    chosen?: string;
-                    /** @description Each option's probability. */
-                    p?: {
-                        [key: string]: number;
-                    };
-                    /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
-                    depends_on?: string[];
-                    /** @description Why, in plain words. */
-                    why?: string;
-                    /** @description What decided it, e.g. the model string sent to /v1/decisions. */
-                    model?: string;
-                    /** @description The writer, which a claim names. */
-                    as?: string;
-                } | {
-                    /** @constant */
-                    type: "choices";
-                    /** @description The question the options answer. */
-                    question?: string;
-                    /** @description The options, each `{name, description}` or text. Each gets an id a premise's `on` or a decision's `depends_on` may name. */
-                    options: (string | {
-                        name: string;
-                        description?: string;
-                    })[];
-                    /** @description The premise keys the options are for. */
-                    about?: string | string[];
-                    /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
-                    depends_on?: string[];
-                    /** @description What proposed them, e.g. the model string sent to /v1/choices. */
-                    model?: string;
-                    /** @description The writer, which a claim names. */
-                    as?: string;
-                }) | {
-                    items: ({
-                        /**
-                         * @description Left out: a premise, unless the item has `content` and no `key` (a message).
-                         * @constant
-                         */
-                        type?: "premise";
-                        /** @description The premise key: plain text, 1 to 120 characters, unique in the state. */
-                        key: string;
-                        /** @description Its value: any JSON. */
-                        value: unknown;
-                        /** @description What it means, in plain words. */
-                        description?: string;
-                        /**
-                         * @description goal or test; left out, a fact.
-                         * @enum {string}
-                         */
-                        role?: "goal" | "test";
-                        /**
-                         * @description Who set it: human, agent, tool or web.
-                         * @enum {string}
-                         */
-                        origin?: "human" | "agent" | "tool" | "web";
-                        /**
-                         * @description Its status: a test's run sets verified or invalidated.
-                         * @enum {string}
-                         */
-                        status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
-                        /** @description Its parent's key: this premise is a sub-goal of it (the parent needs all its AND children). A premise has one parent. */
-                        and?: string;
-                        /** @description Its parent's key: this premise is a candidate for it (one proved candidate settles it). A premise has one parent. */
-                        or?: string;
-                        /** @description The inputs it reads (support, not a parent): keys, each plain or weighted. */
-                        on?: (string | {
-                            /** @description An input: a premise key, or a decision, choices or option id of this state. */
-                            key: string;
-                            /** @description The input's weight, 0 to 1. */
-                            p?: number;
-                            /** @description The id of the decision item that set `p`. */
-                            decision?: string;
-                            /** @description Why the edge holds. */
-                            why?: string;
-                        })[];
-                        /** @description What it waits on: human, environment, a test's key, or none. */
-                        await?: string;
-                        /** @description The human's words, stored once as a message and linked. */
-                        said?: string;
-                        /** @description The writer, which a claim names. */
-                        as?: string;
-                        /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
-                        p?: number;
-                        /** @description The id of the decision item that set `p`. */
-                        decision?: string;
-                        /** @description Why the edge holds. */
-                        why?: string;
-                        /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
-                        touches?: string[] | null;
-                    } | {
-                        /** @constant */
-                        type: "message";
-                        /**
-                         * @description user: the human's words; assistant: the agent's note.
-                         * @default user
-                         * @enum {string}
-                         */
-                        role?: "user" | "assistant";
-                        /** @description The message: text, or a list of text parts. */
-                        content: string | {
-                            /** @enum {string} */
-                            type: "input_text" | "output_text" | "text";
-                            text: string;
-                        }[];
-                        /** @description The premise keys it is about; it is shown with them. */
-                        about?: string | string[];
-                        /** @description The writer, which a claim names. */
-                        as?: string;
-                    } | {
-                        /** @constant */
-                        type: "decision";
-                        /** @description What was decided. */
-                        question: string;
-                        /** @description The options it chose among. */
-                        options: string[];
-                        /** @description The option chosen: one of `options`. */
-                        chosen?: string;
-                        /** @description Each option's probability. */
-                        p?: {
-                            [key: string]: number;
-                        };
-                        /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
-                        depends_on?: string[];
-                        /** @description Why, in plain words. */
-                        why?: string;
-                        /** @description What decided it, e.g. the model string sent to /v1/decisions. */
-                        model?: string;
-                        /** @description The writer, which a claim names. */
-                        as?: string;
-                    } | {
-                        /** @constant */
-                        type: "choices";
-                        /** @description The question the options answer. */
-                        question?: string;
-                        /** @description The options, each `{name, description}` or text. Each gets an id a premise's `on` or a decision's `depends_on` may name. */
-                        options: (string | {
-                            name: string;
-                            description?: string;
-                        })[];
-                        /** @description The premise keys the options are for. */
-                        about?: string | string[];
-                        /** @description What it rests on: premise keys, decision, choices and option ids of this state. When one is invalidated, it is too. */
-                        depends_on?: string[];
-                        /** @description What proposed them, e.g. the model string sent to /v1/choices. */
-                        model?: string;
-                        /** @description The writer, which a claim names. */
-                        as?: string;
-                    })[];
-                };
+                "application/json": components["schemas"]["AddItemsRequest"];
             };
         };
         responses: {
@@ -10577,7 +13319,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateReply"];
                 };
             };
             /** @description Validation Error */
@@ -10594,13 +13336,17 @@ export interface operations {
     delete_item_v1_states__state_id__items__key__delete: {
         parameters: {
             query?: {
+                /** @description The writer: needed to delete inside a branch this writer claimed. */
                 as?: string | null;
             };
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
+                /** @description The premise's key, URL-encoded (a key may hold a `/`). */
                 key: string;
             };
             cookie?: never;
@@ -10613,7 +13359,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateReply"];
                 };
             };
             /** @description Validation Error */
@@ -10631,89 +13377,20 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
+                /** @description The premise's key, URL-encoded (a key may hold a `/`). */
                 key: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @description A new value: any JSON. A goal's new value sets its refinement back to incomplete. */
-                    value?: unknown;
-                    /** @description A new key: renames it; its edges, claims and messages follow. */
-                    to?: string;
-                    /**
-                     * @description Its status: a test's run sets verified or invalidated.
-                     * @enum {string}
-                     */
-                    status?: "stated" | "verified" | "assumed" | "unresolved" | "invalidated" | "chosen" | "pruned" | "retracted";
-                    /** @description A new description. */
-                    description?: string;
-                    /** @description What it waits on: human, environment, a test's key, or none. */
-                    await?: string;
-                    /** @description A test's run: what it showed, a message linked to the test. */
-                    evidence?: string;
-                    /** @description With a test's status: the candidate it ran on. */
-                    tested?: string;
-                    /** @description Replaces its inputs. */
-                    on?: (string | {
-                        /** @description An input: a premise key, or a decision, choices or option id of this state. */
-                        key: string;
-                        /** @description The input's weight, 0 to 1. */
-                        p?: number;
-                        /** @description The id of the decision item that set `p`. */
-                        decision?: string;
-                        /** @description Why the edge holds. */
-                        why?: string;
-                    })[];
-                    /**
-                     * @description Whether its children are enough: an AND premise marked incomplete is never proved.
-                     * @enum {string|null}
-                     */
-                    refinement?: "complete" | "incomplete" | null;
-                    /**
-                     * @description Which path set the refinement; without it, it was set by hand.
-                     * @enum {string}
-                     */
-                    refined_by?: "refine" | "choices";
-                    /** @description The human's words, stored once as a message and linked. */
-                    said?: string;
-                    /** @description The writer, which a claim names. */
-                    as?: string;
-                    /**
-                     * @description Switches every child of this premise to that operator at once.
-                     * @enum {string}
-                     */
-                    op?: "and" | "or";
-                    /** @description A parent's key: moves this premise there, off the parent it had, as a sub-goal. */
-                    and?: string;
-                    /** @description A parent's key: moves this premise there, off the parent it had, as a candidate. */
-                    or?: string;
-                    /** @description A new weight for the edge from its parent (the one `and` / `or` names, or the one it has). */
-                    p?: number;
-                    /** @description The id of the decision item that set `p`. */
-                    decision?: string;
-                    /** @description Why the edge holds. */
-                    why?: string;
-                    /**
-                     * @description goal or test; null makes it a fact.
-                     * @enum {string|null}
-                     */
-                    role?: "goal" | "test" | null;
-                    /**
-                     * @description Who set it: human, agent, tool or web; null clears it.
-                     * @enum {string|null}
-                     */
-                    origin?: "human" | "agent" | "tool" | "web" | null;
-                    /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
-                    touches?: string[] | null;
-                } & {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["EditItemRequest"];
             };
         };
         responses: {
@@ -10723,7 +13400,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateReply"];
                 };
             };
             /** @description Validation Error */
@@ -10741,25 +13418,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @description The premise whose branch is claimed. */
-                    key: string;
-                    /** @description Who holds the claim: 1 to 100 characters. */
-                    agent: string;
-                    /** @description How long the claim holds, in seconds (default 1800). */
-                    ttl_seconds?: number;
-                } & {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ClaimRequest"];
             };
         };
         responses: {
@@ -10769,7 +13439,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateReply"];
                 };
             };
             /** @description Validation Error */
@@ -10787,23 +13457,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** @description The premise whose claims are released. */
-                    key: string;
-                    /** @description Release only this agent's claims. */
-                    agent?: string;
-                } & {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ReleaseRequest"];
             };
         };
         responses: {
@@ -10813,7 +13478,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateReply"];
                 };
             };
             /** @description Validation Error */
@@ -10831,21 +13496,18 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
                 authorization?: string | null;
             };
             path: {
+                /** @description The state's id. */
                 state_id: string;
             };
             cookie?: never;
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    /** @description The agent whose claims are released (default: the X-Headwaters-Agent header). */
-                    agent?: string;
-                } & {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ReleaseAllRequest"];
             };
         };
         responses: {
@@ -10855,7 +13517,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["StateReply"];
                 };
             };
             /** @description Validation Error */
