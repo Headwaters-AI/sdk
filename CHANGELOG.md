@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1
+
+### 0.5.1
+
+Premises use one set of names everywhere.
+
+- **Names:** `kind` (goal, condition, fact or test) replaces `role`; writes and claims are signed with `author`; `origin` and `await` take `authority`; a test lists what it `reads`.
+- **Context:** `context` is a list of typed references and `note` is its own field.
+- **Replies:** each premise comes back as its `reading`; `status_changes` use `type`.
+- **Refine:** sends the same requests as the CLI.
+
 ## 0.5.0
 
 ### 0.5.0
