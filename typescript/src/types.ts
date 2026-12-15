@@ -154,7 +154,7 @@ export interface PremiseItemInput {
   await?: string
   /** An authority's words, stored once as a message and linked, or the id (`msg_...`) of one already in the log. */
   said?: string
-  /** Who writes: a write into a branch another has claimed is refused (409). */
+  /** Who writes: a write into a branch another is tasked on is refused (409). */
   author?: string
   /** @deprecated The older name of `author`; sent as `author`. */
   as?: string
@@ -233,7 +233,7 @@ export type ItemInput = PremiseItemInput | MessageItemInput | DecisionItemInput 
 /** A partial update of one premise: PATCH /v1/states/{id}/items/{key}. Only premises are edited. */
 export interface PremiseEdit {
   value?: unknown
-  /** A new key: its edges, claims and messages follow. */
+  /** A new key: its edges, tasks and messages follow. */
   to?: string
   /** A new key, as `to` says it. */
   key?: string
@@ -313,7 +313,7 @@ export interface PremiseItem {
   await?: string | null
   refinement?: string | null
   refined_by?: string | null
-  claimed_by?: string | null
+  tasked_to?: string | null
   tested?: string[] | string | null
   /** With op or: its candidates, and the one to try next. */
   candidates?: string[] | null
@@ -410,8 +410,8 @@ export interface StateReply {
   summary?: string[]
   /** On an add: each item written, in order: a premise as its `reading`, a record (message, decision, choices) with its id and `author`. */
   items?: Array<PremiseReading | MessageItem | DecisionItem | ChoicesItem>
-  claim?: Record<string, unknown>
-  /** On release: the claims released. */
+  task?: Record<string, unknown>
+  /** On release: the tasks released. */
   released?: string[]
   /** On add when one premise was written, and on edit: the premise as it reads now. */
   reading?: PremiseReading

@@ -1961,6 +1961,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/faces/{face_id}/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a face's identities
+         * @description The names, emails, phone numbers and handles set on a face of yours, oldest first.
+         */
+        get: operations["list_identities_v1_faces__face_id__identities_get"];
+        put?: never;
+        /**
+         * Add an identity to a face
+         * @description Say that a name, email, phone number or handle means this face of yours, so a lookup of it
+         *     finds the face. `kind` is `name`, `email`, `phone` (international form, `+` and the country
+         *     code) or `handle`. The value is stored normalized (emails, handles and names lowercased) and
+         *     returned that way. A value already set on another of your faces is a 409 naming it: a value
+         *     means one face. Setting one already on this face changes nothing.
+         */
+        post: operations["add_identity_v1_faces__face_id__identities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/faces/{face_id}/identities/{kind}/{value}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an identity
+         * @description Take a name, email, phone number or handle off a face of yours. 404 when it is not set on
+         *     it.
+         */
+        delete: operations["remove_identity_v1_faces__face_id__identities__kind___value__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find a face by identity
+         * @description Which of your faces a value means, as `@you~face`. Only your own faces and the identities
+         *     you set are searched; an empty list when none.
+         */
+        get: operations["resolve_identity_v1_identities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/states/{state_id}/things": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a state's things
+         * @description The things a state's premises name as `#handle`, each with the keys that name it, its
+         *     versions (oldest first) and the locations you can see: the shared ones and your own.
+         */
+        get: operations["list_things_v1_states__state_id__things_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/states/{state_id}/things/{handle}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a thing's version
+         * @description Record a new version of a thing. Every premise that names it and was read against an
+         *     earlier version is open again (`reopened`) until it is read again. The current version
+         *     again writes nothing. Answers as a write to the state does, with `version`.
+         */
+        post: operations["add_version_v1_states__state_id__things__handle__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/states/{state_id}/things/{handle}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a thing's location
+         * @description Say where a thing lives: shared with everyone who can read the state, or your own (a
+         *     path on your machine), which no one else sees. The same uri and sharing again returns the
+         *     one already there. 409 past 20 of yours for one thing, or 1000 in the state.
+         */
+        post: operations["add_location_v1_states__state_id__things__handle__locations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/states/{state_id}/things/{handle}/locations/{location_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a thing's location
+         * @description Take a location off: one of your own, or, as the state's owner, a shared one. 404 when
+         *     there is no such location you may take off.
+         */
+        delete: operations["remove_location_v1_states__state_id__things__handle__locations__location_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/oauth/openai/device/start": {
         parameters: {
             query?: never;
@@ -2435,8 +2591,9 @@ export interface paths {
         };
         /**
          * List states
-         * @description Your open, unexpired states, newest first, a page at a time. `q` searches names and
-         *     descriptions.
+         * @description Your open, unexpired states and those shared with you by name, newest first, a page at a
+         *     time. `q` searches names and descriptions. Each says its `owner` and your `access` (`owner`
+         *     or `write`). A state shared with every account, or published, is read by its id.
          */
         get: operations["list_states_v1_states_get"];
         put?: never;
@@ -2499,7 +2656,7 @@ export interface paths {
         /**
          * Fork a state
          * @description Copy a state as it stood at a log item into a new state, with a fresh expiry and no
-         *     claims. Without `at`, everything is copied. The original is unchanged. 422 for an `at` that is
+         *     tasks. Without `at`, everything is copied. The original is unchanged. 422 for an `at` that is
          *     not in its history, or that is inside one write: the 422 names the write's last item, which is
          *     where to fork.
          */
@@ -2520,7 +2677,7 @@ export interface paths {
         /**
          * List state history
          * @description Every write to a state, in order, a page at a time: each premise reading, rename, deletion,
-         *     claim, decision, choices item and message. Every page ends with the premises in force now, in
+         *     task, decision, choices item and message. Every page ends with the premises in force now, in
          *     `premises`.
          */
         get: operations["state_history_v1_states__state_id__history_get"];
@@ -2546,6 +2703,78 @@ export interface paths {
          *     goal, and all of it as short text.
          */
         get: operations["state_synopsis_v1_states__state_id__synopsis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/states/{state_id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Share a state
+         * @description Set exactly who a state is shared with: they can read it, write its items and task its
+         *     premises, and fork it. Each entry is a username or an email of an existing account, or `*`
+         *     for every account. Send the complete list every time: anyone left out loses access at once,
+         *     and their tasks on it are released; `[]` stops sharing. An entry that names no account is a
+         *     404 naming it, and nothing is written. Only the state's owner may share it; they cannot share
+         *     it with themselves (400). Returns the state, with `shared_with` as usernames.
+         */
+        patch: operations["share_state_v1_states__state_id__share_patch"];
+        trace?: never;
+    };
+    "/v1/states/{state_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Publish a state
+         * @description Publish a state so every account can read and fork it, or withdraw it. A published state
+         *     is read by its id; it is not listed. Only its owner may publish it. Returns the state.
+         */
+        patch: operations["publish_state_v1_states__state_id__publish_patch"];
+        trace?: never;
+    };
+    "/v1/states/{state_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Watch a state live
+         * @description A live stream (server-sent events) of the writes to a state you can read: each write is an
+         *     `items` event naming the new items (`first`, `last`, as `ci_<n>` ids), how many, and the
+         *     `author` account. Read the state again to see them. A comment line every 15 seconds keeps
+         *     the connection open; access is checked again then and with every event, and when you can no
+         *     longer read the state the stream sends `closed` with the reason and ends. A stream ends after
+         *     an hour with `closed` (`reconnect`). 404 when you cannot read the state; 429 when your
+         *     account already holds 10 streams open.
+         */
+        get: operations["state_events_v1_states__state_id__events_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2611,7 +2840,7 @@ export interface paths {
         patch: operations["edit_item_v1_states__state_id__items__key__patch"];
         trace?: never;
     };
-    "/v1/states/{state_id}/claim": {
+    "/v1/states/{state_id}/task": {
         parameters: {
             query?: never;
             header?: never;
@@ -2621,11 +2850,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Claim a branch
-         * @description Claim a premise and everything under it for an agent, for `ttl_seconds` (default 30
-         *     minutes): a write into it by anyone else is a 409. Claiming it again renews the claim.
+         * Task a branch
+         * @description Task a premise and everything under it for an agent, for `ttl_seconds` (default 30
+         *     minutes): a write into it by anyone else is a 409. Tasking it again renews the task.
          */
-        post: operations["claim_v1_states__state_id__claim_post"];
+        post: operations["task_v1_states__state_id__task_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2642,8 +2871,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Release a claim
-         * @description Release the claims on a premise, or only those one agent holds. 404 when no claim holds on
+         * Release a task
+         * @description Release the tasks on a premise, or only those one agent holds. 404 when no task holds on
          *     it.
          */
         post: operations["release_v1_states__state_id__release_post"];
@@ -2663,8 +2892,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Release an agent's claims
-         * @description Release every claim an agent holds in a state. Without `agent`, the agent named by the
+         * Release an agent's tasks
+         * @description Release every task an agent holds in a state. Without `agent`, the agent named by the
          *     `X-Headwaters-Agent` header.
          */
         post: operations["release_all_v1_states__state_id__release_all_post"];
@@ -2911,6 +3140,60 @@ export interface components {
              * @description Several faces to add, each an id or `<owner>:<alias>`.
              */
             face_ids?: string[] | null;
+        };
+        /**
+         * AddIdentityRequest
+         * @description A name, email, phone number or handle that means a face.
+         */
+        AddIdentityRequest: {
+            /**
+             * Kind
+             * @description `name`, `email`, `phone` (international form, `+` and the country code) or `handle`.
+             */
+            kind: string;
+            /**
+             * Value
+             * @description The name, email, phone number or handle.
+             */
+            value: string;
+        };
+        /**
+         * AddLocationRequest
+         * @description Where a thing lives.
+         */
+        AddLocationRequest: {
+            /**
+             * Uri
+             * @description An http(s) URL, a file: uri or a path, 1 to 2048 characters. A shared location is an http(s) URL.
+             */
+            uri: string;
+            /**
+             * Label
+             * @description What it is, at most 128 characters (`google doc`, `my laptop`).
+             */
+            label?: string | null;
+            /**
+             * Shared
+             * @description true: everyone who can read the state sees it. false (the default): only you do.
+             * @default false
+             */
+            shared?: boolean;
+        };
+        /**
+         * AddVersionRequest
+         * @description A new version of a thing, by its content hash.
+         */
+        AddVersionRequest: {
+            /**
+             * Hash
+             * @description The version's content hash: 7 to 128 letters, digits or `:. _ + / = -` (a git commit, a file's sha256, an export's id).
+             */
+            hash: string;
+            /**
+             * Note
+             * @description What changed, at most 256 characters.
+             */
+            note?: string | null;
         };
         /**
          * BalanceResponse
@@ -7558,6 +7841,17 @@ export interface components {
                 /** @description The log item copied up to, or null for everything. */
                 at?: string | null;
             };
+            /** @description The username of the account that owns it. */
+            owner?: string;
+            /**
+             * @description What you can do with it: `owner` (everything), `write` (shared with you: read and write) or `read` (published: read and fork).
+             * @enum {string}
+             */
+            access?: "owner" | "write" | "read";
+            /** @description Its owner only: the accounts it is shared with, by username, and `*` when it is shared with every account. */
+            shared_with?: string[];
+            /** @description Its owner only: whether every account can read it. */
+            published?: boolean;
             /** @description `open`. A closed or expired state is not returned: it is a 404. */
             status?: string;
             /**
@@ -7575,11 +7869,11 @@ export interface components {
              * @description When it expires: its items are deleted then.
              */
             expires_at?: string | null;
-            /** @description Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`) and, with `query`, the closest ones (`matches`). */
+            /** @description Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`), the faces its premises name (`faces`: each `@owner~name` with the `keys` that name it) and, with `query`, the closest ones (`matches`). */
             graph?: Record<string, never>;
             /** @description Present when `log` was read: a page of log items, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`). */
             log?: Record<string, never>;
-            /** @description Present when `synopsis` was read: the next goal to work on (`next`), what blocks it (`frontier`), what can be worked on now (`ready`, `groups`) and who holds what (`claims`). */
+            /** @description Present when `synopsis` was read: the next goal to work on (`next`), what blocks it (`frontier`), what can be worked on now (`ready`, `groups`) and who holds what (`tasks`). */
             synopsis?: Record<string, never>;
             /** @description Present with `format=input`, in place of the parts: what a virtual model would read for them. On the `text` route, `text` (the graph, then the log) and `log_dropped` (how many log items were left out to fit, null without the log). On the `chat` route, `messages` (the `<premises>` block as one developer message, then the log as messages) and `frame` (the lines added to the system message). */
             input?: Record<string, never>;
@@ -7671,6 +7965,22 @@ export interface components {
             text?: string;
         };
         /**
+         * ShareStateRequest
+         * @description Exactly who the state is shared with, to read and write it.
+         */
+        ShareStateRequest: {
+            /** @description Usernames or emails of existing accounts, and `*` for every account. The complete list: anyone left out loses access, and `[]` stops sharing. */
+            shared_with: string[];
+        };
+        /**
+         * PublishStateRequest
+         * @description Whether every account can read the state.
+         */
+        PublishStateRequest: {
+            /** @description true to let every account read it; false to withdraw it. */
+            published: boolean;
+        };
+        /**
          * PremiseItem
          * @description A premise: a node of the state's proof, under at most one parent.
          */
@@ -7722,7 +8032,7 @@ export interface components {
             origin?: "human" | "agent" | "tool" | "web" | "authority";
             /** @description Free text it was written from (a paraphrase or a remark), kept in its `context` as `{"type": "note", "text"}`. Ids go in `context`. */
             note?: string;
-            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            /** @description Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name. */
             author?: string;
             /**
              * @description Its status: `verified`, `refuted` or `open`. On a test it is the result of a run, and needs nothing else. On any other premise it is an authority's verdict, and needs `said`. (The older words still work.)
@@ -7750,7 +8060,7 @@ export interface components {
             await?: string;
             /** @description An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
             said?: string;
-            /** @description The writer, which a claim names: the older name of `author`. */
+            /** @description The writer, which a task names: the older name of `author`. */
             as?: string;
             /** @description The weight of the edge from its parent: under an `and` parent its importance, under an `or` parent its probability (an or parent's children's `p` sum to 1; the reply's `warnings` says when they do not). */
             p?: number;
@@ -7789,9 +8099,9 @@ export interface components {
             }[];
             /** @description The premise keys it is about; it is shown with them. */
             about?: string | string[];
-            /** @description The writer, which a claim names: the older name of `author`. */
+            /** @description The writer, which a task names: the older name of `author`. */
             as?: string;
-            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            /** @description Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name. */
             author?: string;
         };
         /**
@@ -7822,9 +8132,9 @@ export interface components {
             model?: string;
             /** @description True for a decision that is the client's own bookkeeping, such as a yes or no check it asks of itself. It stays in the log, and a virtual model that reads the log is never shown it. Left out, the decision is shown. */
             gate?: boolean;
-            /** @description The writer, which a claim names: the older name of `author`. */
+            /** @description The writer, which a task names: the older name of `author`. */
             as?: string;
-            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            /** @description Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name. */
             author?: string;
         };
         /**
@@ -7852,9 +8162,9 @@ export interface components {
             depends_on?: string[];
             /** @description What proposed them, e.g. the model string sent to /v1/choices. */
             model?: string;
-            /** @description The writer, which a claim names: the older name of `author`. */
+            /** @description The writer, which a task names: the older name of `author`. */
             as?: string;
-            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            /** @description Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name. */
             author?: string;
         };
         /**
@@ -7877,7 +8187,7 @@ export interface components {
         EditItemRequest: {
             /** @description A new value: any JSON. A goal's new value sets its refinement back to incomplete. */
             value?: unknown;
-            /** @description A new key: renames it; its edges, claims and messages follow. */
+            /** @description A new key: renames it; its edges, tasks and messages follow. */
             to?: string;
             /** @description A new key, as `to` says it: renames it. */
             key?: string;
@@ -7945,7 +8255,7 @@ export interface components {
             refined_by?: "choices";
             /** @description An authority's words, stored once as a message and linked, or the id (`msg_...`) of a message of theirs already in the log, which is referenced and not stored again. An id that is not in the log is a 404. */
             said?: string;
-            /** @description The writer, which a claim names: the older name of `author`. */
+            /** @description The writer, which a task names: the older name of `author`. */
             as?: string;
             /**
              * @description Switches every child of this premise to that operator at once, and clears its `needs`.
@@ -7974,45 +8284,53 @@ export interface components {
             origin?: "human" | "agent" | "tool" | "web" | "authority" | null;
             /** @description Free text it was written from (a paraphrase or a remark), kept in its `context` as `{"type": "note", "text"}`. Ids go in `context`. */
             note?: string;
-            /** @description Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name. */
+            /** @description Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name. */
             author?: string;
             /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
             touches?: string[] | null;
         };
         /**
-         * ClaimRequest
-         * @description The premise whose branch to claim, who claims it, and for how long.
+         * TaskRequest
+         * @description The premise whose branch an agent takes, who takes it, for how long, and what it was asked to do with what.
          */
-        ClaimRequest: {
-            /** @description The premise whose branch is claimed. */
+        TaskRequest: {
+            /** @description The premise whose branch is tasked. */
             key: string;
-            /** @description Who holds the claim: 1 to 100 characters. `agent` is its older name. */
+            /** @description Who holds the task: 1 to 100 characters. `agent` is its older name. */
             author?: string;
             /** @description The older name of `author`. */
             agent?: string;
-            /** @description How long the claim holds, in seconds (default 1800). */
+            /** @description How long the task holds, in seconds (default 1800). */
             ttl_seconds?: number;
+            /** @description What the agent was asked to do: the prompt it was given. */
+            prompt?: string;
+            /** @description The virtual models it may call, each whole (`@owner~face:maestro-1/<decoder>`) or any part of one: `@owner`, `@owner~face`, `@owner~face:maestro-1`, `maestro-1/<decoder>`, `<decoder>`, `@owner/<decoder>`, `@owner~face/<decoder>`. */
+            models?: string[];
+            /** @description The cookbooks it reads. */
+            cookbooks?: string[];
+            /** @description Rules for using those models and cookbooks. */
+            rules?: string;
         };
         /**
          * ReleaseRequest
-         * @description The premise whose claims to release.
+         * @description The premise whose tasks to release.
          */
         ReleaseRequest: {
-            /** @description The premise whose claims are released. */
+            /** @description The premise whose tasks are released. */
             key: string;
-            /** @description Release only the claims this author holds. `agent` is its older name. */
+            /** @description Release only the tasks this author holds. `agent` is its older name. */
             author?: string;
             /** @description The older name of `author`. */
             agent?: string;
         };
         /**
          * ReleaseAllRequest
-         * @description The agent whose claims to release.
+         * @description The agent whose tasks to release.
          */
         ReleaseAllRequest: {
-            /** @description Whose claims are released (default: the X-Headwaters-Agent header). `agent` is its older name. */
+            /** @description Whose tasks are released (default: the X-Headwaters-Agent header). `agent` is its older name. */
             author?: string;
-            /** @description The older name of `author`: whose claims are released (default: the X-Headwaters-Agent header). */
+            /** @description The older name of `author`: whose tasks are released (default: the X-Headwaters-Agent header). */
             agent?: string;
         };
         /**
@@ -8035,6 +8353,8 @@ export interface components {
             summary?: string[];
             /** @description `result` and `summary` as one text. */
             text?: string;
+            /** @description After the write: the premises due a head-to-head challenge, each `{signal, key, detail}`, `signal` `rewritten` (its text changed since it was last compared) or `undiscriminated` (an `or` premise settled without a test that reads two of its candidates), most urgent first. The first is also the last line of `summary` and of the `text` read. Information only, never a refusal. */
+            challenges?: Record<string, never>[];
             /** @description On add: each item written, in order: a premise as its `reading`, a record with its `author`. */
             items?: Record<string, never>[];
             /** @description Every status the write moved, each `{type, key | id, from, to, because}` (`type` premise or decision): an invalidated premise invalidates what rests on it, and setting it valid again restores them. */
@@ -8043,9 +8363,9 @@ export interface components {
             reopened?: string[];
             /** @description Present when an `or` premise's children's `p` do not sum to 1. Never a refusal. */
             warnings?: string[];
-            /** @description On claim: the claim, with its agent and expiry. */
-            claim?: Record<string, never>;
-            /** @description On release: the claims released. */
+            /** @description On task: the task, with its agent, expiry, and the `prompt`, `models`, `cookbooks` and `rules` it was given. */
+            task?: Record<string, never>;
+            /** @description On release: the tasks released. */
             released?: string[];
             /** @description On a refusal (with its 4xx status): why. */
             error?: string;
@@ -8065,6 +8385,8 @@ export interface components {
             data?: Record<string, never>[];
             /** @description With `format=json`: the state's last line. */
             summary?: string[];
+            /** @description With `format=json`: the premises due a head-to-head challenge, each `{signal, key, detail}`, `signal` `rewritten` (its text changed since it was last compared) or `undiscriminated` (an `or` premise settled without a test that reads two of its candidates), most urgent first. The first is the last line of the `text` read. Information only, never a refusal. */
+            challenges?: Record<string, never>[];
             /** @description With `format=json` and `query`: each match's `key` and `score`, best first. */
             matches?: Record<string, never>[];
         };
@@ -12078,6 +12400,312 @@ export interface operations {
             };
         };
     };
+    list_identities_v1_faces__face_id__identities_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The face's alias (one of your own faces). */
+                face_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_identity_v1_faces__face_id__identities_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The face's alias (one of your own faces). */
+                face_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddIdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_identity_v1_faces__face_id__identities__kind___value__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The face's alias (one of your own faces). */
+                face_id: string;
+                /** @description `name`, `email`, `phone` or `handle`. */
+                kind: string;
+                /** @description The value to take off, as it was set or as stored. */
+                value: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_identity_v1_identities_get: {
+        parameters: {
+            query: {
+                /** @description A name, email, phone number or handle. */
+                value: string;
+                /** @description `name`, `email`, `phone` or `handle`; without it, every kind the value can be. */
+                kind?: string | null;
+            };
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_things_v1_states__state_id__things_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id (`fs_...`). */
+                state_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_version_v1_states__state_id__things__handle__versions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id (`fs_...`). */
+                state_id: string;
+                /** @description The thing's handle, as premises name it, with or without the `#`: a letter, then letters, digits and `. _ -` (at most 64). */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_location_v1_states__state_id__things__handle__locations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id (`fs_...`). */
+                state_id: string;
+                /** @description The thing's handle, as premises name it, with or without the `#`: a letter, then letters, digits and `. _ -` (at most 64). */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLocationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_location_v1_states__state_id__things__handle__locations__location_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id (`fs_...`). */
+                state_id: string;
+                /** @description The thing's handle, as premises name it, with or without the `#`: a letter, then letters, digits and `. _ -` (at most 64). */
+                handle: string;
+                /** @description The location's id (`loc_...`). */
+                location_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_device_auth_v1_oauth_openai_device_start_post: {
         parameters: {
             query?: never;
@@ -13333,6 +13961,119 @@ export interface operations {
             };
         };
     };
+    share_state_v1_states__state_id__share_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id. */
+                state_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareStateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_state_v1_states__state_id__publish_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id. */
+                state_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishStateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    state_events_v1_states__state_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path: {
+                /** @description The state's id. */
+                state_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_items_v1_states__state_id__items_get: {
         parameters: {
             query?: {
@@ -13425,7 +14166,7 @@ export interface operations {
             query?: {
                 /** @description The older name of `author`. */
                 as?: string | null;
-                /** @description The writer: needed to delete inside a branch this writer claimed. `as` is its older name. */
+                /** @description The writer: needed to delete inside a branch this writer tasked. `as` is its older name. */
                 author?: string | null;
             };
             header?: {
@@ -13503,7 +14244,7 @@ export interface operations {
             };
         };
     };
-    claim_v1_states__state_id__claim_post: {
+    task_v1_states__state_id__task_post: {
         parameters: {
             query?: never;
             header?: {
@@ -13518,7 +14259,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ClaimRequest"];
+                "application/json": components["schemas"]["TaskRequest"];
             };
         };
         responses: {

@@ -177,7 +177,7 @@ class Items:
         options: Optional[RequestOptions] = None,
     ) -> StateReply:
         """Remove a premise and its edges (the history keeps them). Nothing cascades.
-        ``author``: who deletes, needed inside a branch they claimed (the route's query names it
+        ``author``: who deletes, needed inside a branch they hold a task on (the route's query names it
         ``as``). ``as_`` is its older name."""
         check_key(key)
         path = self._core.state_path(state_id, f"/items/{seg(key)}")
@@ -414,23 +414,30 @@ class States:
             lambda page: page.last_id if page.has_more and page.last_id else None,
         )
 
-    def claim(
+    def task(
         self,
         state_id: str,
         *,
         key: str,
         author: Optional[str] = None,
         ttl_seconds: Optional[int] = None,
+        prompt: Optional[str] = None,
+        models: Optional[Sequence[str]] = None,
+        cookbooks: Optional[Sequence[str]] = None,
+        rules: Optional[str] = None,
         agent: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateReply:
-        """``author`` claims the branch of ``key`` for ``ttl_seconds`` (default 30 minutes).
-        Claiming again renews it. ``agent`` is its older name."""
+        """Task the branch of ``key`` to ``author`` for ``ttl_seconds`` (default 30 minutes).
+        Tasking again renews it. ``prompt`` is the task's text (at most 20000 characters);
+        ``models`` and ``cookbooks`` are lists of at most 20 strings (a model is a virtual-model
+        string, or any part of one, such as ``"@owner~face"`` or a decoder name); ``rules`` is
+        text of at most 4000 characters. ``agent`` is the older name of ``author``."""
         who = _one(author, agent, "author", "agent")
         if who is None:
-            raise ValueError("claim needs author: who holds the claim.")
-        body = drop_none({"key": key, "author": who, "ttl_seconds": ttl_seconds})
-        return as_model(StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/claim"), body=body, options=options)))
+            raise ValueError("task needs author: who holds the task.")
+        body = drop_none({"key": key, "author": who, "ttl_seconds": ttl_seconds, "prompt": prompt, "models": None if models is None else [*models], "cookbooks": None if cookbooks is None else [*cookbooks], "rules": rules})
+        return as_model(StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/task"), body=body, options=options)))
 
     def release(
         self,
@@ -441,7 +448,7 @@ class States:
         agent: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateReply:
-        """Release the claims on ``key`` (only ``author``'s, when given; ``agent`` is its older name)."""
+        """Release the tasks on ``key`` (only ``author``'s, when given; ``agent`` is its older name)."""
         body = drop_none({"key": key, "author": _one(author, agent, "author", "agent")})
         return as_model(StateReply, self._core.request(Req("POST", self._core.state_path(state_id, "/release"), body=body, options=options)))
 
@@ -453,7 +460,7 @@ class States:
         agent: Optional[str] = None,
         options: Optional[RequestOptions] = None,
     ) -> StateReply:
-        """Release every claim ``author`` holds in the state (default: the client's ``agent``;
+        """Release every task ``author`` holds in the state (default: the client's ``agent``;
         ``agent=`` here is the older name of ``author``). POST .../release-all."""
         a = _one(author, agent, "author", "agent") or self._core.agent
         body = {"author": a} if a else {}

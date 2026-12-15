@@ -167,10 +167,10 @@ describe.skipIf(!LIVE)('live: api.headwaters.ai', () => {
     const branch = await hw.states.items.text(s.id, {key: 'goal', up: true})
     expect(branch).toContain('started from the SDK smoke test')
 
-    const claim = await hw.states.claim(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke', ttl_seconds: 60})
-    expect(claim.object).toBe('state.reply')
+    const task = await hw.states.task(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke', ttl_seconds: 60})
+    expect(task.object).toBe('state.reply')
     await hw.states.release(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke'})
-    await hw.states.claim(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke', ttl_seconds: 60})
+    await hw.states.task(s.id, {key: 'processor move broke renewals', author: 'sdk-smoke', ttl_seconds: 60})
     const all = await hw.states.releaseAll(s.id, {author: 'sdk-smoke'})
     log.release_all = all.released
     expect(all.object).toBe('state.reply')

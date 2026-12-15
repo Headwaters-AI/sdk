@@ -42,7 +42,7 @@ export interface LoopBudget extends Budget {
 export interface RefineOptions extends LoopBudget {
   /** The face that refines it: `@alias`, `@owner~alias`, or a composite. */
   face: string
-  /** Who writes, as a claim names it. */
+  /** Who writes, as a task names it. */
   author?: string
   /** @deprecated The older name of `author`. */
   as?: string
@@ -116,10 +116,10 @@ export function current(item: Record<string, unknown>): Record<string, unknown> 
   return out
 }
 
-/** Who holds a claim: `author`, or `agent`, its older name; a TypeError when both differ. */
+/** Who holds a task: `author`, or `agent`, its older name; a TypeError when both differ. */
 function holder(author?: string, agent?: string): string | undefined {
   if (author !== undefined && agent !== undefined && author !== agent) {
-    throw new TypeError('author and agent both name who holds the claim: send author alone (agent is its older name).')
+    throw new TypeError('author and agent both name who holds the task: send author alone (agent is its older name).')
   }
   return author ?? agent
 }
@@ -184,7 +184,7 @@ export class Items {
 
   /**
    * Remove a premise and its edges (the history keeps them). Nothing cascades. `author`: who
-   * deletes, needed inside a branch they claimed (the route's query names it `as`).
+   * deletes, needed inside a branch they hold a task on (the route's query names it `as`).
    */
   async delete(stateId: string, key: string, params: {author?: string; /** @deprecated The older name of `author`. */ as?: string} = {}, options?: RequestOptions): Promise<StateReply> {
     checkKey(key)
@@ -323,20 +323,25 @@ export class States {
     )
   }
 
-  /** `author` claims the branch of `key` for `ttl_seconds` (default 30 minutes). Claiming again renews it. */
-  async claim(stateId: string, params: {key: string; author?: string; /** @deprecated The older name of `author`. */ agent?: string; ttl_seconds?: number}, options?: RequestOptions): Promise<StateReply> {
+  /**
+   * Task the branch of `key` to `author` for `ttl_seconds` (default 30 minutes). Tasking again
+   * renews it. `prompt` is the task's text (at most 20000 characters); `models` and `cookbooks`
+   * are lists of at most 20 strings (a model is a virtual-model string, or any part of one, such
+   * as `@owner~face` or a decoder name); `rules` is text of at most 4000 characters.
+   */
+  async task(stateId: string, params: {key: string; author?: string; /** @deprecated The older name of `author`. */ agent?: string; ttl_seconds?: number; prompt?: string; models?: string[]; cookbooks?: string[]; rules?: string}, options?: RequestOptions): Promise<StateReply> {
     const {agent, ...rest} = params
-    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/claim'), body: compact({...rest, author: holder(params.author, agent)}), options})
+    return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/task'), body: compact({...rest, author: holder(params.author, agent)}), options})
   }
 
-  /** Release the claims on `key` (only `author`'s, when given). */
+  /** Release the tasks on `key` (only `author`'s, when given). */
   async release(stateId: string, params: {key: string; author?: string; /** @deprecated The older name of `author`. */ agent?: string}, options?: RequestOptions): Promise<StateReply> {
     const {agent, ...rest} = params
     return this.core.request({method: 'POST', path: this.core.statePath(stateId, '/release'), body: compact({...rest, author: holder(params.author, agent)}), options})
   }
 
   /**
-   * Release every claim `author` holds in the state (default: the client's `agent`). POST
+   * Release every task `author` holds in the state (default: the client's `agent`). POST
    * .../release-all.
    */
   async releaseAll(stateId: string, params: {author?: string; /** @deprecated The older name of `author`. */ agent?: string} = {}, options?: RequestOptions): Promise<StateReply> {

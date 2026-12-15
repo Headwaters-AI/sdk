@@ -48,8 +48,8 @@ export interface ClientOptions {
   /**
    * The agent writing to states, sent as `X-Headwaters-Agent` on every request. It is the
    * author of what is written to a state: state writes, and what a model call that names a
-   * `causal_state` writes into its log. A claim records it, and `states.releaseAll` releases
-   * every claim it holds.
+   * `causal_state` writes into its log. A task records it, and `states.releaseAll` releases
+   * every task it holds.
    */
   agent?: string
 }

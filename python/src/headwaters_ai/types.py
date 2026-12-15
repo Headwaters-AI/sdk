@@ -187,7 +187,7 @@ PremiseItemInput = TypedDict(
         "await": str,
         # An authority's words, stored once as a message and linked, or the id (msg_...) of one in the log.
         "said": str,
-        # Who writes: a write into a branch another has claimed is refused (409).
+        # Who writes: a write into a branch another is tasked on is refused (409).
         "author": str,
         # Deprecated: the older name of author; sent as author.
         "as": str,
@@ -284,7 +284,7 @@ PremiseEdit = TypedDict(
     "PremiseEdit",
     {
         "value": Any,
-        # A new key: its edges, claims and messages follow.
+        # A new key: its edges, tasks and messages follow.
         "to": str,
         # A new key, as ``to`` says it.
         "key": str,
@@ -414,8 +414,8 @@ class StateReply(_Open):
     #: On an add: each item written, in order: a premise as its reading, a record (message,
     #: decision, choices) with its ``id`` and ``author``. Read a premise from ``reading`` / ``readings``.
     items: Optional[list[StateItem]] = None
-    claim: Optional[dict[str, Any]] = None
-    #: On release: the claims released.
+    task: Optional[dict[str, Any]] = None
+    #: On release: the tasks released.
     released: Optional[list[str]] = None
     #: On add when one premise was written, and on edit: the premise as it reads now.
     reading: Optional[PremiseReading] = None
