@@ -193,6 +193,55 @@ class AddGroupMembersRequest(BaseModel):
     )
 
 
+class AddIdentityRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    kind: str = Field(
+        ...,
+        description="`name`, `email`, `phone` (international form, `+` and the country code) or `handle`.",
+        title="Kind",
+    )
+    value: str = Field(
+        ..., description="The name, email, phone number or handle.", title="Value"
+    )
+
+
+class AddLocationRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    uri: str = Field(
+        ...,
+        description="An http(s) URL, a file: uri or a path, 1 to 2048 characters. A shared location is an http(s) URL.",
+        title="Uri",
+    )
+    label: Optional[str] = Field(
+        None,
+        description="What it is, at most 128 characters (`google doc`, `my laptop`).",
+        title="Label",
+    )
+    shared: Optional[bool] = Field(
+        False,
+        description="true: everyone who can read the state sees it. false (the default): only you do.",
+        title="Shared",
+    )
+
+
+class AddVersionRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    hash: str = Field(
+        ...,
+        description="The version's content hash: 7 to 128 letters, digits or `:. _ + / = -` (a git commit, a file's sha256, an export's id).",
+        title="Hash",
+    )
+    note: Optional[str] = Field(
+        None, description="What changed, at most 256 characters.", title="Note"
+    )
+
+
 class AvatarUpload(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -436,11 +485,11 @@ class ChoicesItem(BaseModel):
     as_: Optional[str] = Field(
         None,
         alias="as",
-        description="The writer, which a claim names: the older name of `author`.",
+        description="The writer, which a task names: the older name of `author`.",
     )
     author: Optional[str] = Field(
         None,
-        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
+        description="Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name.",
     )
 
 
@@ -476,24 +525,6 @@ class ChoicesRequest(BaseModel):
         title="Hint",
     )
     causal_state: Optional[CausalStateInput] = None
-
-
-class ClaimRequest(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    key: str = Field(..., description="The premise whose branch is claimed.")
-    author: Optional[str] = Field(
-        None,
-        description="Who holds the claim: 1 to 100 characters. `agent` is its older name.",
-    )
-    agent: Optional[str] = Field(None, description="The older name of `author`.")
-    ttl_seconds: Optional[int] = Field(
-        None,
-        description="How long the claim holds, in seconds (default 1800).",
-        ge=1,
-        le=86400,
-    )
 
 
 class CompileDocumentEditRequest(BaseModel):
@@ -1345,6 +1376,10 @@ class Context3(BaseModel):
     text: str = Field(..., description="A paraphrase or a remark, as free text.")
 
 
+class Cookbook(RootModel[str]):
+    root: str = Field(..., max_length=200)
+
+
 class CorpusDeleteResponse(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -1540,11 +1575,11 @@ class DecisionItem(BaseModel):
     as_: Optional[str] = Field(
         None,
         alias="as",
-        description="The writer, which a claim names: the older name of `author`.",
+        description="The writer, which a task names: the older name of `author`.",
     )
     author: Optional[str] = Field(
         None,
-        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
+        description="Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name.",
     )
 
 
@@ -1715,8 +1750,7 @@ class EditItemRequest(BaseModel):
         description="A new value: any JSON. A goal's new value sets its refinement back to incomplete.",
     )
     to: Optional[str] = Field(
-        None,
-        description="A new key: renames it; its edges, claims and messages follow.",
+        None, description="A new key: renames it; its edges, tasks and messages follow."
     )
     key: Optional[str] = Field(
         None, description="A new key, as `to` says it: renames it."
@@ -1785,7 +1819,7 @@ class EditItemRequest(BaseModel):
     as_: Optional[str] = Field(
         None,
         alias="as",
-        description="The writer, which a claim names: the older name of `author`.",
+        description="The writer, which a task names: the older name of `author`.",
     )
     op: Optional[Literal["and", "or"]] = Field(
         None,
@@ -1824,7 +1858,7 @@ class EditItemRequest(BaseModel):
     )
     author: Optional[str] = Field(
         None,
-        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
+        description="Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name.",
     )
     touches: Optional[list[str]] = Field(
         None,
@@ -2543,12 +2577,16 @@ class MessageItem(BaseModel):
     as_: Optional[str] = Field(
         None,
         alias="as",
-        description="The writer, which a claim names: the older name of `author`.",
+        description="The writer, which a task names: the older name of `author`.",
     )
     author: Optional[str] = Field(
         None,
-        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
+        description="Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name.",
     )
+
+
+class Model(RootModel[str]):
+    root: str = Field(..., max_length=200)
 
 
 class ModelStatsEntry(BaseModel):
@@ -2944,7 +2982,7 @@ class PremiseItem(BaseModel):
     )
     author: Optional[str] = Field(
         None,
-        description="Who writes it, as a read's `author` names it (and a claim): 1 to 100 characters. `as` is its older name.",
+        description="Who writes it, as a read's `author` names it (and a task): 1 to 100 characters. `as` is its older name.",
     )
     status: Optional[
         Literal[
@@ -2993,7 +3031,7 @@ class PremiseItem(BaseModel):
     as_: Optional[str] = Field(
         None,
         alias="as",
-        description="The writer, which a claim names: the older name of `author`.",
+        description="The writer, which a task names: the older name of `author`.",
     )
     p: Optional[float] = Field(
         None,
@@ -3044,6 +3082,15 @@ class PublishFaceResponse(BaseModel):
         None,
         description="How every account addresses it, `<owner>:<alias>`, when published; else null.",
         title="Handle",
+    )
+
+
+class PublishStateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    published: bool = Field(
+        ..., description="true to let every account read it; false to withdraw it."
     )
 
 
@@ -3138,11 +3185,11 @@ class ReleaseAllRequest(BaseModel):
     )
     author: Optional[str] = Field(
         None,
-        description="Whose claims are released (default: the X-Headwaters-Agent header). `agent` is its older name.",
+        description="Whose tasks are released (default: the X-Headwaters-Agent header). `agent` is its older name.",
     )
     agent: Optional[str] = Field(
         None,
-        description="The older name of `author`: whose claims are released (default: the X-Headwaters-Agent header).",
+        description="The older name of `author`: whose tasks are released (default: the X-Headwaters-Agent header).",
     )
 
 
@@ -3150,10 +3197,10 @@ class ReleaseRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
-    key: str = Field(..., description="The premise whose claims are released.")
+    key: str = Field(..., description="The premise whose tasks are released.")
     author: Optional[str] = Field(
         None,
-        description="Release only the claims this author holds. `agent` is its older name.",
+        description="Release only the tasks this author holds. `agent` is its older name.",
     )
     agent: Optional[str] = Field(None, description="The older name of `author`.")
 
@@ -3328,6 +3375,17 @@ class ShareFaceResponse(BaseModel):
     )
 
 
+class ShareStateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    shared_with: list[str] = Field(
+        ...,
+        description="Usernames or emails of existing accounts, and `*` for every account. The complete list: anyone left out loses access, and `[]` stops sharing.",
+        max_length=100,
+    )
+
+
 class SourceFileUpload(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -3447,6 +3505,20 @@ class State(BaseModel):
         None,
         description="Present on a fork: the state it was copied from (`id`) and the log item it was copied up to (`at`, null for everything).",
     )
+    owner: Optional[str] = Field(
+        None, description="The username of the account that owns it."
+    )
+    access: Optional[Literal["owner", "write", "read"]] = Field(
+        None,
+        description="What you can do with it: `owner` (everything), `write` (shared with you: read and write) or `read` (published: read and fork).",
+    )
+    shared_with: Optional[list[str]] = Field(
+        None,
+        description="Its owner only: the accounts it is shared with, by username, and `*` when it is shared with every account.",
+    )
+    published: Optional[bool] = Field(
+        None, description="Its owner only: whether every account can read it."
+    )
     status: Optional[str] = Field(
         None,
         description="`open`. A closed or expired state is not returned: it is a 404.",
@@ -3460,7 +3532,7 @@ class State(BaseModel):
     )
     graph: Optional[dict[str, Any]] = Field(
         None,
-        description="Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`) and, with `query`, the closest ones (`matches`).",
+        description="Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`), the faces its premises name (`faces`: each `@owner~name` with the `keys` that name it) and, with `query`, the closest ones (`matches`).",
     )
     log: Optional[dict[str, Any]] = Field(
         None,
@@ -3468,7 +3540,7 @@ class State(BaseModel):
     )
     synopsis: Optional[dict[str, Any]] = Field(
         None,
-        description="Present when `synopsis` was read: the next goal to work on (`next`), what blocks it (`frontier`), what can be worked on now (`ready`, `groups`) and who holds what (`claims`).",
+        description="Present when `synopsis` was read: the next goal to work on (`next`), what blocks it (`frontier`), what can be worked on now (`ready`, `groups`) and who holds what (`tasks`).",
     )
     input: Optional[dict[str, Any]] = Field(
         None,
@@ -3539,6 +3611,10 @@ class StateItems(BaseModel):
     summary: Optional[list[str]] = Field(
         None, description="With `format=json`: the state's last line."
     )
+    challenges: Optional[list[dict[str, Any]]] = Field(
+        None,
+        description="With `format=json`: the premises due a head-to-head challenge, each `{signal, key, detail}`, `signal` `rewritten` (its text changed since it was last compared) or `undiscriminated` (an `or` premise settled without a test that reads two of its candidates), most urgent first. The first is the last line of the `text` read. Information only, never a refusal.",
+    )
     matches: Optional[list[dict[str, Any]]] = Field(
         None,
         description="With `format=json` and `query`: each match's `key` and `score`, best first.",
@@ -3583,6 +3659,10 @@ class StateReply(BaseModel):
         description="The state's last line after the write: verified, refuted or open, the weakest link and what would verify it.",
     )
     text: Optional[str] = Field(None, description="`result` and `summary` as one text.")
+    challenges: Optional[list[dict[str, Any]]] = Field(
+        None,
+        description="After the write: the premises due a head-to-head challenge, each `{signal, key, detail}`, `signal` `rewritten` (its text changed since it was last compared) or `undiscriminated` (an `or` premise settled without a test that reads two of its candidates), most urgent first. The first is also the last line of `summary` and of the `text` read. Information only, never a refusal.",
+    )
     items: Optional[list[dict[str, Any]]] = Field(
         None,
         description="On add: each item written, in order: a premise as its `reading`, a record with its `author`.",
@@ -3599,11 +3679,12 @@ class StateReply(BaseModel):
         None,
         description="Present when an `or` premise's children's `p` do not sum to 1. Never a refusal.",
     )
-    claim: Optional[dict[str, Any]] = Field(
-        None, description="On claim: the claim, with its agent and expiry."
+    task: Optional[dict[str, Any]] = Field(
+        None,
+        description="On task: the task, with its agent, expiry, and the `prompt`, `models`, `cookbooks` and `rules` it was given.",
     )
     released: Optional[list[str]] = Field(
-        None, description="On release: the claims released."
+        None, description="On release: the tasks released."
     )
     error: Optional[str] = Field(
         None, description="On a refusal (with its 4xx status): why."
@@ -3856,6 +3937,40 @@ class TagsResponse(BaseModel):
         extra="allow",
     )
     tags: list[str] = Field(..., description="The tags, lowercase.", title="Tags")
+
+
+class TaskRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    key: str = Field(..., description="The premise whose branch is tasked.")
+    author: Optional[str] = Field(
+        None,
+        description="Who holds the task: 1 to 100 characters. `agent` is its older name.",
+    )
+    agent: Optional[str] = Field(None, description="The older name of `author`.")
+    ttl_seconds: Optional[int] = Field(
+        None,
+        description="How long the task holds, in seconds (default 1800).",
+        ge=1,
+        le=86400,
+    )
+    prompt: Optional[str] = Field(
+        None,
+        description="What the agent was asked to do: the prompt it was given.",
+        max_length=20000,
+    )
+    models: Optional[list[Model]] = Field(
+        None,
+        description="The virtual models it may call, each whole (`@owner~face:maestro-1/<decoder>`) or any part of one: `@owner`, `@owner~face`, `@owner~face:maestro-1`, `maestro-1/<decoder>`, `<decoder>`, `@owner/<decoder>`, `@owner~face/<decoder>`.",
+        max_length=20,
+    )
+    cookbooks: Optional[list[Cookbook]] = Field(
+        None, description="The cookbooks it reads.", max_length=20
+    )
+    rules: Optional[str] = Field(
+        None, description="Rules for using those models and cookbooks.", max_length=4000
+    )
 
 
 class ThreadMessageInput(BaseModel):

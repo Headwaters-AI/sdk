@@ -67,7 +67,7 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     warned: list[str] | None = w.warnings
     hw.states.items.edit(s.id, "d", {"role": None, "origin": None, "touches": None})
     hw.states.fork(s.id, name="plan B")
-    hw.states.claim(s.id, key="the dinner is planned", author="planner", ttl_seconds=600)
+    hw.states.task(s.id, key="the dinner is planned", author="planner", ttl_seconds=600)
     hw.states.release(s.id, key="the dinner is planned", author="planner")
     hw.states.release_all(s.id, author="planner")
     hw.states.items.edit(s.id, "the guests", {"kind": "fact", "said": "msg_1", "note": "a remark", "context": [{"id": "dec_1"}, {"type": "note", "text": "t"}], "await": "authority", "author": "planner"})

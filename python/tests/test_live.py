@@ -240,10 +240,10 @@ def test_runs_the_state_loop(hw: Headwaters, rec: Recorder) -> None:
     hw.states.items.edit(s.id, "pricing change scared renewals", {"p": 0.3, "on": [{"key": "processor move broke renewals", "p": 0.5}], "touches": ["billing"]})
     assert "started from the Python SDK smoke test" in hw.states.items.text(s.id, key="goal", up=True)
 
-    claim = hw.states.claim(s.id, key="processor move broke renewals", author="sdk-py-smoke", ttl_seconds=60)
-    assert claim.object == "state.reply"
+    task = hw.states.task(s.id, key="processor move broke renewals", author="sdk-py-smoke", ttl_seconds=60)
+    assert task.object == "state.reply"
     hw.states.release(s.id, key="processor move broke renewals", author="sdk-py-smoke")
-    hw.states.claim(s.id, key="processor move broke renewals", author="sdk-py-smoke", ttl_seconds=60)
+    hw.states.task(s.id, key="processor move broke renewals", author="sdk-py-smoke", ttl_seconds=60)
     released = hw.states.release_all(s.id, author="sdk-py-smoke")
     LOG["release_all"] = released.released
     assert released.object == "state.reply"

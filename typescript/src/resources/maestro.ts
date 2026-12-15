@@ -68,7 +68,7 @@ export interface DecideParams {
    * writes the decision, and each candidate's p is written on its edge, naming it.
    */
   rank?: string
-  /** With rank: who writes the weights, as a claim names it. */
+  /** With rank: who writes the weights, as a task names it. */
   author?: string
   /** @deprecated The older name of `author`. */
   as?: string

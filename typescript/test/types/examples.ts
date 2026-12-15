@@ -109,7 +109,7 @@ async function example(): Promise<void> {
   await hw.states.items.edit(s.id, 'd', {role: null, origin: null, touches: null})
   await hw.states.items.edit(s.id, 'd', {kind: 'fact', said: 'msg_1', note: 'a remark', context: [{id: 'dec_1'}, {type: 'note', text: 't'}], await: 'authority', author: 'ada'})
   await hw.states.releaseAll(s.id, {author: 'ada'})
-  await hw.states.claim(s.id, {key: 'd', author: 'ada'})
+  await hw.states.task(s.id, {key: 'd', author: 'ada'})
   void moved, what, warned, now, was
 
   // @ts-expect-error: a premise needs a key
