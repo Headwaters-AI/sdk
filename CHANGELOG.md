@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+A branch of a state is now given out as a task, and a task can say what its agent was asked to do.
+
+- **Renamed: `states.claim` is now `states.task`.** The server no longer has a claim route, so `states.claim` in 0.6.0 and older gets a 404. Call `states.task(id, key=..., author=..., ttl_seconds=...)` in Python, or `states.task(id, {key, author, ttl_seconds})` in TypeScript. `release` and `release_all` (`releaseAll`) are unchanged.
+- **New on a task:** `prompt` (what the agent was asked to do), `models` (the virtual models it may call, whole or any part of one), `cookbooks` (what it reads) and `rules` (how to use them). Reads echo them back.
+- **Types:** a reply's `claim` is now `task`, and in state reads `claimed_by` is now `tasked_to` and `claims` is now `tasks`.
+
 ## 0.6.0
 
 ### 0.6.0
