@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+A face can now have a state of its own.
+
+- **Types:** `Face.state` is the face's state as `{id, name}`, or null, and `FaceEditParams.state` sets it (a state's id) or clears it (null). `faces.edit(face, {state: "fs_..."})` works with the existing method.
+- **Name a state by its face:** every state method that takes a state id also takes a face written in full, `@owner~alias`, for the state that face points to.
+
 ## 0.7.0
 
 A branch of a state is now given out as a task, and a task can say what its agent was asked to do.
