@@ -2094,6 +2094,11 @@ class FaceObject(BaseModel):
         description="The accounts the face is shared with, by username. Owner only; null when not requested, `[]` when shared with nobody.",
         title="Shared With",
     )
+    state: Optional[dict[str, Any]] = Field(
+        None,
+        description="The face's state, as `{id, name}`: null when it has none, or when you cannot read it. Its owner sets it with `state` on PATCH /v1/faces/{face}.",
+        title="State",
+    )
     read_only: Optional[bool] = Field(
         None,
         description="True when the face is locked: every change to it or its sources is refused (409); reading and chat still work.",
@@ -4089,6 +4094,11 @@ class UpdateFaceRequest(BaseModel):
         None,
         description='New text added after the profile; "" clears it.',
         title="Profile Addendum",
+    )
+    state: Optional[str] = Field(
+        None,
+        description='The id of a state you can read (`fs_...`) for the face to point to; `null` or "" clears it. A face has one state; several faces may share one.',
+        title="State",
     )
 
 

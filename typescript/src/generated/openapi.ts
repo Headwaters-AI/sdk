@@ -613,9 +613,10 @@ export interface paths {
         head?: never;
         /**
          * Update a face
-         * @description Change a face's name, what it is known for, description, basic facts, formula or the text
-         *     added after its profile. Only the fields sent change; an empty string clears a text field. A
-         *     locked face is a 409.
+         * @description Change a face's name, what it is known for, description, basic facts, formula, the text
+         *     added after its profile, or its state. Only the fields sent change; an empty string clears a
+         *     text field, and `state: null` clears the state. A locked face is a 409, except for its
+         *     state.
          */
         patch: operations["update_face_v1_faces__face_id__patch"];
         trace?: never;
@@ -5039,6 +5040,13 @@ export interface components {
              */
             shared_with?: string[] | null;
             /**
+             * State
+             * @description The face's state, as `{id, name}`: null when it has none, or when you cannot read it. Its owner sets it with `state` on PATCH /v1/faces/{face}.
+             */
+            state?: {
+                [key: string]: unknown;
+            } | null;
+            /**
              * Read Only
              * @description True when the face is locked: every change to it or its sources is refused (409); reading and chat still work.
              */
@@ -6824,6 +6832,11 @@ export interface components {
              * @description New text added after the profile; "" clears it.
              */
             profile_addendum?: string | null;
+            /**
+             * State
+             * @description The id of a state you can read (`fs_...`) for the face to point to; `null` or "" clears it. A face has one state; several faces may share one.
+             */
+            state?: string | null;
         };
         /**
          * UpdateGroupRequest
