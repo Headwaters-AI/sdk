@@ -170,6 +170,12 @@ export interface PremiseItemInput {
   why?: string
   /** The resources working on it touches (a repo, a file): two that share one are not worked in parallel. */
   touches?: string[] | null
+  /**
+   * How long a verification of it holds, in seconds (1 to 31622400, 366 days). Once that long has
+   * passed since it was last verified, it reads as `expired` and counts as not verified until it
+   * is verified again. null (the default): it never expires.
+   */
+  ttl_seconds?: number | null
   [field: string]: unknown
 }
 
@@ -287,6 +293,8 @@ export interface PremiseEdit {
   origin?: 'authority' | 'human' | 'agent' | 'tool' | 'web' | null
   /** The resources working on it touches; null clears it. */
   touches?: string[] | null
+  /** How long a verification of it holds, in seconds (1 to 31622400); null clears it (never expires). */
+  ttl_seconds?: number | null
   [field: string]: unknown
 }
 
@@ -298,6 +306,7 @@ export interface PremiseItem {
   description?: string | null
   role?: 'goal' | 'test' | null
   origin?: string | null
+  /** Its status; `expired` for a verification whose TTL has passed (open until verified again). */
   status?: string
   /** proved, open or refuted. */
   truth?: string
@@ -318,6 +327,12 @@ export interface PremiseItem {
   /** With op or: its candidates, and the one to try next. */
   candidates?: string[] | null
   next_to_try?: string | null
+  /** With a TTL: how long a verification of it holds, in seconds. */
+  ttl_seconds?: number | null
+  /** With a TTL, while verified: when it was last verified (set by the server only). */
+  verified_at?: string | null
+  /** With a TTL, while verified: when that verification stops holding; after it, the status reads `expired`. */
+  verified_until?: string | null
   [field: string]: unknown
 }
 
@@ -387,8 +402,8 @@ export interface PremiseReading {
   key: string
   value?: unknown
   kind?: PremiseKind
-  /** verified, refuted or open. */
-  status?: 'verified' | 'refuted' | 'open'
+  /** verified, refuted or open; expired for a verification whose TTL has passed. */
+  status?: 'verified' | 'refuted' | 'open' | 'expired'
   needs?: PremiseNeeds
   /** A test only: what it checks. */
   reads?: string[]
@@ -397,6 +412,12 @@ export interface PremiseReading {
   was?: unknown
   /** What the write reopened. */
   reopened?: string[]
+  /** With a TTL: how long a verification of it holds, in seconds. */
+  ttl_seconds?: number | null
+  /** With a TTL, while verified: when it was last verified (set by the server only). */
+  verified_at?: string | null
+  /** With a TTL, while verified: when that verification stops holding; after it, the status reads `expired`. */
+  verified_until?: string | null
   /** What this write references, as a read returns it. */
   context?: Array<ContextRef | ContextNote>
   [field: string]: unknown

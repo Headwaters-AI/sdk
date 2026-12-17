@@ -81,6 +81,8 @@ CASES = [
         reply=REPLY,
     ),
     Case("items.edit, the key in the path", lambda hw: hw.states.items.edit(S, "a/b c", {"status": "verified", "evidence": "logs"}), "PATCH", f"/v1/states/{S}/items/a/b c", body={"status": "verified", "evidence": "logs"}, reply=REPLY),
+    Case("items.add sends ttl_seconds", lambda hw: hw.states.items.add(S, {"type": "premise", "key": "the oven is off", "value": "Checked by hand", "kind": "test", "status": "verified", "ttl_seconds": 3600}), "POST", f"/v1/states/{S}/items", body={"type": "premise", "key": "the oven is off", "value": "Checked by hand", "kind": "test", "status": "verified", "ttl_seconds": 3600}, reply=REPLY),
+    Case("items.edit sends ttl_seconds None as null", lambda hw: hw.states.items.edit(S, "the oven is off", {"ttl_seconds": None}), "PATCH", f"/v1/states/{S}/items/the oven is off", body={"ttl_seconds": None}, reply=REPLY),
     Case("items.edit sends None as null, origin human as authority", lambda hw: hw.states.items.edit(S, "goal", {"role": None, "origin": "human", "touches": None, "p": 0.5}), "PATCH", f"/v1/states/{S}/items/goal", body={"role": None, "origin": "authority", "touches": None, "p": 0.5}, reply=REPLY),
     Case(
         "items.edit: as and await human are sent as author and authority; a note; context typed",

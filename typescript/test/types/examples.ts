@@ -104,13 +104,16 @@ async function example(): Promise<void> {
   const moved: string | undefined = w.status_changes?.[0]?.to
   const what: 'premise' | 'decision' | undefined = w.status_changes?.[0]?.type
   const warned: string[] | undefined = w.warnings
-  const now: 'verified' | 'refuted' | 'open' | undefined = w.reading?.status
+  const now: 'verified' | 'refuted' | 'open' | 'expired' | undefined = w.reading?.status
+  const until: string | null | undefined = w.reading?.verified_until
   const was: unknown = w.readings?.[0]?.was
   await hw.states.items.edit(s.id, 'd', {role: null, origin: null, touches: null})
+  await hw.states.items.edit(s.id, 'd', {ttl_seconds: 3600})
+  await hw.states.items.edit(s.id, 'd', {ttl_seconds: null})
   await hw.states.items.edit(s.id, 'd', {kind: 'fact', said: 'msg_1', note: 'a remark', context: [{id: 'dec_1'}, {type: 'note', text: 't'}], await: 'authority', author: 'ada'})
   await hw.states.releaseAll(s.id, {author: 'ada'})
   await hw.states.task(s.id, {key: 'd', author: 'ada'})
-  void moved, what, warned, now, was
+  void moved, what, warned, now, until, was
 
   // @ts-expect-error: a premise needs a key
   await hw.states.items.add(s.id, {value: 'x'})

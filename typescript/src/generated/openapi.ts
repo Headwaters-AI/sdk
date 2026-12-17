@@ -616,7 +616,9 @@ export interface paths {
          * @description Change a face's name, what it is known for, description, basic facts, formula, the text
          *     added after its profile, or its state. Only the fields sent change; an empty string clears a
          *     text field, and `state: null` clears the state. A locked face is a 409, except for its
-         *     state.
+         *     state. A face has one state and a state one face: a new state lets the old one go, a state
+         *     that belongs to another face is a 409, and only a state's owner can give it to a face
+         *     (403).
          */
         patch: operations["update_face_v1_faces__face_id__patch"];
         trace?: never;
@@ -2113,6 +2115,77 @@ export interface paths {
          *     there is no such location you may take off.
          */
         delete: operations["remove_location_v1_states__state_id__things__handle__locations__location_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your grants
+         * @description What you allowed: each grant's URI prefix, its access and its credential name.
+         */
+        get: operations["list_grants_v1_grants_get"];
+        /**
+         * Make or replace a grant
+         * @description Allow `read` or `read_write` on every source whose URI starts with `uri_prefix`. A prefix has
+         *     one grant: sending it again replaces it.
+         */
+        put: operations["put_grant_v1_grants_put"];
+        post?: never;
+        /**
+         * Remove a grant
+         * @description Remove your grant on a prefix. 404 when you have none there.
+         */
+        delete: operations["delete_grant_v1_grants_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/grants/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The access you hold on a URI
+         * @description The access you hold on one source: the grant with the longest prefix of its URI, or
+         *     `access: null` when none covers it.
+         */
+        get: operations["resolve_grant_v1_grants_resolve_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a source's version
+         * @description Say a source is now at a version. Every premise of your open states with a ref to exactly
+         *     this URI at another version is open again, and listed. A prefix never matches.
+         */
+        post: operations["report_v1_sources_report_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5246,6 +5319,27 @@ export interface components {
             email: string;
         };
         /**
+         * GrantRequest
+         * @description What you allow on a source.
+         */
+        GrantRequest: {
+            /**
+             * Uri Prefix
+             * @description The sources it covers: every URI that starts with this. A folder's ends in `/` (`file://ada-mbp/Users/ada/deck/`); the longest matching prefix decides a URI's access.
+             */
+            uri_prefix: string;
+            /**
+             * Access
+             * @description `read` or `read_write`.
+             */
+            access: string;
+            /**
+             * Credential Ref
+             * @description A name for a sign-in kept on the server, or null. Never the token itself.
+             */
+            credential_ref?: string | null;
+        };
+        /**
          * Group
          * @description A group of faces.
          */
@@ -6030,6 +6124,22 @@ export interface components {
              * @description Every group the face should belong to, by id. `[]` removes it from all.
              */
             group_ids: string[];
+        };
+        /**
+         * ReportRequest
+         * @description A source's version, as a sync saw it.
+         */
+        ReportRequest: {
+            /**
+             * Uri
+             * @description The source, exactly as premises ref it.
+             */
+            uri: string;
+            /**
+             * Version
+             * @description Its version now: opaque text, 1 to 256 characters.
+             */
+            version: string;
         };
         /**
          * ResetPasswordRequest
@@ -6834,7 +6944,7 @@ export interface components {
             profile_addendum?: string | null;
             /**
              * State
-             * @description The id of a state you can read (`fs_...`) for the face to point to; `null` or "" clears it. A face has one state; several faces may share one.
+             * @description The id of a state you own (`fs_...`) to give the face; `null` or "" clears it. A face has one state and a state one face: giving a face another state lets its old one go, a state that belongs to another face is refused (409), and only a state's owner can give it to a face (403 for a state you can read but do not own).
              */
             state?: string | null;
         };
@@ -7882,7 +7992,7 @@ export interface components {
              * @description When it expires: its items are deleted then.
              */
             expires_at?: string | null;
-            /** @description Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`), the faces its premises name (`faces`: each `@owner~name` with the `keys` that name it) and, with `query`, the closest ones (`matches`). */
+            /** @description Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status` (verified, open, refuted, or expired: verified once, but its `ttl_seconds` has passed since), `context`, and with a TTL `ttl_seconds`, `verified_at` and `verified_until`), how many are left out (`not_shown`), the faces its premises name (`faces`: each `@owner~name` with the `keys` that name it) and, with `query`, the closest ones (`matches`). */
             graph?: Record<string, never>;
             /** @description Present when `log` was read: a page of log items, each with its `id`, `type`, `author` and `created_at`; a premise change is a `premise` call and its output, which holds the reading in force, its `status`, what it replaced (`was`) and what it reopened (`reopened`). */
             log?: Record<string, never>;
@@ -7956,7 +8066,7 @@ export interface components {
             last_id?: string | null;
             /** @description Whether there is another page. */
             has_more?: boolean;
-            /** @description Every premise in force now, each key's latest reading, with its effective `status` (`stated`, `verified`, `assumed`, `unresolved` or `invalidated`); when something it depends on is invalidated, also the status the agent set (`asserted_status`) and the first item to blame (`because`). */
+            /** @description Every premise in force now, each key's latest reading, with its effective `status` (`stated`, `verified`, `assumed`, `unresolved` or `invalidated`, or `expired`: verified, but its `ttl_seconds` has passed since, with `verified_at` and `verified_until`); when something it depends on is invalidated, also the status the agent set (`asserted_status`) and the first item to blame (`because`). */
             premises?: Record<string, never>[];
         };
         /**
@@ -8083,6 +8193,15 @@ export interface components {
             why?: string;
             /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
             touches?: string[] | null;
+            /** @description The sources it was read from, each a URI and the version last seen, one per URI. When a version report (`POST /v1/sources/report`) names one of these URIs at another version, the premise is open again. Replaces the list; null clears it. */
+            refs?: {
+                /** @description The source: a URI (`file://ada-mbp/Users/ada/deck/notes.md`, `gmail://thread/18c`, `git+https://github.com/org/repo`). Its identity: exactly as written. */
+                uri: string;
+                /** @description The version last seen: opaque text (a hash, a commit, a revision id). */
+                version: string;
+            }[] | null;
+            /** @description How long a verification of it holds, in seconds (1 to 366 days). Once that long has passed since it was last verified, it reads as `expired` and counts as not verified until it is verified again; each verification restarts the clock. A read shows `verified_at` and `verified_until`. null: never expires (the default). */
+            ttl_seconds?: number | null;
         };
         /**
          * MessageItem
@@ -8301,6 +8420,15 @@ export interface components {
             author?: string;
             /** @description The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it. */
             touches?: string[] | null;
+            /** @description The sources it was read from, each a URI and the version last seen, one per URI. When a version report (`POST /v1/sources/report`) names one of these URIs at another version, the premise is open again. Replaces the list; null clears it. */
+            refs?: {
+                /** @description The source: a URI (`file://ada-mbp/Users/ada/deck/notes.md`, `gmail://thread/18c`, `git+https://github.com/org/repo`). Its identity: exactly as written. */
+                uri: string;
+                /** @description The version last seen: opaque text (a hash, a commit, a revision id). */
+                version: string;
+            }[] | null;
+            /** @description How long a verification of it holds, in seconds (1 to 366 days); null clears it (never expires). */
+            ttl_seconds?: number | null;
         };
         /**
          * TaskRequest
@@ -8358,7 +8486,7 @@ export interface components {
             object?: "state.reply";
             /** @description What the write did, in a sentence. */
             result?: string;
-            /** @description The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), `needs`, a test's `reads`, `complete`, `was` (its value before, when the write changed it), `reopened` (what the write reopened) and `context` (what this write references, as a read returns it). On add when one premise was written, and on edit. */
+            /** @description The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted, open, or expired: verified once, but its `ttl_seconds` has passed since), `needs`, a test's `reads`, `complete`, `was` (its value before, when the write changed it), `reopened` (what the write reopened) and `context` (what this write references, as a read returns it). On add when one premise was written, and on edit. */
             reading?: Record<string, never>;
             /** @description On add: the reading of each premise written, in order. */
             readings?: Record<string, never>[];
@@ -12698,6 +12826,180 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_grants_v1_grants_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_grant_v1_grants_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_grant_v1_grants_delete: {
+        parameters: {
+            query: {
+                /** @description The grant's prefix, exactly. */
+                uri_prefix: string;
+            };
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_grant_v1_grants_resolve_get: {
+        parameters: {
+            query: {
+                /** @description The source's URI. */
+                uri: string;
+            };
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_v1_sources_report_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `Bearer <API key>`, or `Bearer <session token>` from sign-in. */
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

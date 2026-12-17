@@ -1864,6 +1864,17 @@ class EditItemRequest(BaseModel):
         None,
         description="The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it.",
     )
+    refs: Optional[list[Ref]] = Field(
+        None,
+        description="The sources it was read from, each a URI and the version last seen, one per URI. When a version report (`POST /v1/sources/report`) names one of these URIs at another version, the premise is open again. Replaces the list; null clears it.",
+        max_length=50,
+    )
+    ttl_seconds: Optional[int] = Field(
+        None,
+        description="How long a verification of it holds, in seconds (1 to 366 days); null clears it (never expires).",
+        ge=1,
+        le=31622400,
+    )
 
 
 class ExpiresInDays(RootModel[int]):
@@ -2295,6 +2306,23 @@ class ForkedFrom(BaseModel):
     id: Optional[str] = Field(None, description="The original state's id.")
     at: Optional[str] = Field(
         None, description="The log item copied up to, or null for everything."
+    )
+
+
+class GrantRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    uri_prefix: str = Field(
+        ...,
+        description="The sources it covers: every URI that starts with this. A folder's ends in `/` (`file://ada-mbp/Users/ada/deck/`); the longest matching prefix decides a URI's access.",
+        title="Uri Prefix",
+    )
+    access: str = Field(..., description="`read` or `read_write`.", title="Access")
+    credential_ref: Optional[str] = Field(
+        None,
+        description="A name for a sign-in kept on the server, or null. Never the token itself.",
+        title="Credential Ref",
     )
 
 
@@ -3052,6 +3080,17 @@ class PremiseItem(BaseModel):
         None,
         description="The resources working on it touches (a repo, a file): two that share one are not worked in parallel. null clears it.",
     )
+    refs: Optional[list[Ref]] = Field(
+        None,
+        description="The sources it was read from, each a URI and the version last seen, one per URI. When a version report (`POST /v1/sources/report`) names one of these URIs at another version, the premise is open again. Replaces the list; null clears it.",
+        max_length=50,
+    )
+    ttl_seconds: Optional[int] = Field(
+        None,
+        description="How long a verification of it holds, in seconds (1 to 366 days). Once that long has passed since it was last verified, it reads as `expired` and counts as not verified until it is verified again; each verification restarts the clock. A read shows `verified_at` and `verified_until`. null: never expires (the default).",
+        ge=1,
+        le=31622400,
+    )
 
 
 class AddItemsRequest(
@@ -3141,6 +3180,22 @@ class ReactivateSubscriptionResponse(BaseModel):
     )
 
 
+class Ref(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    uri: str = Field(
+        ...,
+        description="The source: a URI (`file://ada-mbp/Users/ada/deck/notes.md`, `gmail://thread/18c`, `git+https://github.com/org/repo`). Its identity: exactly as written.",
+        max_length=2048,
+    )
+    version: str = Field(
+        ...,
+        description="The version last seen: opaque text (a hash, a commit, a revision id).",
+        max_length=256,
+    )
+
+
 class RegisterEmailRequest(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -3218,6 +3273,20 @@ class ReplaceFaceGroupsRequest(BaseModel):
         ...,
         description="Every group the face should belong to, by id. `[]` removes it from all.",
         title="Group Ids",
+    )
+
+
+class ReportRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    uri: str = Field(
+        ..., description="The source, exactly as premises ref it.", title="Uri"
+    )
+    version: str = Field(
+        ...,
+        description="Its version now: opaque text, 1 to 256 characters.",
+        title="Version",
     )
 
 
@@ -3537,7 +3606,7 @@ class State(BaseModel):
     )
     graph: Optional[dict[str, Any]] = Field(
         None,
-        description="Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status`, `context`), how many are left out (`not_shown`), the faces its premises name (`faces`: each `@owner~name` with the `keys` that name it) and, with `query`, the closest ones (`matches`).",
+        description="Present when the graph, `query`, `keys` or `synopsis` was read: the premises in force (`premises`, each once, with its `key`, `value`, `kind`, `needs`, `status` (verified, open, refuted, or expired: verified once, but its `ttl_seconds` has passed since), `context`, and with a TTL `ttl_seconds`, `verified_at` and `verified_until`), how many are left out (`not_shown`), the faces its premises name (`faces`: each `@owner~name` with the `keys` that name it) and, with `query`, the closest ones (`matches`).",
     )
     log: Optional[dict[str, Any]] = Field(
         None,
@@ -3596,7 +3665,7 @@ class StateHistory(BaseModel):
     has_more: Optional[bool] = Field(None, description="Whether there is another page.")
     premises: Optional[list[dict[str, Any]]] = Field(
         None,
-        description="Every premise in force now, each key's latest reading, with its effective `status` (`stated`, `verified`, `assumed`, `unresolved` or `invalidated`); when something it depends on is invalidated, also the status the agent set (`asserted_status`) and the first item to blame (`because`).",
+        description="Every premise in force now, each key's latest reading, with its effective `status` (`stated`, `verified`, `assumed`, `unresolved` or `invalidated`, or `expired`: verified, but its `ttl_seconds` has passed since, with `verified_at` and `verified_until`); when something it depends on is invalidated, also the status the agent set (`asserted_status`) and the first item to blame (`because`).",
     )
 
 
@@ -3654,7 +3723,7 @@ class StateReply(BaseModel):
     )
     reading: Optional[dict[str, Any]] = Field(
         None,
-        description="The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted or open), `needs`, a test's `reads`, `complete`, `was` (its value before, when the write changed it), `reopened` (what the write reopened) and `context` (what this write references, as a read returns it). On add when one premise was written, and on edit.",
+        description="The premise written, as it reads now: `key`, `value`, `kind`, `status` (verified, refuted, open, or expired: verified once, but its `ttl_seconds` has passed since), `needs`, a test's `reads`, `complete`, `was` (its value before, when the write changed it), `reopened` (what the write reopened) and `context` (what this write references, as a read returns it). On add when one premise was written, and on edit.",
     )
     readings: Optional[list[dict[str, Any]]] = Field(
         None, description="On add: the reading of each premise written, in order."
@@ -4097,7 +4166,7 @@ class UpdateFaceRequest(BaseModel):
     )
     state: Optional[str] = Field(
         None,
-        description='The id of a state you can read (`fs_...`) for the face to point to; `null` or "" clears it. A face has one state; several faces may share one.',
+        description='The id of a state you own (`fs_...`) to give the face; `null` or "" clears it. A face has one state and a state one face: giving a face another state lets its old one go, a state that belongs to another face is refused (409), and only a state\'s owner can give it to a face (403 for a state you can read but do not own).',
         title="State",
     )
 
