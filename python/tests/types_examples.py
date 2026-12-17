@@ -66,6 +66,9 @@ def sync_example(text: str, chat_model: str, doc_id: str, key_id: str) -> None:
     moved: list[dict[str, Any]] | None = w.status_changes
     warned: list[str] | None = w.warnings
     hw.states.items.edit(s.id, "d", {"role": None, "origin": None, "touches": None})
+    hw.states.items.edit(s.id, "d", {"ttl_seconds": 3600})
+    hw.states.items.edit(s.id, "d", {"ttl_seconds": None})
+    until: str | None = w.reading.verified_until if w.reading else None
     hw.states.fork(s.id, name="plan B")
     hw.states.task(s.id, key="the dinner is planned", author="planner", ttl_seconds=600)
     hw.states.release(s.id, key="the dinner is planned", author="planner")

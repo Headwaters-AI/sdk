@@ -200,6 +200,10 @@ PremiseItemInput = TypedDict(
         "why": str,
         # The resources working on it touches (a repo, a file).
         "touches": Optional[list[str]],
+        # How long a verification of it holds, in seconds (1 to 31622400, 366 days). Once that
+        # long has passed since it was last verified, it reads as ``expired`` and counts as not
+        # verified until it is verified again. None (the default): it never expires.
+        "ttl_seconds": Optional[int],
     },
     total=False,
 )
@@ -337,6 +341,9 @@ PremiseEdit = TypedDict(
         "origin": Optional[Literal["authority", "human", "agent", "tool", "web"]],
         # The resources working on it touches; None clears it.
         "touches": Optional[list[str]],
+        # How long a verification of it holds, in seconds (1 to 31622400); None clears it
+        # (never expires).
+        "ttl_seconds": Optional[int],
     },
     total=False,
 )
@@ -364,6 +371,8 @@ class StateItem(_Open):
     key: Optional[str] = None
     value: Any = None
     role: Optional[str] = None
+    #: A premise's status; ``expired`` for a verification whose TTL has passed (open until it is
+    #: verified again).
     status: Optional[str] = None
     parent: Optional[str] = None
     op: Optional[str] = None
@@ -380,6 +389,13 @@ class StateItem(_Open):
     depends_on: Optional[list[str]] = None
     #: Who wrote a record (message, decision, choices).
     author: Optional[str] = None
+    #: With a TTL: how long a verification of it holds, in seconds.
+    ttl_seconds: Optional[int] = None
+    #: With a TTL, while verified: when it was last verified (set by the server only).
+    verified_at: Optional[str] = None
+    #: With a TTL, while verified: when that verification stops holding; after it, the status
+    #: reads ``expired``.
+    verified_until: Optional[str] = None
 
 
 class PremiseReading(_Open):
@@ -390,7 +406,7 @@ class PremiseReading(_Open):
     value: Any = None
     #: goal, condition, fact or test.
     kind: Optional[str] = None
-    #: verified, refuted or open.
+    #: verified, refuted or open; expired for a verification whose TTL has passed.
     status: Optional[str] = None
     needs: Any = None
     #: A test only: what it checks.
@@ -402,6 +418,13 @@ class PremiseReading(_Open):
     reopened: Optional[list[str]] = None
     #: What this write references, as a read returns it: ``{"id", "type"}`` or ``{"type": "note", "text"}``.
     context: Optional[list[dict[str, Any]]] = None
+    #: With a TTL: how long a verification of it holds, in seconds.
+    ttl_seconds: Optional[int] = None
+    #: With a TTL, while verified: when it was last verified (set by the server only).
+    verified_at: Optional[str] = None
+    #: With a TTL, while verified: when that verification stops holding; after it, the status
+    #: reads ``expired``.
+    verified_until: Optional[str] = None
 
 
 class StateReply(_Open):
