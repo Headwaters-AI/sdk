@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2
+
+A premise can now say how long a check of it holds.
+
+- **Types:** `ttl_seconds` (seconds, or null to clear it) on a premise to add and on an edit. A premise as reads show it, and a write's `reading`, carry `ttl_seconds`, `verified_at` and `verified_until`. A reading's status can be `expired`: the verification's TTL has passed, and the premise counts as not verified until it is verified again. The existing methods send the field as given.
+- **Schema:** the generated schema types are regenerated from the live API, which adds the routes and fields that went live since 0.7.1.
+
 ## 0.7.1
 
 A face can now have a state of its own.
